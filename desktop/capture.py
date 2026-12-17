@@ -14,7 +14,15 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import QSettings, QUrl, Qt
+# Screenshot runs must never read or write the user's production QSettings.
+_CAPTURE_XDG = tempfile.mkdtemp(prefix="studyforge-capture-xdg-")
+os.environ["XDG_CONFIG_HOME"] = os.path.join(_CAPTURE_XDG, "config")
+os.environ["XDG_DATA_HOME"] = os.path.join(_CAPTURE_XDG, "data")
+os.environ["XDG_CACHE_HOME"] = os.path.join(_CAPTURE_XDG, "cache")
+for _kind in ("config", "data", "cache"):
+    os.makedirs(os.path.join(_CAPTURE_XDG, _kind), exist_ok=True)
+
+from PySide6.QtCore import QUrl, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow  # noqa: F401
 from PySide6.QtTest import QTest
@@ -46,9 +54,6 @@ def grab(window, name):
 
 def main():
     temp = tempfile.TemporaryDirectory()
-    QSettings.setDefaultFormat(QSettings.IniFormat)
-    QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, temp.name)
-    QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, temp.name)
     app = QGuiApplication(sys.argv)
     app.setOrganizationName("StudyForgeCapture")
     app.setApplicationName("StudyForgeCapture")

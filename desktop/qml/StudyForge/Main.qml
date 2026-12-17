@@ -353,6 +353,17 @@ ApplicationWindow {
                                     font.pixelSize: Theme.fsLabel
                                 }
                                 Text {
+                                    objectName: "validationErrorsText"
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    visible: parent.failed && sf.validationErrors.length > 0
+                                    text: "Validation errors:\n" + sf.validationErrors.join("\n")
+                                    color: Theme.danger
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.fsLabel
+                                    wrapMode: Text.Wrap
+                                }
+                                Text {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
                                     visible: parent.failed && sf.logPath.length > 0

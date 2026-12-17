@@ -86,10 +86,20 @@ ColumnLayout {
             spacing: Theme.s2
             Repeater {
                 model: [
-                    { k: "Model", v: rail.app ? rail.app.model : "" },
-                    { k: "AI requests", v: rail.app && rail.app.requests >= 0 ? "" + rail.app.requests : "—" },
-                    { k: "Context window", v: rail.app && rail.app.contextWindow > 0 ? "" + rail.app.contextWindow + " tokens" : "—" },
-                    { k: "Fix rounds", v: rail.app ? "" + rail.app.fixRounds : "—" }
+                    { k: "Model (requested)", v: rail.app && rail.app.model.length ? rail.app.model : "unknown" },
+                    { k: "Actual model", v: rail.app && rail.app.actualModel.length ? rail.app.actualModel : "unknown" },
+                    { k: "Pipeline requests", v: rail.app && rail.app.requests >= 0 ? "" + rail.app.requests : "unknown" },
+                    { k: "Auxiliary requests", v: rail.app && rail.app.auxiliaryRequests >= 0 ? "" + rail.app.auxiliaryRequests : "unknown" },
+                    { k: "Tokens in / out", v: rail.app
+                            ? (rail.app.tokensInput >= 0 || rail.app.tokensOutput >= 0
+                               ? (rail.app.tokensInput >= 0 ? "" + rail.app.tokensInput : "—") + " / "
+                                 + (rail.app.tokensOutput >= 0 ? "" + rail.app.tokensOutput : "—")
+                               : "unknown")
+                            : "unknown" },
+                    { k: "Reasoning tokens", v: rail.app && rail.app.tokensReasoning >= 0 ? "" + rail.app.tokensReasoning : "unknown" },
+                    { k: "Elapsed", v: rail.app && rail.app.elapsedSeconds >= 0 ? rail.app.elapsedSeconds.toFixed(1) + " s" : "unknown" },
+                    { k: "Correction rounds", v: rail.app && rail.app.fixRounds >= 0 ? "" + rail.app.fixRounds : "unknown" },
+                    { k: "Reported cost", v: rail.app && rail.app.reportedCost >= 0 ? "" + rail.app.reportedCost : "unknown" }
                 ]
                 delegate: RowLayout {
                     id: usageRow

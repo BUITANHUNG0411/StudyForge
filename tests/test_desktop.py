@@ -10,15 +10,20 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND', 'software')
+# Isolate all default QSettings before any Qt application or controller exists.
+# QSettings(org, app) uses NativeFormat under XDG_CONFIG_HOME on Linux, so the
+# effective isolation is the environment, not QSettings.setPath().
+_TEST_XDG = tempfile.mkdtemp(prefix='studyforge-test-xdg-')
+os.environ['XDG_CONFIG_HOME'] = os.path.join(_TEST_XDG, 'config')
+os.environ['XDG_DATA_HOME'] = os.path.join(_TEST_XDG, 'data')
+os.environ['XDG_CACHE_HOME'] = os.path.join(_TEST_XDG, 'cache')
+for _kind in ('config', 'data', 'cache'):
+    os.makedirs(os.path.join(_TEST_XDG, _kind), exist_ok=True)
 
 from PySide6.QtCore import QPointF, QSettings, QUrl, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 from PySide6.QtQuick import QQuickWindow  # noqa: F401  (loads the QQuickWindow binding)
-
-_SETTINGS_DIR = tempfile.mkdtemp(prefix='studyforge-settings-')
-QSettings.setDefaultFormat(QSettings.IniFormat)
-QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, _SETTINGS_DIR)
 
 from desktop.controller import Controller
 from desktop.__main__ import create_engine
@@ -83,6 +88,21 @@ class Base(unittest.TestCase):
 
 
 class DesktopShell(Base):
+    def test_isolated_qsettings_cannot_touch_production(self):
+        production = Path.home() / '.config' / 'StudyForge' / 'StudyForge.conf'
+        before = production.read_bytes() if production.is_file() else None
+        default = QSettings('StudyForge', 'StudyForge')
+        self.assertTrue(default.fileName().startswith(os.environ['XDG_CONFIG_HOME']),
+                        default.fileName())
+        self.assertNotEqual(Path(default.fileName()).resolve(), production.resolve())
+        controller = Controller()
+        self.controllers.append(controller)
+        controller.toggleTheme()
+        controller.setOutputRoot(str(self.root))
+        after = production.read_bytes() if production.is_file() else None
+        self.assertEqual(after, before)
+        controller.toggleTheme()  # restore isolated default for later tests
+
     def test_qml_load_theme_and_prompt_toggle(self):
         engine, window, controller = self.make_engine()
         QTest.qWait(80)
@@ -106,14 +126,98 @@ class DesktopShell(Base):
         self.assertFalse(controller.dark)
         window.close()
 
+    def test_failure_summary_usage_validation_errors_and_qml(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        run_dir = self.root / 'lesson' / 'failed-run'
+        run_dir.mkdir(parents=True)
+        summary = {
+            'status': 'failed', 'stage': 'stage2',
+            'requested_model': 'opencode-go/deepseek-v4.1-flash',
+            'actual_model': 'deepseek-v4.1-flash',
+            'model': 'opencode-go/deepseek-v4.1-flash',
+            'pipeline_requests': 1, 'ai_requests': 1, 'auxiliary_requests': None,
+            'context_window': 1000000, 'fix_rounds': 0,
+            'tokens': {'input': 43910, 'output': 29769, 'reasoning': 10571,
+                       'cache_read': 768, 'cache_write': 27088},
+            'tokens_reported': True, 'reported_cost': 0.0, 'cost_reported': True,
+            'elapsed_s': 422.1, 'warnings': [],
+            'validation_errors': ["parse error: Expecting ',' delimiter: line 59 column 553 (char 25427)"],
+        }
+        summary_path = run_dir / 'summary.json'
+        summary_path.write_text(json.dumps(summary))
+
+        def fail(path, callback, output_root=None):
+            callback(dict(kind='master_prompt', text='checked'))
+            callback(dict(kind='error', stage='stage2', message='Review gate failed after 0 fix rounds.',
+                          output_dir=run_dir, log_path=run_dir / 'logs' / 'run.log'))
+            raise RuntimeError('Review gate failed after 0 fix rounds.')
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fail):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait(controller)
+        self.assertEqual(controller.stateName, 'Failed')
+        self.assertEqual(controller.errorKind, 'validation')
+        self.assertEqual(controller.prompt, 'checked')
+        self.assertEqual(controller.requests, 1)
+        self.assertEqual(controller.actualModel, 'deepseek-v4.1-flash')
+        self.assertEqual(controller.auxiliaryRequests, -1)
+        self.assertEqual(controller.tokensInput, 43910)
+        self.assertEqual(controller.tokensOutput, 29769)
+        self.assertEqual(controller.tokensReasoning, 10571)
+        self.assertAlmostEqual(controller.elapsedSeconds, 422.1)
+        self.assertEqual(controller.reportedCost, 0.0)
+        self.assertEqual(controller.fixRounds, 0)
+        self.assertEqual(controller.validationErrors,
+                         ["parse error: Expecting ',' delimiter: line 59 column 553 (char 25427)"])
+        QTest.qWait(120)
+        error_text = window.findChild(object, 'validationErrorsText')
+        self.assertIsNotNone(error_text)
+        self.assertIn('line 59 column 553', error_text.property('text'))
+        window.close()
+
+    def test_default_persistent_output_root_history_discovery(self):
+        root = Path(os.environ['XDG_DATA_HOME']) / 'StudyForge' / 'out'
+        run_dir = root / 'bài' / '20260101-120000-run'
+        run_dir.mkdir(parents=True)
+        pdf = run_dir / 'lesson.pdf'
+        pdf.write_bytes(b'%PDF-1.4')
+        (run_dir / 'meta.json').write_text(json.dumps({'lesson': 'bài.md'}))
+        (run_dir / 'summary.json').write_text(json.dumps({
+            'model': 'opencode-go/deepseek-v4.1-flash', 'requested_model': 'opencode-go/deepseek-v4.1-flash',
+            'actual_model': 'deepseek-v4.1-flash', 'pipeline_requests': 1, 'ai_requests': 1,
+            'auxiliary_requests': None, 'context_window': 1000000, 'fix_rounds': 0,
+            'tokens': {'input': 1, 'output': 2, 'reasoning': 3, 'cache_read': 0, 'cache_write': 0},
+            'tokens_reported': True, 'reported_cost': 0.0, 'cost_reported': True,
+            'elapsed_s': 1.0, 'warnings': []}))
+        settings = QSettings(os.path.join(os.environ['XDG_CONFIG_HOME'], 'defaults.ini'),
+                             QSettings.IniFormat)
+        controller = Controller(settings=settings)
+        self.controllers.append(controller)
+        self.assertEqual(controller.outputRoot, str(root))
+        self.wait_until(lambda: len(controller.history) >= 1)
+        self.assertEqual(controller.history[0]['title'], 'bài')
+        controller.openHistory(0)
+        self.assertEqual(controller.pdfSource, pdf.resolve().as_uri())
+        self.assertEqual(controller.actualModel, 'deepseek-v4.1-flash')
+        self.assertEqual(controller.requests, 1)
+
     def test_success_repeat_clipboard_and_usage(self):
         controller = self.make_controller()
         pdf = self.root / 'lesson' / 'run1' / 'lesson.pdf'
         pdf.parent.mkdir(parents=True)
         pdf.write_bytes(b'%PDF-1.4')
         (pdf.parent / 'summary.json').write_text(json.dumps({
-            'model': 'opencode-go/deepseek-v4.1-flash', 'ai_requests': 1,
-            'context_window': 128000, 'fix_rounds': 0, 'warnings': []}))
+            'model': 'opencode-go/deepseek-v4.1-flash',
+            'requested_model': 'opencode-go/deepseek-v4.1-flash',
+            'actual_model': 'deepseek-v4.1-flash', 'ai_requests': 1,
+            'pipeline_requests': 1, 'auxiliary_requests': None,
+            'context_window': 128000, 'fix_rounds': 0, 'warnings': [],
+            'tokens': {'input': 1200, 'output': 300, 'reasoning': 40,
+                       'cache_read': 0, 'cache_write': 0},
+            'tokens_reported': True, 'reported_cost': 0.0, 'cost_reported': True,
+            'elapsed_s': 2.5, 'validation_errors': []}))
 
         def generate(path, callback, output_root=None):
             callback(dict(kind='master_prompt', text='Tiếng Việt'))
@@ -130,6 +234,14 @@ class DesktopShell(Base):
                 self.assertEqual(controller.requests, 1)
                 self.assertEqual(controller.contextWindow, 128000)
                 self.assertEqual(controller.model, 'opencode-go/deepseek-v4.1-flash')
+                self.assertEqual(controller.actualModel, 'deepseek-v4.1-flash')
+                self.assertEqual(controller.auxiliaryRequests, -1)
+                self.assertEqual(controller.tokensInput, 1200)
+                self.assertEqual(controller.tokensOutput, 300)
+                self.assertEqual(controller.tokensReasoning, 40)
+                self.assertEqual(controller.elapsedSeconds, 2.5)
+                self.assertEqual(controller.reportedCost, 0.0)
+                self.assertEqual(controller.fixRounds, 0)
             self.assertEqual(generate_mock.call_count, 2)
         controller.copyPrompt()
         self.assertEqual(APP.clipboard().text(), 'Tiếng Việt')

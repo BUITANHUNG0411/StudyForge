@@ -10,10 +10,14 @@
   packages, fonts, bubblewrap, prlimit and OpenCode CLI). Local install launch was
   verified using the checkout `.venv` interpreter.
 - **Live provider acceptance:** new-generation acceptance still requires an
-  explicitly authorized live OpenCode run. Automated tests never call the live
-  provider.
-- **Usage metadata:** the adapter reports model, AI request count, context window
-  and fix rounds; token/cost usage is not available and is not shown or simulated.
+  explicitly authorized live OpenCode run, including confirming that a
+  deterministic `--title` plus sandbox `small_model` pinning yields exactly one
+  billable provider request and reporting which auxiliary requests, if any, the
+  provider still issues. Automated tests never call the live provider.
+- **Usage metadata:** partial summaries are persisted for failed/cancelled runs;
+  requested/actual model, pipeline requests, auxiliary requests (`unknown` when
+  unreported), tokens, elapsed time and reported cost are displayed. Fields
+  absent from OpenCode events remain `unknown` and are never simulated.
 - **Deferred product features:** public GitHub input, automatic subject detection,
   additional subject profiles beyond `coding`, large-lesson splitting, caching,
   roadmap PDF typography and diagram verification refinements.

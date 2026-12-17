@@ -7,7 +7,7 @@ from pipeline import schema
 ROOT_DOCS = None  # set by run.py
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "2"
+PROMPT_VERSION = "3"
 
 # Layer 0 framing. Instructions only; carries no lesson content. The teaching
 # objective, the untrusted-data rule, and the anti-fabrication rule live here; the
@@ -115,9 +115,11 @@ Previous answer:
 
 Return a corrected full answer in the same output format. Code and terminal input must be copied verbatim from the lesson."""
 
-def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None):
+def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None):
     """One generation request by default (rounds=0). Fix rounds are live-provider
-    retries and run only when explicitly requested (config `flow.review_rounds`)."""
+    retries and run only when explicitly requested (config `flow.review_rounds`).
+    When `state` is provided, request results and validation errors are recorded
+    there so the caller can persist partial metadata on failure/cancellation."""
     import json
     model = cfg.get("backend", {}).get("model")
     base = stage2_message(master, json.dumps(source_texts, ensure_ascii=False), manifest)
@@ -125,7 +127,11 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
     for attempt in range(rounds + 1):  # initial + up to `rounds` fix rounds
         if on_round is not None:
             on_round(attempt)
+        if state is not None:
+            state["pipeline_requests"] = state.get("pipeline_requests", 0) + 1
         r = backend.run(msg, model=model, tools="", timeout=cfg["flow"]["stage2_timeout_s"], log=log)
+        if state is not None and isinstance(r, dict):
+            state.setdefault("results", []).append(r)
         if s1_session is not None and r["session_id"] == s1_session:
             raise RuntimeError("Stage 2 did not get a fresh session")
         log(f"Stage 2 attempt {attempt} (session {r['session_id']})")
@@ -135,6 +141,9 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
             errs = schema.validate(blocks, lesson_dir, source_texts) + schema.check_heading_order(blocks, md_text)
         except Exception as e:
             blocks, errs = None, [f"parse error: {e}"]
+        if state is not None:
+            state["validation_errors"] = list(errs)
+            state["fix_rounds"] = attempt
         if not errs:
             log(f"Review gate passed after {attempt} fix round(s)")
             return blocks, attempt, r

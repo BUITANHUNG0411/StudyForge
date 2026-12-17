@@ -88,6 +88,7 @@ def _scan_history(output_root):
                 "contextWindow": summary.get("context_window", 0),
                 "fixRounds": summary.get("fix_rounds", 0),
                 "warnings": summary.get("warnings", []),
+                "summary": summary,
                 "_mtime": pdf.stat().st_mtime,
             })
     items.sort(key=lambda item: item["_mtime"], reverse=True)
@@ -123,18 +124,24 @@ class Worker(QThread):
         self.cancelled = threading.Event()
         self.error_event = None
         self.stage = "input"
+        self.output_dir = None
+
+    def _summary(self):
+        if self.output_dir:
+            return _read_json(Path(self.output_dir) / "summary.json")
+        return {}
 
     def _emit(self, event):
         if self.cancelled.is_set():
             return
         event = dict(event)
         kind = event.get("kind")
+        if event.get("output_dir"):
+            self.output_dir = event.get("output_dir")
         if kind == "stage":
             self.stage = event.get("stage", self.stage)
-        if kind == "done":
-            out = event.get("output_dir")
-            if out:
-                event["summary"] = _read_json(Path(out) / "summary.json")
+        if kind in ("done", "error") and not event.get("summary"):
+            event["summary"] = self._summary()
         if kind == "error":
             self.error_event = event
         self.event.emit(event)
@@ -151,10 +158,11 @@ class Worker(QThread):
                     raise PreflightFailed(f"Preflight failed: {check.label}: {check.detail}")
             result = run.main(self.path, self._emit, output_root=self.output_root)
             paths = result if isinstance(result, (list, tuple)) else [result]
-            outcome = {"kind": "done", "pdf_paths": [str(path) for path in paths]}
+            outcome = {"kind": "done", "pdf_paths": [str(path) for path in paths],
+                       "summary": self._summary()}
         except Exception as exc:
             if self.cancelled.is_set() or str(exc) == "Run cancelled":
-                outcome = {"kind": "cancelled"}
+                outcome = {"kind": "cancelled", "summary": self._summary()}
             elif isinstance(exc, PreflightFailed):
                 message = redact(str(exc))
                 event = dict(kind="error", stage="doctor", message=message,
@@ -242,9 +250,15 @@ class Controller(QObject):
         self._pdf_path = ""
         self._history = []
         self._model = _default_model()
+        self._actual_model = ""
         self._requests = -1
+        self._auxiliary_requests = -1
         self._context_window = 0
-        self._fix_rounds = 0
+        self._fix_rounds = -1
+        self._tokens = {"input": -1, "output": -1, "reasoning": -1, "cache_read": -1, "cache_write": -1}
+        self._elapsed_s = -1.0
+        self._reported_cost = -1.0
+        self._validation_errors = []
         self._warnings = []
         app = QGuiApplication.instance()
         if app is not None:
@@ -267,9 +281,19 @@ class Controller(QObject):
     pdfSource = Property(str, lambda self: self._pdf_source, notify=pdfSourceChanged)
     history = Property("QVariantList", lambda self: self._history, notify=historyChanged)
     model = Property(str, lambda self: self._model, notify=usageChanged)
+    actualModel = Property(str, lambda self: self._actual_model, notify=usageChanged)
     requests = Property(int, lambda self: self._requests, notify=usageChanged)
+    auxiliaryRequests = Property(int, lambda self: self._auxiliary_requests, notify=usageChanged)
     contextWindow = Property(int, lambda self: self._context_window, notify=usageChanged)
     fixRounds = Property(int, lambda self: self._fix_rounds, notify=usageChanged)
+    tokensInput = Property(int, lambda self: self._tokens["input"], notify=usageChanged)
+    tokensOutput = Property(int, lambda self: self._tokens["output"], notify=usageChanged)
+    tokensReasoning = Property(int, lambda self: self._tokens["reasoning"], notify=usageChanged)
+    tokensCacheRead = Property(int, lambda self: self._tokens["cache_read"], notify=usageChanged)
+    tokensCacheWrite = Property(int, lambda self: self._tokens["cache_write"], notify=usageChanged)
+    elapsedSeconds = Property(float, lambda self: self._elapsed_s, notify=usageChanged)
+    reportedCost = Property(float, lambda self: self._reported_cost, notify=usageChanged)
+    validationErrors = Property("QVariantList", lambda self: self._validation_errors, notify=errorChanged)
     warnings = Property("QVariantList", lambda self: self._warnings, notify=warningsChanged)
 
     # ---- helpers ----
@@ -287,17 +311,39 @@ class Controller(QObject):
         self._warnings = [*self._warnings, message]
         self.warningsChanged.emit()
 
+    @staticmethod
+    def _as_int(value, default=-1):
+        return int(value) if isinstance(value, int) and not isinstance(value, bool) else default
+
+    @staticmethod
+    def _as_number(value, default=-1.0):
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else default
+
     def _usage(self, summary):
         if not isinstance(summary, dict) or not summary:
             return
-        self._model = summary.get("model") or self._model
-        requests = summary.get("ai_requests")
-        self._requests = int(requests) if isinstance(requests, int) else -1
-        ctx = summary.get("context_window")
-        self._context_window = int(ctx) if isinstance(ctx, int) else 0
-        rounds = summary.get("fix_rounds")
-        self._fix_rounds = int(rounds) if isinstance(rounds, int) else 0
+        self._model = summary.get("requested_model") or summary.get("model") or self._model
+        actual = summary.get("actual_model")
+        self._actual_model = actual if isinstance(actual, str) else ""
+        if "pipeline_requests" in summary:
+            requests = summary.get("pipeline_requests")
+        else:
+            requests = summary.get("ai_requests")
+        self._requests = self._as_int(requests)
+        self._auxiliary_requests = self._as_int(summary.get("auxiliary_requests"))
+        ctx = self._as_int(summary.get("context_window"), 0)
+        self._context_window = ctx if ctx > 0 else 0
+        self._fix_rounds = self._as_int(summary.get("fix_rounds"))
+        tokens = summary.get("tokens") if isinstance(summary.get("tokens"), dict) else {}
+        self._tokens = {key: self._as_int(tokens.get(key)) for key in
+                        ("input", "output", "reasoning", "cache_read", "cache_write")}
+        self._elapsed_s = self._as_number(summary.get("elapsed_s"))
+        self._reported_cost = self._as_number(summary.get("reported_cost"))
+        errors = summary.get("validation_errors")
+        if isinstance(errors, list):
+            self._validation_errors = [str(e) for e in errors if str(e).strip()]
         self.usageChanged.emit()
+        self.errorChanged.emit()
 
     def _within_root(self, path):
         try:
@@ -419,9 +465,15 @@ class Controller(QObject):
         self._pdf_path = ""
         self._warnings = []
         self._model = _default_model()
+        self._actual_model = ""
         self._requests = -1
+        self._auxiliary_requests = -1
         self._context_window = 0
-        self._fix_rounds = 0
+        self._fix_rounds = -1
+        self._tokens = {"input": -1, "output": -1, "reasoning": -1, "cache_read": -1, "cache_write": -1}
+        self._elapsed_s = -1.0
+        self._reported_cost = -1.0
+        self._validation_errors = []
         self._set_state(Controller.Lifecycle.Doctor)
         self.promptChanged.emit()
         self.statusChanged.emit()
@@ -505,6 +557,13 @@ class Controller(QObject):
         first = message.splitlines()[0] if message else "Run failed"
         self._error = first
         self._error_kind = _error_kind(stage, message)
+        summary = event.get("summary") if isinstance(event.get("summary"), dict) else {}
+        if summary:
+            self._usage(summary)
+        errors = event.get("validation_errors")
+        if not isinstance(errors, list):
+            errors = summary.get("validation_errors") if isinstance(summary, dict) else []
+        self._validation_errors = [str(e) for e in errors if str(e).strip()] if isinstance(errors, list) else []
         if event.get("log_path"):
             self._log_path = str(event.get("log_path"))
             self.logPathChanged.emit()
@@ -524,15 +583,25 @@ class Controller(QObject):
         elif kind == "cancelled":
             self._error = "Run cancelled."
             self._error_kind = "cancelled"
+            if outcome.get("summary"):
+                self._usage(outcome.get("summary"))
+            self._validation_errors = []
             self.errorChanged.emit()
             self._set_status("Run cancelled. You can start again.")
             self._set_state(Controller.Lifecycle.Cancelled)
         else:
             if not self._error:
                 self._record_error(outcome)
-            elif not self._error_kind:
-                self._error_kind = _error_kind(outcome.get("stage", ""), outcome.get("message", ""))
-                self.errorChanged.emit()
+            else:
+                if outcome.get("summary"):
+                    self._usage(outcome.get("summary"))
+                errors = outcome.get("validation_errors") or (outcome.get("summary") or {}).get("validation_errors")
+                if isinstance(errors, list) and errors:
+                    self._validation_errors = [str(e) for e in errors if str(e).strip()]
+                    self.errorChanged.emit()
+                if not self._error_kind:
+                    self._error_kind = _error_kind(outcome.get("stage", ""), outcome.get("message", ""))
+                    self.errorChanged.emit()
             self._set_state(Controller.Lifecycle.Failed)
 
     @Slot()
@@ -596,10 +665,18 @@ class Controller(QObject):
         self._error = ""
         self._error_kind = ""
         self._warnings = list(item.get("warnings", []))
+        self._actual_model = ""
+        self._auxiliary_requests = -1
+        self._tokens = {"input": -1, "output": -1, "reasoning": -1, "cache_read": -1, "cache_write": -1}
+        self._elapsed_s = -1.0
+        self._reported_cost = -1.0
+        self._validation_errors = []
         self._model = item.get("model") or _default_model()
         self._requests = item.get("requests", -1)
         self._context_window = item.get("contextWindow", 0)
-        self._fix_rounds = item.get("fixRounds", 0)
+        self._fix_rounds = item.get("fixRounds", -1)
+        if isinstance(item.get("summary"), dict) and item["summary"]:
+            self._usage(item["summary"])
         self.pdfSourceChanged.emit()
         self.outputDirChanged.emit()
         self.logPathChanged.emit()

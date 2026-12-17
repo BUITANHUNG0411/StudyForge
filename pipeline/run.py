@@ -1,5 +1,5 @@
 """Vertical slice: lesson.md -> master prompt -> blocks.json -> PDF. Usage: python3 -m pipeline.run samples/vi-gpio/lesson.md"""
-import json, re, sys, tempfile, tomllib
+import json, re, sys, tempfile, time, tomllib
 from datetime import datetime
 from pathlib import Path
 from pipeline import inputs, stages, cancellation
@@ -30,9 +30,101 @@ def main(md_path, on_event=None, *, output_root=None):
     return [_one(lesson.path, output_root, on_event, lesson, names, name) for lesson, name in zip(lessons, names, strict=True)]
 
 
+_TOKEN_KEYS = ("input", "output", "reasoning", "cache_read", "cache_write")
+
+
+def _aggregate_usage(results, requested_model):
+    """Aggregate event-reported usage. Unreported fields stay None (unknown)."""
+    actual_models, models_seen = [], []
+    tokens = {key: None for key in _TOKEN_KEYS}
+    tokens_reported = False
+    cost_reported = False
+    cost = 0.0
+    aux = None
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        actual = result.get("actual_model")
+        if isinstance(actual, str) and actual and actual not in actual_models:
+            actual_models.append(actual)
+        seen = result.get("models_seen")
+        if isinstance(seen, list):
+            for item in seen:
+                if isinstance(item, dict):
+                    entry = {"provider": item.get("provider"), "model": item.get("model")}
+                    if entry not in models_seen:
+                        models_seen.append(entry)
+        toks = result.get("tokens")
+        if isinstance(toks, dict):
+            for key in _TOKEN_KEYS:
+                value = toks.get(key)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    tokens[key] = (tokens[key] or 0) + value
+                    tokens_reported = True
+        value = result.get("cost")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            cost += float(value)
+            cost_reported = True
+        if isinstance(result.get("auxiliary_requests"), int) and not isinstance(result.get("auxiliary_requests"), bool):
+            aux = (aux or 0) + result["auxiliary_requests"]
+    actual_model = actual_models[0] if len(actual_models) == 1 else None
+    return {
+        "requested_model": requested_model,
+        "actual_model": actual_model,
+        "models_seen": models_seen,
+        "tokens": tokens if tokens_reported else {key: None for key in _TOKEN_KEYS},
+        "tokens_reported": tokens_reported,
+        "reported_cost": cost if cost_reported else None,
+        "cost_reported": cost_reported,
+        "auxiliary_requests": aux,
+    }
+
+
+def _build_summary(state, status, stage):
+    requested = state.get("requested_model")
+    usage = _aggregate_usage(state.get("results", []), requested)
+    return {
+        "status": status,
+        "stage": stage,
+        "requested_model": requested,
+        "actual_model": usage["actual_model"],
+        "models_seen": usage["models_seen"],
+        "model": requested or "",
+        "pipeline_requests": int(state.get("pipeline_requests", 0)),
+        "ai_requests": int(state.get("pipeline_requests", 0)),
+        "auxiliary_requests": usage["auxiliary_requests"],
+        "auxiliary_requests_reported": usage["auxiliary_requests"] is not None,
+        "context_window": int(state.get("context_window", 0) or 0),
+        "split": bool(state.get("split", False)),
+        "fix_rounds": state.get("fix_rounds"),
+        "tokens": usage["tokens"],
+        "tokens_reported": usage["tokens_reported"],
+        "reported_cost": usage["reported_cost"],
+        "cost_reported": usage["cost_reported"],
+        "elapsed_s": round(time.monotonic() - state["started"], 3),
+        "prompt_version": stages.PROMPT_VERSION,
+        "warnings": list(state.get("warnings", [])),
+        "validation_errors": list(state.get("validation_errors", [])),
+        "error": state.get("error"),
+        "manifest": list(state.get("manifest", [])),
+    }
+
+
+def _write_summary(out, summary):
+    if out is not None:
+        try:
+            (Path(out) / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+
+
 def _one(md, output_root, on_event, lesson=None, batch=None, name=None):
     stage = "input"
     out = log_path = None
+    state = {"started": time.monotonic(), "results": [], "warnings": [],
+             "validation_errors": [], "pipeline_requests": 0, "fix_rounds": None,
+             "context_window": 0, "split": False, "manifest": [],
+             "requested_model": None, "error": None}
 
     def emit(kind, **payload):
         if on_event is not None:
@@ -60,28 +152,39 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None):
                 print(message, flush=True)
                 print(message, file=stream, flush=True)
                 if message.startswith("WARNING: "):
-                    emit("warning", message=message.removeprefix("WARNING: "))
+                    msg = message.removeprefix("WARNING: ")
+                    state["warnings"].append(msg)
+                    emit("warning", message=msg)
 
             try:
                 change_stage("input")
                 cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+                state["requested_model"] = cfg.get("backend", {}).get("model")
                 if lesson is None:
                     lesson, = inputs.load(md, cfg["input"], exclude=output_root)
                 meta = {"mode": "folder" if batch else "file", "lessons": batch or [md.name],
                         "lesson": name or md.name}
                 (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-                pdf = _generate(lesson, cfg, out, log, emit, change_stage)
+                pdf = _generate(lesson, cfg, out, log, emit, change_stage, state)
             except Exception as exc:
                 print(redact(f"ERROR [{stage}]: {exc}"), file=stream, flush=True)
                 raise
     except Exception as exc:
-        emit("error", message=redact(str(exc)))
+        status = "cancelled" if str(exc) == "Run cancelled" else "failed"
+        state["error"] = redact(str(exc))
+        summary = _build_summary(state, status, stage) if out is not None else None
+        if summary is not None:
+            _write_summary(out, summary)
+        emit("error", message=state["error"],
+             validation_errors=state.get("validation_errors", []), summary=summary)
         raise
-    emit("done", pdf_path=pdf)
+    summary = _build_summary(state, "done", "done")
+    _write_summary(out, summary)
+    emit("done", pdf_path=pdf, summary=summary)
     return pdf
 
 
-def _generate(lesson, cfg, out, log, emit, change_stage):
+def _generate(lesson, cfg, out, log, emit, change_stage, state):
     md = lesson.path
     sources = lesson.sources
     md_text = sources[md.name]
@@ -102,15 +205,19 @@ def _generate(lesson, cfg, out, log, emit, change_stage):
     (out / "master_prompt.txt").write_text(master, encoding="utf-8")
     emit("master_prompt", text=master)
     window = s1["context_window"]; budget = int(window * cfg["input"]["context_use_fraction"])
+    state["context_window"] = window
     est = int(sum(len(source) for source in sources.values()) / 2.5)  # conservative chars->tokens
     split = est > budget
+    state["split"] = split
     log(f"Context window {window}; budget {budget}; estimated lesson tokens {est}; splitting triggered: {split}")
     if split: raise RuntimeError("lesson exceeds budget; splitting is not implemented in this slice")
     change_stage("stage2")
     model = cfg.get("backend", {}).get("model")
-    before = backend.request_count()
-    blocks, rounds, _ = stages.stage2_and_gate(master, md_text, "\n".join(manifest), lesson_dir, sources, cfg, s1["session_id"], out, log, rounds=cfg["flow"].get("review_rounds", 0), on_round=lambda n: emit("review_round", attempt=n))
-    ai_requests = backend.request_count() - before
+    blocks, rounds, _last = stages.stage2_and_gate(
+        master, md_text, "\n".join(manifest), lesson_dir, sources, cfg, s1["session_id"], out, log,
+        rounds=cfg["flow"].get("review_rounds", 0), on_round=lambda n: emit("review_round", attempt=n), state=state)
+    if state.get("fix_rounds") is None:
+        state["fix_rounds"] = rounds
     (out / "blocks.json").write_text(json.dumps({"blocks": blocks}, ensure_ascii=False, indent=1))
     title = next((l[2:].strip() for l in md_text.splitlines() if l.startswith("# ")), md.stem)
     lang = "vi" if re.search(r"[ăâđêôơưĂÂĐÊÔƠƯ]", md_text) else "en"
@@ -120,10 +227,16 @@ def _generate(lesson, cfg, out, log, emit, change_stage):
     bad = [m for m in rd.manifest if m["provenance"] != "source" and not m["badged"]]
     assert [m["id"] for m in rd.manifest] == [b["id"] for b in blocks], "manifest differs from blocks.json"
     assert not bad, f"non-source blocks without marker: {bad}"
+    state["manifest"] = rd.manifest
     log(f"PDF: {pdf}")
-    log(f"Usage: model {model}; AI generation requests {ai_requests}; fix rounds {rounds}")
-    summary = {"model": model, "ai_requests": ai_requests, "context_window": window, "split": split, "fix_rounds": rounds, "prompt_version": stages.PROMPT_VERSION, "warnings": warnings + rd.warnings, "manifest": rd.manifest}
-    (out / "summary.json").write_text(json.dumps(summary, indent=1))
+    usage = _aggregate_usage(state.get("results", []), model)
+    tokens = usage["tokens"]
+    token_text = ("unknown" if not usage["tokens_reported"] else
+                  f"in {tokens.get('input')} out {tokens.get('output')} reasoning {tokens.get('reasoning')}")
+    cost_text = "unknown" if not usage["cost_reported"] else str(usage["reported_cost"])
+    log(f"Usage: requested model {model}; actual model {usage['actual_model'] or 'unreported'}; "
+        f"pipeline AI generation requests {state.get('pipeline_requests', 0)}; auxiliary requests unknown; "
+        f"tokens {token_text}; reported cost {cost_text}; fix rounds {rounds}")
     return pdf
 
 if __name__ == "__main__":

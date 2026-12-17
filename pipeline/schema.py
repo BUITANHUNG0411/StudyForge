@@ -7,16 +7,18 @@ TYPES = {"theory", "code", "terminal", "diagram", "table", "note"}
 PROVENANCE = {"source", "ai-inferred", "ai-generated"}
 KINDS = {"embedded", "tikz", "reference"}
 
-SCHEMA_TEXT = """Return ONE JSON object between the delimiters <<<BLOCKS and BLOCKS>>> and nothing else outside them:
+SCHEMA_TEXT = """Return ONE strict, literal JSON object between the delimiters <<<BLOCKS and BLOCKS>>> and nothing else outside them:
 <<<BLOCKS
 {"blocks": [ ... ]}
 BLOCKS>>>
+The envelope MUST be valid standard JSON that a strict JSON parser accepts literally: double-quoted keys and strings, commas between elements, no trailing commas, and no comments. Output data only, not code. Do NOT use JavaScript expressions or executable syntax anywhere in the JSON, including method calls such as .map(), functions or arrow functions, template literals, comments, variables, or evaluated expressions. Do not return anything outside the delimiters.
 Every block has: "id" (unique string), "type", "provenance" ("source" | "ai-inferred" | "ai-generated"). Optional on any block: "title" (a section heading copied from the source heading it belongs to; put it on the first block of that section).
 Types and extra fields:
 - theory / note: "text" (inline Markdown subset only: `code`, **bold**, *italic*)
 - code: "lang", "source_file" (e.g. "lesson.md"), "text" (verbatim)
 - terminal: "shell", "input" (command, verbatim), "output" (string). If the source omitted an output the command would really print, generate a plausible one with provenance "ai-generated". If the command prints nothing by nature (e.g. a GPIO write), use "output": "" with provenance "source": never describe or invent output for it.
-- table: "header" (list of strings), "rows" (list of lists of strings)
+- table: "header" (list of strings), "rows" (list of lists of strings). Every row must be written as a nested JSON array of literal strings; never use pipes, ".map()", or JavaScript to split rows. Concise valid table block example:
+  {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
 - diagram: "kind" + "caption". kind "embedded": "asset_path" (an asset that exists, relative to the lesson). kind "tikz": "tikz" (a complete tikzpicture, no preamble) and provenance MUST be "ai-generated". kind "reference": for an image that is missing or unusable: caption only, no asset_path.
 Provenance: "source" for content copied or faithfully condensed from the lesson; "ai-generated" for content you write; "ai-inferred" for trivial restructuring wording. Supplementary explanation channel: a "theory" or "note" block with provenance "ai-generated" that clarifies or connects concepts the lesson already raises. It renders with a visible "AI-generated" marker, so keep it clearly separate from source material. It must NEVER introduce facts, specifications, measurements, register values, versions, or source references absent from the lesson, and must never be attributed to the source. The other allowed non-source content is a genuinely omitted terminal output and a TikZ recreation of a text-described diagram. Give a supplementary block its own short "title" (not a source heading); keep source blocks under their source headings in source order."""
 

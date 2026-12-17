@@ -43,6 +43,17 @@ Semantic:
 - Source heading order is preserved in block order.
 - Output language matches the source (no translation).
 
+## Strict JSON envelope (prompt v3)
+
+`schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
+`<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
+comments, executable code and trailing commas are explicitly prohibited. Table
+rows must be nested JSON arrays of literal strings (a concise valid table block
+example is included in the contract). `parse_blocks` uses strict `json.loads`
+only; it never evaluates model output and rejects malformed responses at the
+review gate. The captured C-to-ELF malformed response and its separate offline
+recovery artifact are preserved under `tests/fixtures/c_to_elf/`.
+
 ## Model output parsing (finding 20)
 
 - Model must return ONE JSON object inside fixed delimiters (e.g. `<<<BLOCKS` ... `BLOCKS>>>`).

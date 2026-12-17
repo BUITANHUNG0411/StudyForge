@@ -7,7 +7,7 @@ The desktop application is a document-focused learning workspace: import a lesso
 ## Features
 
 - Native file/folder pickers, typed local paths and single-file drag-and-drop.
-- One AI generation request per Run by default (no automatic retries or model fallback). A validation failure shows the first cause, log path and a user-initiated **Retry (new request)**.
+- One AI generation request per Run by default (no automatic retries or model fallback). The OpenCode adapter passes a deterministic session title and pins its title utility (`small_model`) to the configured model so no automatic title request can drift to another model. A validation failure shows the concrete validation errors, first cause, log path and a user-initiated **Retry (new request)**.
 - Preflight **doctor** check before generation; required failures stop the run clearly.
 - Honest lifecycle stages (`Doctor`, `Stage 1`, `Stage 2`, `Render`, `Done`, `Failed`, `Cancelled`) with cancellation and safe close-while-busy (cancel, wait for cleanup, then exit).
 - Checked master prompt inspector (collapsible, read-only, selectable, Unicode clipboard copy).
@@ -54,7 +54,7 @@ Folder inputs process Markdown lessons in deterministic filename order with a se
 4. When Stage 1 is ready, expand **Master prompt (read-only)** (or `Ctrl+P`) to inspect/copy the exact checked prompt. It stays visible on later failure.
 5. On success the PDF fills the reading area. Use the toolbar or `Alt+Left`/`Alt+Right` for pages and `Ctrl+=`/`Ctrl+-` for zoom; **Open PDF** and **Open output folder** launch local paths only.
 6. History in the side rail lists generated PDFs under the current output root; click one to reopen it. On narrow windows (<900 px) the rail moves into a drawer.
-7. Settings holds the theme (`Ctrl+D` also toggles), configured model and output folder. Model, request count, context window and fix rounds come from the run summary; token/cost fields are omitted because the provider adapter does not report them.
+7. Settings holds the theme (`Ctrl+D` also toggles), configured model and output folder. The usage panel shows requested and actual model, pipeline request count, auxiliary request count (shown as `unknown` when OpenCode does not report it), input/output/reasoning tokens, elapsed time, correction rounds and reported cost. Partial `summary.json` metadata is written for failed and cancelled runs too; unreported values are shown as `unknown` rather than fabricated.
 
 Keyboard shortcuts: `Ctrl+Enter` run/retry, `Esc` cancel, `Ctrl+D` theme, `Ctrl+P` prompt inspector, `Ctrl+=`/`Ctrl+-` zoom, `Alt+Left`/`Alt+Right` page navigation.
 
@@ -103,11 +103,11 @@ Tests are offline/mocked-provider; renderer and desktop tests use the real TeX, 
 
 ## Current pipeline behavior
 
-- Stage 1 is deterministic prompt assembly in Python (`PROMPT_VERSION`), with leak check and no AI call.
-- Stage 2 sends the lesson and master prompt to a fresh, tool-free OpenCode session. Output is parsed into the ordered block schema (`theory`, `code`, `terminal`, `diagram`, `table`, `note`) with required provenance.
+- Stage 1 is deterministic prompt assembly in Python (`PROMPT_VERSION = "3"`), with leak check and no AI call. The output contract requires strict literal JSON, forbids JavaScript expressions/`.map()`/functions/comments/trailing commas, and includes a valid table block example.
+- Stage 2 sends the lesson and master prompt to a fresh, tool-free OpenCode session. Output is parsed into the ordered block schema (`theory`, `code`, `terminal`, `diagram`, `table`, `note`) with required provenance. The adapter extracts actual model/provider and token/cost usage from OpenCode JSON events when present; deterministic `--title` and sandbox `small_model` pinning avoid auxiliary title drift.
 - Validation checks schema, types, provenance, source heading order, language fidelity and verbatim source code/terminal input. One generation request by default; optional correction rounds exist only when `review_rounds > 0` is explicitly set in `config.toml`.
 - Rendering reads only the validated block list and builds XeLaTeX via `latexmk` inside the bubblewrap sandbox. Non-source blocks must show the "AI-generated, unverified" marker; unusable diagrams degrade to captioned placeholders.
-- `out/` and `build/` are local artifacts; no generated content is committed.
+- `out/` and `build/` are local artifacts; no generated content is committed. The captured failed C-to-ELF response, error logs, and separate offline-recovered replay artifact live under `tests/fixtures/c_to_elf/`; `tests/test_replay.py` validates the recovery and renders it through the real renderer.
 
 ## Documentation
 
@@ -122,7 +122,7 @@ Tests are offline/mocked-provider; renderer and desktop tests use the real TeX, 
 
 - Platform target is Fedora KDE Wayland/Linux. Offscreen Qt screenshots and tests verify layout and behavior; physical-desktop native dialogs, OS drag-and-drop and KDE fractional-scaling (125/150%) acceptance must still be checked on a real desktop session. Other platforms are unsupported.
 - Live provider access, `opencode auth login` and the configured paid model are required to generate new lessons. Automated tests never call the live provider; no quota timers or automatic retries exist.
-- Token/cost statistics are not available from the current adapter and are intentionally not simulated.
+- Token/cost statistics and actual model IDs come from OpenCode events when reported; missing fields are shown as `unknown` and never simulated. Live confirmation that deterministic `--title` plus sandbox pinning yields exactly one billable request is still pending an authorized live run.
 - Large lessons that exceed the estimated context budget stop before Stage 2 (lesson splitting is not implemented).
 - The native sandbox requires Linux; the PDF renderer uses the real XeLaTeX/font/bwrap stack, so missing prerequisites show up in `doctor` or as a clear render failure with the log path.
 - `README.md` and status docs are authoritative for this checkout; the historical `prototype/` directory remains an isolated reference and is not imported by production code.

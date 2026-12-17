@@ -7,17 +7,24 @@ from pipeline import cancellation
 
 CONTEXT_FLOOR = 32000
 _MODELS_CACHE = Path.home() / ".cache" / "opencode" / "models.json"
+SESSION_TITLE = "StudyForge lesson"
 
 # Lesson content is untrusted data: Stage 2 must run with no tools/shell. We pin a
 # primary agent with all tools off and deny every permission, written into a neutral
-# temp project dir so opencode loads it for the run.
+# temp project dir so opencode loads it for the run. `small_model` pins OpenCode's
+# title utility to the configured model too, so no auxiliary call can drift to a
+# different provider model; an explicit --title also suppresses auto-title generation.
 _TOOLS_OFF = {t: False for t in ("write", "edit", "bash", "read", "grep", "glob",
                                  "list", "patch", "webfetch", "task", "todowrite", "todoread")}
-_SANDBOX_CONFIG = {
-    "$schema": "https://opencode.ai/config.json",
-    "permission": {"edit": "deny", "bash": "deny", "webfetch": "deny"},
-    "agent": {"studyforge": {"mode": "primary", "tools": _TOOLS_OFF}},
-}
+
+
+def _sandbox_config(model):
+    return {
+        "$schema": "https://opencode.ai/config.json",
+        "permission": {"edit": "deny", "bash": "deny", "webfetch": "deny"},
+        "agent": {"studyforge": {"mode": "primary", "tools": _TOOLS_OFF}},
+        "small_model": model,
+    }
 
 _requests = 0  # AI generation requests issued this process, for usage metadata.
 
@@ -65,63 +72,143 @@ def _reap(proc):
     proc.communicate()
 
 
-def _extract_text(raw):
-    """Pull the assistant's text out of `opencode run --format json` output,
-    tolerating shape differences across versions; fall back to raw stdout."""
+def _parse_stream(raw):
+    """Parse `opencode run --format json` output once: assistant text, session id,
+    actual model/provider if reported, and any token/cost usage on step-finish events.
+    Unknown fields stay None; no values are synthesized."""
     raw = (raw or "").strip()
+    result = {"text": "", "session_id": None, "actual_model": None, "provider": None,
+              "models_seen": [], "tokens": None, "cost": None, "usage_reported": False,
+              "cost_reported": False}
     if not raw:
-        return ""
-    seen = []
-
-    def take_event(ev):
-        if not isinstance(ev, dict):
-            return
-        # Streaming event: the assistant text is at .part.text of a "text" part.
-        part = ev.get("part")
-        if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
-            seen.append(part["text"])
-            return
-        # Single-object shapes: {"parts": [{type:text, text:..}]} or {"text": ..}.
-        parts = ev.get("parts")
-        if isinstance(parts, list):
-            for p in parts:
-                if isinstance(p, dict) and p.get("type") == "text" and isinstance(p.get("text"), str):
-                    seen.append(p["text"])
-        elif ev.get("type") in (None, "text", "assistant") and isinstance(ev.get("text"), str):
-            seen.append(ev["text"])
-
-    # Primary path: newline-delimited JSON, one event object per line, in order.
-    # Malformed/incomplete lines are skipped, not fatal (a truncated final line
-    # still leaves the earlier text events intact).
+        return result
+    events = []
     for line in raw.splitlines():
         line = line.strip()
         if not line:
             continue
         try:
-            take_event(json.loads(line))
+            ev = json.loads(line)
         except ValueError:
             continue
-    if not seen:
-        # Fallback: a single JSON object rather than a stream.
+        if isinstance(ev, dict):
+            events.append(ev)
+    if not events:
         try:
-            take_event(json.loads(raw))
+            ev = json.loads(raw)
+            if isinstance(ev, dict):
+                events.append(ev)
         except ValueError:
             pass
-    # Text events are ordered deltas of one message: join without a separator.
-    text = "".join(seen).strip()
-    return text or raw
+
+    seen_text, sessions, models = [], [], []
+    tokens = {}
+    cost = 0.0
+    seen_usage = set()
+
+    def add_model(container):
+        if not isinstance(container, dict):
+            return
+        mid = container.get("modelID") or container.get("modelId")
+        pid = container.get("providerID") or container.get("providerId")
+        model = container.get("model")
+        if isinstance(model, dict):
+            mid = model.get("id") or model.get("modelID") or model.get("modelId") or mid
+            pid = model.get("providerID") or model.get("providerId") or pid
+        elif isinstance(model, str):
+            mid = model
+        if isinstance(mid, str) and mid:
+            pair = (pid if isinstance(pid, str) else None, mid)
+            if pair not in models:
+                models.append(pair)
+
+    def add_usage(container):
+        nonlocal cost
+        if not isinstance(container, dict) or id(container) in seen_usage:
+            return
+        seen_usage.add(id(container))
+        toks = container.get("tokens")
+        if isinstance(toks, dict):
+            cache = toks.get("cache") if isinstance(toks.get("cache"), dict) else {}
+            aliases = {
+                "input": (toks.get("input"), toks.get("input_tokens"), toks.get("prompt_tokens")),
+                "output": (toks.get("output"), toks.get("output_tokens"), toks.get("completion_tokens")),
+                "reasoning": (toks.get("reasoning"), toks.get("reasoning_tokens")),
+                "cache_read": (cache.get("read"), toks.get("cache_read"), toks.get("cacheRead")),
+                "cache_write": (cache.get("write"), toks.get("cache_write"), toks.get("cacheWrite")),
+            }
+            for key, values in aliases.items():
+                value = next((v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)), None)
+                if value is not None:
+                    tokens[key] = tokens.get(key, 0) + value
+                    result["usage_reported"] = True
+        value = container.get("cost")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            cost += float(value)
+            result["cost_reported"] = True
+
+    def take_event(ev):
+        if not isinstance(ev, dict):
+            return
+        part = ev.get("part") if isinstance(ev.get("part"), dict) else None
+        # Assistant text shapes (streaming part, parts list, single object/raw).
+        if part is not None and part.get("type") == "text" and isinstance(part.get("text"), str):
+            seen_text.append(part["text"])
+        else:
+            parts = ev.get("parts")
+            if isinstance(parts, list):
+                for p in parts:
+                    if isinstance(p, dict) and p.get("type") == "text" and isinstance(p.get("text"), str):
+                        seen_text.append(p["text"])
+            elif ev.get("type") in (None, "text", "assistant") and isinstance(ev.get("text"), str):
+                seen_text.append(ev["text"])
+        for container in (ev, part):
+            if not isinstance(container, dict):
+                continue
+            sid = (container.get("sessionID") or container.get("sessionId")
+                   or container.get("session_id"))
+            if isinstance(sid, str) and sid and sid not in sessions:
+                sessions.append(sid)
+            add_model(container)
+            add_usage(container)
+
+    for ev in events:
+        take_event(ev)
+    result["text"] = "".join(seen_text).strip() or raw
+    if sessions:
+        result["session_id"] = sessions[0]
+    if models:
+        if len(models) == 1:
+            provider, model = models[0]
+            result["actual_model"] = model
+            result["provider"] = provider
+        result["models_seen"] = [
+            {"provider": provider, "model": model} for provider, model in models
+        ]
+    if result["usage_reported"]:
+        result["tokens"] = tokens
+    if result["cost_reported"]:
+        result["cost"] = cost
+    return result
+
+
+def _extract_text(raw):
+    """Pull the assistant's text out of `opencode run --format json` output,
+    tolerating shape differences across versions; fall back to raw stdout."""
+    return _parse_stream(raw)["text"]
 
 
 def run(prompt, *, model, tools="", timeout, log=print):
     """One fresh, archived session running the configured model with no tools.
-    Returns dict(text, session_id, context_window, model). `tools` is accepted for
-    interface compatibility but ignored: this adapter is always tool-free."""
+    Returns text/session/context metadata plus actual event-reported usage fields.
+    `tools` is accepted for interface compatibility but ignored: tool-free always."""
     global _requests
     cmd = ["opencode", "run", "--model", model, "--agent", "studyforge",
-           "--archived", "--format", "json"]
+           "--title", SESSION_TITLE, "--archived", "--format", "json"]
     env = {**os.environ, "NO_COLOR": "1", "OPENCODE_PRINT_LOGS": "0"}
+    started = time.monotonic()
     with tempfile.TemporaryDirectory() as cwd:  # neutral project dir, no real files
-        (Path(cwd) / "opencode.json").write_text(json.dumps(_SANDBOX_CONFIG), encoding="utf-8")
+        (Path(cwd) / "opencode.json").write_text(json.dumps(_sandbox_config(model)), encoding="utf-8")
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, cwd=cwd, env=env,
                                 start_new_session=True)
@@ -150,8 +237,20 @@ def run(prompt, *, model, tools="", timeout, log=print):
     if proc.returncode != 0:
         raise RuntimeError(f"OpenCode generation failed (exit {proc.returncode}). "
                            "Check `opencode auth list` and that the configured model is available.")
-    text = _extract_text(out)
+    parsed = _parse_stream(out)
+    text = parsed["text"]
     if not text:
         raise RuntimeError("OpenCode returned no text. Check provider availability.")
-    return {"text": text, "session_id": "oc-" + uuid.uuid4().hex,
-            "context_window": context_window(model, log), "model": model}
+    session_id = parsed["session_id"] or "oc-" + uuid.uuid4().hex
+    return {"text": text, "session_id": session_id,
+            "context_window": context_window(model, log), "model": model,
+            "requested_model": model,
+            "actual_model": parsed["actual_model"],
+            "provider": parsed["provider"],
+            "models_seen": parsed["models_seen"],
+            "tokens": parsed["tokens"],
+            "cost": parsed["cost"],
+            "usage_reported": parsed["usage_reported"],
+            "cost_reported": parsed["cost_reported"],
+            "auxiliary_requests": None,
+            "elapsed_s": round(time.monotonic() - started, 3)}
