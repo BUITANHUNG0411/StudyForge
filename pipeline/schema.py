@@ -73,6 +73,8 @@ def validate(blocks, lesson_dir, source_texts):
             elif k == "embedded":
                 ap = b.get("asset_path")
                 if not ap: errs.append(f"{w}: embedded diagram needs asset_path")
+                elif not isinstance(ap, str) or Path(ap).is_absolute() or ".." in Path(ap).parts or "\\" in ap:
+                    errs.append(f"{w}: invalid asset path")
                 elif not (Path(lesson_dir) / ap).is_file(): errs.append(f"{w}: asset_path {ap!r} does not exist")
             elif k == "tikz":
                 if not b.get("tikz"): errs.append(f"{w}: tikz diagram needs tikz source")

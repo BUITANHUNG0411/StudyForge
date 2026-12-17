@@ -34,3 +34,8 @@
 - Ignore symlinks and paths escaping the input root.
 - Embedded SVG goes through `rsvg-convert`/Inkscape to PDF; reject SVGs with external references or scripts rather than rendering them.
 - Prompt-injection defense for lesson text: see `flow.md`.
+
+
+## Local loader
+
+Select one Markdown file or a folder. Folder discovery includes nested lessons and sorts by filename, then relative path. Complete bounded discovery before the first provider call. Snapshot supported source files and referenced images. Decode UTF-8 and BOM-marked UTF-8/16/32; report other encodings explicitly. Use directory-relative file descriptors for no-follow reads on Fedora. Pillow validates JPEG/PNG decoding and configured pixel limits. For each run, the manifest maps lesson-relative image references to their staged paths beneath assets/. All lessons in a folder retain their own outputs and batch metadata. Absolute URLs and anchors are never fetched.

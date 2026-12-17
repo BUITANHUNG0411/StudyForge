@@ -1,15 +1,17 @@
 """Stage 1 (prompt builder), leak check, Stage 2 (summarizer), review gate."""
 import re
+from pathlib import Path
 from backends import claude_code as backend
 from pipeline import schema
 
 ROOT_DOCS = None  # set by run.py
 
-def excerpt(md_text, lesson_dir):
+def excerpt(md_text, lesson_dir, source_names=()):
     title = next((l[2:].strip() for l in md_text.splitlines() if l.startswith("# ")), "")
     heads = [l.strip() for l in md_text.splitlines() if re.match(r"^#{2,6}\s", l)]
     fences = sorted(set(re.findall(r"^```(\w+)", md_text, re.M)))
-    exts = sorted({p.suffix for p in lesson_dir.rglob("*") if p.is_file()})
+    exts = sorted({Path(name).suffix for name in source_names} |
+                  {p.suffix for p in lesson_dir.rglob("*") if p.is_file()})
     return f"Title: {title}\nHeadings:\n" + "\n".join(heads) + f"\nCode fence languages: {', '.join(fences)}\nFile extensions: {', '.join(exts)}"
 
 def extract_prompt_block(text):
@@ -35,7 +37,7 @@ def leak_check(master, source_texts, n):
 
 def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     universal = docs["universal"]; profile = docs["profile"]
-    ex = excerpt(md_text, lesson_dir)
+    ex = excerpt(md_text, lesson_dir, source_texts)
     log("Stage 1 excerpt:\n" + ex)
     request = f"""Use the prompt-master skill. Target tool: Claude Code, headless single-shot, no tools. Do not ask clarifying questions; everything needed is below.
 Write ONE prompt for a summarizer agent. The agent will later receive a study lesson in the SAME message as your prompt (as data, in delimiters). Your prompt is INSTRUCTIONS ONLY: do NOT include, quote, or paraphrase any lesson content. The lesson excerpt below is only so you can confirm the subject; do not copy it.
@@ -62,7 +64,7 @@ def stage2_message(master, md_text, manifest, extra=""):
 <asset_manifest>
 {manifest}
 </asset_manifest>
-<lesson_data file="lesson.md">
+<lesson_data format="filename-to-source-text JSON">
 {md_text}
 </lesson_data>
 === END OF DATA ===
@@ -83,7 +85,8 @@ Previous answer:
 Return a corrected full answer in the same output format. Code and terminal input must be copied verbatim from the lesson."""
 
 def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=3, *, on_round=None):
-    base = stage2_message(master, md_text, manifest)
+    import json
+    base = stage2_message(master, json.dumps(source_texts, ensure_ascii=False), manifest)
     msg, prev, errs = base, None, []
     for attempt in range(rounds + 1):  # initial + up to `rounds` fix rounds
         if on_round is not None:

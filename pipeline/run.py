@@ -2,7 +2,7 @@
 import json, re, sys, tempfile, tomllib
 from datetime import datetime
 from pathlib import Path
-from pipeline import stages
+from pipeline import inputs, stages
 from render.latex import Renderer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -12,7 +12,23 @@ def section(text, heading):
     return m.group(1).strip()
 
 def main(md_path, on_event=None, *, output_root=None):
-    """Run one lesson. Deliver synchronous event dictionaries and return its PDF path."""
+    """Return a PDF path for a file, or ordered PDF paths for a folder."""
+    path = Path(md_path).absolute()
+    output_root = Path(output_root or ROOT / "out").absolute()
+    if not path.is_dir():
+        return _one(path, output_root, on_event)
+    try:
+        cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        lessons = inputs.load(path, cfg["input"], exclude=output_root)
+    except Exception as exc:
+        if on_event is not None:
+            on_event(dict(kind="error", stage="input", output_dir=None, log_path=None, message=str(exc)))
+        raise
+    names = [lesson.path.relative_to(path).as_posix() for lesson in lessons]
+    return [_one(lesson.path, output_root, on_event, lesson, names, name) for lesson, name in zip(lessons, names, strict=True)]
+
+
+def _one(md, output_root, on_event, lesson=None, batch=None, name=None):
     stage = "input"
     out = log_path = None
 
@@ -26,8 +42,9 @@ def main(md_path, on_event=None, *, output_root=None):
         emit("stage")
 
     try:
-        md = Path(md_path).resolve()
-        parent = Path(output_root or ROOT / "out") / md.parent.name
+        if ".." in md.parts:
+            raise ValueError("select a lesson without parent components")
+        parent = output_root / md.parent.name
         parent.mkdir(parents=True, exist_ok=True)
         out = Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=parent))
         (out / "logs").mkdir()
@@ -43,7 +60,13 @@ def main(md_path, on_event=None, *, output_root=None):
 
             try:
                 change_stage("input")
-                pdf = _generate(md, out, log, emit, change_stage)
+                cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+                if lesson is None:
+                    lesson, = inputs.load(md, cfg["input"], exclude=output_root)
+                meta = {"mode": "folder" if batch else "file", "lessons": batch or [md.name],
+                        "lesson": name or md.name}
+                (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+                pdf = _generate(lesson, cfg, out, log, emit, change_stage)
             except Exception as exc:
                 print(f"ERROR [{stage}]: {exc}", file=stream, flush=True)
                 raise
@@ -54,21 +77,20 @@ def main(md_path, on_event=None, *, output_root=None):
     return pdf
 
 
-def _generate(md, out, log, emit, change_stage):
-    cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
-    lesson_dir = md.parent
-    md_text = md.read_text(encoding="utf-8")
-    sources = {md.name: md_text}
-    warnings = []
-    # assets: relative to the .md; missing/broken is a warning
-    manifest = []
-    for ref in re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", md_text):
-        if re.match(r"^\w+://", ref): continue
-        p = lesson_dir / ref
-        ok = p.is_file() and p.stat().st_size > 0
-        manifest.append(f"{ref}: {'exists' if ok else 'MISSING'}")
-        if not ok: warnings.append(f"missing asset: {ref}")
-    for w in warnings: log("WARNING: " + w)
+def _generate(lesson, cfg, out, log, emit, change_stage):
+    md = lesson.path
+    sources = lesson.sources
+    md_text = sources[md.name]
+    manifest = lesson.manifest
+    warnings = lesson.warnings
+    lesson_dir = out / "assets"
+    lesson_dir.mkdir()
+    for name, data in lesson.assets.items():
+        dst = lesson_dir / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(data)
+    for warning in warnings:
+        log("WARNING: " + warning)
     docs = {"universal": section((ROOT / "CLAUDE.md").read_text(), "Universal content rules (all subjects)"),
             "profile": (ROOT / "profiles" / "coding.md").read_text()}
     change_stage("stage1")
@@ -76,7 +98,7 @@ def _generate(md, out, log, emit, change_stage):
     (out / "master_prompt.txt").write_text(master, encoding="utf-8")
     emit("master_prompt", text=master)
     window = s1["context_window"]; budget = int(window * cfg["input"]["context_use_fraction"])
-    est = int(len(md_text) / 2.5)  # conservative chars->tokens
+    est = int(sum(len(source) for source in sources.values()) / 2.5)  # conservative chars->tokens
     split = est > budget
     log(f"Context window {window}; budget {budget}; estimated lesson tokens {est}; splitting triggered: {split}")
     if split: raise RuntimeError("lesson exceeds budget; splitting is not implemented in this slice")
