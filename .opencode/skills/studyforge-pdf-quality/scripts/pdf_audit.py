@@ -367,10 +367,16 @@ def check_orphan_output_labels(pdf, lang):
             if text and 0.07 * h <= float(m.group(1)) <= 0.93 * h:
                 lines.append((float(m.group(1)), text))
         lines.sort(key=lambda item: item[0])
+        label_texts = {output_label, norm(labels["input"]), illustrative}
         for idx, (_, text) in enumerate(lines):
             if text == output_label or text.startswith(illustrative):
                 following = len(lines) - idx - 1
-                if following < 2:
+                orphan = following == 0
+                if following == 1:
+                    nxt = lines[idx + 1][1]
+                    orphan = nxt in label_texts or bool(re.match(
+                        r"^(?:\d+(?:\.\d+)*\.?\s+\S|(?:Phần mở rộng|Phụ lục|[A-H])\.\s+\S)", nxt))
+                if orphan:
                     problems.append({"page": page_no, "label": text[:70],
                                      "following_lines": following})
     return {"ok": not problems, "problems": problems[:20]}
@@ -467,6 +473,82 @@ def check_dangling_os_prose(pages, blocks, source):
             for m in DANGLING_OS_PHRASE.finditer(norm(text)):
                 problems.append({"page": page_no, "phrase": m.group(0)})
     return {"ok": not problems, "sibling_variant_dropped": sibling_dropped, "problems": problems[:20]}
+
+
+def check_markdown_links(pages, blocks, source, raw_pages=None):
+    """Links must render as text/hyperlinks: no literal [label](url) in the PDF,
+    and every source URL must be visibly present (allows line wrapping; uses
+    raw column extraction when available so table columns do not interleave)."""
+    if not source:
+        return {"ok": True, "skipped": "requires --source"}
+    md = Path(source).read_text(encoding="utf-8")
+    urls = schema.extract_urls(md)
+    problems = []
+    for page_no, text in enumerate(pages, 1):
+        for m in re.finditer(r"\[[^\]]+\]\([^)]+\)", text):
+            problems.append({"page": page_no, "literal": norm(m.group(0))[:100]})
+    full_text = "\n".join(raw_pages) if raw_pages is not None else "\n".join(pages)
+    compact = re.sub(r"\s+", "", full_text)
+    missing = [url for url in urls if re.sub(r"\s+", "", url) not in compact]
+    for url in missing:
+        problems.append({"missing_url": url})
+    return {"ok": not problems, "source_urls": len(urls),
+            "urls_missing": len(missing), "problems": problems[:20]}
+
+
+def check_summary_boxes(pages, blocks, lang):
+    """Report chapter summary boxes; verify each rendered summary block appears."""
+    labels = LABELS.get(lang or "vi", LABELS["en"])
+    title = norm(labels["summary"])
+    full = "\n".join(pages)
+    rendered = len(re.findall(r"(?m)^" + re.escape(title) + r"(?:\s*·|\s*$)", full))
+    if blocks is None:
+        return {"ok": True, "report_only": True, "summary_boxes": rendered, "skipped": "requires --blocks"}
+    summaries = [b for b in blocks if isinstance(b, dict) and b.get("type") == "note"
+                 and b.get("role") == "summary"]
+    problems = [] if rendered >= len(summaries) else [{
+        "expected_boxes": len(summaries), "rendered_boxes": rendered}]
+    return {"ok": not problems, "report_only": True, "summary_blocks": len(summaries),
+            "summary_boxes": rendered, "problems": problems}
+
+
+def _line_has_collapsed_markers(line):
+    markers = [(m.group(1), m.start()) for m in
+               re.finditer(r"(?<!\S)(\d+[.)]|•)\s+\S", line)]
+    for (left, _), (right, _) in zip(markers, markers[1:]):
+        if left == "•" and right == "•":
+            return True
+        if left != "•" and right != "•" and left[-1] == right[-1]:
+            try:
+                if int(right[:-1]) == int(left[:-1]) + 1:
+                    return True
+            except ValueError:
+                pass
+    return False
+
+
+def check_collapsed_lists(pages, blocks):
+    """No numbered/bulleted sequence may stay collapsed on one PDF line."""
+    problems = []
+    occurrence = {}
+    for text in pages:
+        for line in {norm(ln) for ln in text.splitlines() if norm(ln)}:
+            occurrence[line] = occurrence.get(line, 0) + 1
+    for page_no, text in enumerate(pages, 1):
+        for line in text.splitlines():
+            line_norm = norm(line)
+            if occurrence.get(line_norm, 0) >= 3:
+                continue  # running header repeated across chapter pages
+            if _line_has_collapsed_markers(line_norm):
+                problems.append({"page": page_no, "line": line_norm[:120]})
+    collapsed = 0
+    if blocks:
+        for b in blocks:
+            if isinstance(b, dict) and b.get("type") in ("theory", "note") and isinstance(b.get("text"), str):
+                if any(_line_has_collapsed_markers(norm(line)) for line in b["text"].splitlines()):
+                    collapsed += 1
+    return {"ok": not problems, "collapsed_blocks_recovered": collapsed,
+            "problems": problems[:20]}
 
 
 def check_missing_glyphs(pdf_text):
@@ -610,12 +692,10 @@ def _source_prose_by_section(md_text):
     return source, order
 
 
-def check_length(pdf, source, blocks, cfg):
+def check_length(pdf, source, blocks, cfg=None):
+    """Report-only prose ratio metric (never fails the audit)."""
     if not source or blocks is None:
-        return {"ok": True, "skipped": "requires --source and --blocks"}
-    threshold = cfg.get("flow", {}).get("prose_ratio_max")
-    if not isinstance(threshold, (int, float)) or isinstance(threshold, bool):
-        return {"ok": False, "problems": ["config.toml [flow].prose_ratio_max is missing"]}
+        return {"ok": True, "report_only": True, "skipped": "requires --source and --blocks"}
     md_text = Path(source).read_text(encoding="utf-8")
     source_words, order = _source_prose_by_section(md_text)
     outline = stages.source_outline(md_text)
@@ -635,7 +715,7 @@ def check_length(pdf, source, blocks, cfg):
         if b.get("type") in ("theory", "note") and isinstance(b.get("text"), str):
             text = re.sub(r"`([^`]*)`", r"\1", b["text"])
             output_words[current] = output_words.get(current, 0) + len(re.findall(r"\S+", text))
-    sections, problems = [], []
+    sections = []
     total_src = total_out = 0
     for title in order:
         src = source_words[title]
@@ -646,11 +726,16 @@ def check_length(pdf, source, blocks, cfg):
         total_src += src
         total_out += out
         sections.append({"section": title, "source_words": src, "output_words": out, "ratio": ratio})
-        if ratio > threshold + 1e-9:
-            problems.append({"section": title, "ratio": ratio, "threshold": threshold})
-    return {"ok": not problems, "threshold": threshold,
+    return {"ok": True, "report_only": True,
             "total_ratio": round(total_out / total_src, 3) if total_src else 0,
-            "sections": sections, "problems": problems}
+            "sections": sections, "problems": []}
+
+
+def check_dangling_lead_ins(pages, blocks, source):
+    if blocks is None:
+        return {"ok": True, "skipped": "requires --blocks"}
+    warnings = schema.lead_in_warnings(blocks)
+    return {"ok": not warnings, "problems": warnings[:20]}
 
 
 def check_contrast(pdf, cfg, pages, n_pages):
@@ -757,6 +842,10 @@ def main(argv=None):
         "fonts": check_fonts(pdf, lang),
         "orphan_headings": check_orphans(pdf, args.source, pages),
         "dangling_os_prose": check_dangling_os_prose(pages, blocks, args.source),
+        "dangling_lead_ins": check_dangling_lead_ins(pages, blocks, args.source),
+        "markdown_links": check_markdown_links(pages, blocks, args.source, raw_pages),
+        "summary_boxes": check_summary_boxes(pages, blocks, lang),
+        "collapsed_lists": check_collapsed_lists(pages, blocks),
         "length": check_length(pdf, args.source, blocks, cfg),
         "contrast": check_contrast(pdf, cfg, pages, n_pages),
     }

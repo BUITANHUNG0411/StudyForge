@@ -29,7 +29,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "7")
+        self.assertEqual(stages.PROMPT_VERSION, "8")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
@@ -45,6 +45,8 @@ class ReplayCToElf(unittest.TestCase):
         self.assertTrue(any(schema.is_non_linux_terminal(b) for b in parsed
                             if b.get("type") == "terminal" and b.get("id") == "b005"))
         blocks = schema.sanitize_blocks(parsed, self.lesson.sources)
+        blocks, _warnings = schema.normalize_lesson_blocks(
+            blocks, self.lesson.sources[self.lesson.path.name], self.lesson.sources)
         # Deterministic fixes: 1 non-Linux variant dropped; placeholder-only lines removed.
         self.assertEqual(len(blocks), 175)
         self.assertFalse(any(b.get("id") == "b005" for b in blocks))
@@ -213,3 +215,43 @@ class ReplayCToElf(unittest.TestCase):
                 self.assertTrue({pg for _, _, pg in flat}.issubset(internal_dest_pages))
                 self.assertEqual(len(external), 9)
                 self.assertIn("https://www.st.com/resource/en/programming_manual/cd00228163.pdf", external)
+
+
+class ReplayV7LiveFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = ROOT
+        cls.fixture = ROOT / "tests" / "fixtures" / "c_to_elf_v7_live"
+        cls.cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        cls.lesson, = inputs.load(cls.fixture / "lesson" / "BAI_02_C_TO_ELF.md", cls.cfg["input"])
+
+    def test_v7_live_fixture_normalizes_links_lists_references_and_warnings(self):
+        raw = (self.fixture / "attempt0.raw.txt").read_text(encoding="utf-8")
+        blocks = schema.parse_blocks(raw)
+        self.assertEqual(len(blocks), 302)
+        md = self.lesson.sources[self.lesson.path.name]
+        blocks = schema.sanitize_blocks(blocks, self.lesson.sources)
+        blocks, warnings = schema.normalize_lesson_blocks(blocks, md, self.lesson.sources)
+        self.assertEqual(schema.validate(blocks, self.fixture / "lesson", self.lesson.sources), [])
+        self.assertEqual(schema.check_heading_order(blocks, md), [])
+        self.assertEqual(len(blocks), 302)  # all 9 source URLs already present; no summary notes in v7
+        # Live v7 dangling lead-ins are caught deterministically (5.2 b50 and A.3 b114).
+        lead_warnings = schema.lead_in_warnings(blocks)
+        self.assertTrue(any("'b50'" in w for w in lead_warnings))
+        self.assertTrue(any("'b114'" in w for w in lead_warnings))
+        # Relative markdown table links become plain labels; reference markdown links remain
+        # external hyperlinks with visible monospace URLs.
+        from render.latex import inline
+        self.assertNotIn("[src/main.c](", inline("[src/main.c](project/src/main.c)", breakable=True, show_urls=True))
+        ref_cell = inline("[Tài liệu A](https://example.org/a.pdf)", breakable=True, show_urls=True)
+        self.assertIn(r"\href{https://example.org/a.pdf}{Tài liệu A}", ref_cell)
+        self.assertIn(r"\url{https://example.org/a.pdf}", ref_cell)
+        # Collapsed inline numbered/bulleted sequences recover into real lists.
+        from render.latex import render_text
+        numbered = render_text("1) Một. 2) Hai. 3) Ba.")
+        self.assertIn(r"\begin{enumerate}", numbered)
+        self.assertEqual(numbered.count(r"\item "), 3)
+        bullets = render_text("Mở đầu: • Một. • Hai. • Ba.")
+        self.assertIn(r"\begin{itemize}", bullets)
+        self.assertIn("Mở đầu:", bullets)
+        self.assertEqual(bullets.count(r"\item "), 3)

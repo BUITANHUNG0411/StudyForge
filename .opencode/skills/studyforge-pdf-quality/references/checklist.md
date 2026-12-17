@@ -23,8 +23,13 @@ not a replacement for those files.
       page numbering cover unnumbered, contents roman, body arabic.
 - [ ] Consistent spacing after terminal/code panels; short tables stay together,
       long tables repeat headers; no overfull hbox or clipped cell text.
-- [ ] Input/output labels keep at least two following lines (`\Needspace{3\baselineskip}`);
-      no label sits alone at a page bottom (audit `orphan_output_labels`).
+- [ ] Input/output labels keep at least two following lines (`\Needspace{3\baselineskip}`),
+      and output with fewer than two lines groups its label and lines in one
+      unbreakable `minipage`; no label sits alone at a page bottom (audit
+      `orphan_output_labels`).
+- [ ] A `note` with `role: "summary"` renders as one compact non-breaking teal
+      box titled `Tóm tắt nhanh`/`Quick summary` with one localized marker;
+      summary boxes never split across pages (audit `summary_boxes`).
 - [ ] Terminal/code continuation pages keep panel background and readable foreground
       colour on every line, plus localized `(tiếp theo)`/`(continued)` labels.
 - [ ] Contrast on rendered terminal/code regions, including continuation pages,
@@ -55,8 +60,20 @@ not a replacement for those files.
       vi `Do AI tạo, chưa kiểm chứng`; en `AI-generated, unverified`. No mixed-language badge.
 - [ ] Every non-source block renders its localized marker; manifest parity matches blocks.
 
-## Tables, diagrams and escaping
+## Tables, lists, links, diagrams and escaping
 
+- [ ] Theory/note Markdown lists render as real `itemize`/`enumerate` with one
+      item per line; collapsed `• …` / `1) …` sequences recover deterministically
+      and numbered starts are preserved (audit `collapsed_lists`).
+- [ ] Markdown links `[text](url)` render relative lesson/repo paths as plain
+      labels and external http(s) URLs as clickable `\href`; no literal
+      `[label](url)` remains in output. Every source URL appears visibly (audit
+      `markdown_links`); reference tables show breakable monospace URLs, not only
+      clickable labels; a missing source URL set warns and appends a deterministic
+      source `Tài liệu tra cứu` table.
+- [ ] Theory/note sentences ending in `:` or `ví dụ` are directly followed by
+      the introduced code/terminal/table/list block (validation warning + audit
+      `dangling_lead_ins`); the renderer never rewrites prose.
 - [ ] All non-verbatim text (prose, tables, captions, headings, TOC, bookmarks) escapes
       TeX specials and breaks `--`/`---`/quote ligatures so `--gc-sections` survives.
 - [ ] Identifier breaks at `_`, `.` or `/` occur only inside narrow table cells; never
@@ -72,37 +89,45 @@ not a replacement for those files.
       carry no Vietnamese glyphs outside Latin-1, and diagram strings extract via
       `pdftotext`; document this limitation instead of modifying source assets.
 
-## Vietnamese localization and length
+## Vietnamese localization, summary and length policy
 
 - [ ] Lesson language is preserved (never translated); chrome labels and provenance
       marker are localized to Vietnamese for `vi` lessons.
-- [ ] Editorial budget: output prose words / source prose words per top-level section
-      is within `[flow].prose_ratio_max` (config default `0.60`; the reviewed V4 fixture
-      is `0.93`, so `0.60` requires substantial condensation while preserving facts/code/
-      tables/warnings). Prompt v7 states the target, merging repetitive steps, preferring
-      one worked example, the practical-step what/command/observe/why pattern, one
-      "Hay nhầm" note and one "Đạt:" checklist per chapter, and moving reference detail
-      to the appendix.
-- [ ] Live length/prompt-quality acceptance remains pending until an explicitly
-      authorized live generation; offline replay of captured pre-v7 blocks is expected
-      to keep failing the length threshold and must be reported as such.
+- [ ] Prompt v8 keeps lab lessons nearly complete (clear teaching, no redundant
+      repetition, no syntax narration) with no hard prose-ratio budget or rigid
+      step template. Prose ratio (output/source words per top-level section) is a
+      report-only `length` metric in the audit and never a failure.
+- [ ] Exactly one `role: "summary"` note starts each top-level `##` chapter
+      (immediately after its heading), provenance `ai-generated`, 3–5 short bullet
+      lines restating only source facts; every number/hex/register/file/code
+      identifier must occur in the source. Invalid/duplicate summaries are dropped
+      with a recorded warning (no retry); report kept boxes per chapter and any
+      dropped reasons.
+- [ ] Live prompt-v8 acceptance remains pending until an explicitly authorized live
+      generation; offline replay of captured pre-v8 blocks is expected to retain
+      captured dangling prose/lead-in gaps and have no AI summary boxes, reported
+      explicitly as fixture gaps.
 
 ## Verification and release acceptance criteria
 
 - [ ] Before/after `scripts/pdf_audit.py` JSON reports saved (old evidence in a new
       file, new replay in its own directory), with known non-blocking gap documented.
-- [ ] Recorded-fixture replay rendered to a new `out/replay-c-to-elf-v7/` directory:
-      no live request; 0 LaTeX errors/overfull/missing glyphs; manifest/block parity;
-      byte-identical code artifacts; canonical outline/bookmarks; localized marker count
-      meets non-source block count; 0 placeholder template lines; 0 false "(no output)"
-      panels outside the silent-on-success allowlist; 0 "(no output)" panels followed by
+- [ ] Recorded-fixture replay (`tests/fixtures/c_to_elf_v7_live/` for prompt v8) rendered
+      to a new `out/replay-c-to-elf-v8/` directory: no live request; 0 LaTeX
+      errors/overfull/missing glyphs; manifest/block parity; byte-identical code
+      artifacts; canonical outline/bookmarks; localized marker count meets non-source
+      block count; 0 placeholder template lines; 0 false "(no output)" panels outside
+      the silent-on-success allowlist; 0 "(no output)" panels followed by
       error-expecting prose; 0 orphan output labels; 0 prose identifier splits;
       0 non-Linux variants when Linux exists; no orphan headings; diagram text
-      extractable. Known offline gaps remain explicit (length ratio on captured
-      pre-v7 blocks; dangling OS prose phrase flagged by audit for live check).
+      extractable; 0 literal Markdown links; all source URLs visible; 0 collapsed
+      lists; visible breakable reference URLs. Known offline fixture gaps remain
+      explicit (captured v7 dangling lead-ins/dangling OS prose; 0 summary blocks in
+      captured pre-v8 blocks).
 - [ ] Native-vision review completed on contact sheet plus representative full-resolution
-      pages (cover, TOC, first terminal, terminal continuation, long table, each diagram,
-      former orphan-heading equivalents, appendix), within max three correction rounds.
+      pages (cover, TOC, 2.1 table, first terminal, terminal continuation, 9.4
+      checklist, exercises, reference table, 5.2, A.3, each diagram, former
+      orphan-heading equivalents, appendix), within max three correction rounds.
 - [ ] Targeted regressions for every confirmed defect pass; full offline suite passes;
       `compileall` passes; `pipeline.doctor` passes (20/20); `qmllint` clean when QML
       touched. Release requires explicit decision on any remaining advisory or live gap.

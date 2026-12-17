@@ -21,9 +21,6 @@ excerpt_max_chars = 4000     # bound on Stage 1 hints
 stage1_timeout_s = 120
 stage2_timeout_s = 600
 review_rounds    = 0         # automatic AI correction rounds. 0 = one request, no live retries; raise only on an explicit user request.
-# Editorial budget target and PDF audit threshold: output prose words / source prose words per top-level section.
-# 0.60 requires substantial condensation (about 40% of source prose removed) while keeping facts, code, tables and warnings; the reviewed V4 fixture sits at 0.93.
-prose_ratio_max  = 0.60
 
 [render]
 latex_build_timeout_s = 120

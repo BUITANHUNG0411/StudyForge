@@ -71,10 +71,9 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual([h["parent"] for h in outline], [None, 0, 1, 0, 3])
         self.assertEqual([h["index"] for h in outline], [0, 1, 2, 3, 4])
 
-    def test_v7_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "7")
+    def test_v8_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "8")
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
-        self.assertIn("carefully edited", stages.TEACHING_PREAMBLE)
         self.assertIn("Never fabricate a missing terminal result", stages.TEACHING_PREAMBLE)
         self.assertIn("placeholder-only", stages.TEACHING_PREAMBLE)
         self.assertIn("Mixed-OS tie-break", stages.TEACHING_PREAMBLE)
@@ -87,30 +86,28 @@ class HeadingSchema(unittest.TestCase):
         self.assertIn("known_empty", schema.SCHEMA_TEXT)
         self.assertIn("unknown", schema.SCHEMA_TEXT)
         self.assertIn("Mixed-OS tie-break", schema.SCHEMA_TEXT)
-        self.assertIn("output_state", stages.TEACHING_PREAMBLE)
-        self.assertIn("known_empty", stages.TEACHING_PREAMBLE)
-        self.assertIn("unknown", stages.TEACHING_PREAMBLE)
-        # Editorial budget comes from config.toml and names the measurable target.
+        self.assertIn('"role": "summary"', schema.SCHEMA_TEXT)
+        self.assertIn("3–5 short bullet", schema.SCHEMA_TEXT)
+        self.assertIn("one item per line", schema.SCHEMA_TEXT)
+        self.assertIn("dangling lead-in", schema.SCHEMA_TEXT)
+        master = stages.master_prompt("U", "P")
+        self.assertIn("Teach clearly", master)
+        self.assertIn("no redundant repetition", master)
+        self.assertIn("no syntax narration", master)
+        self.assertIn("role", master)
+        self.assertIn("summary", master)
+        self.assertIn("3–5 short bullet", master)
+        self.assertIn("dangling", master.lower())
+        self.assertIn("one item per line", master)
+        for removed in ("prose_ratio_max", "Hay nhầm", "what to do (1 sentence)",
+                        "Đạt:\" checks", "Editorial budget"):
+            self.assertNotIn(removed, master)
         import tomllib
         from pathlib import Path
         cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config.toml").read_text())
-        ratio = cfg["flow"]["prose_ratio_max"]
-        self.assertEqual(ratio, 0.60)
-        master = stages.master_prompt("U", "P", ratio)
-        self.assertIn("Teach, do not transcribe", master)
-        self.assertIn(f"at most {round(ratio * 100)}%", master)
-        self.assertIn("Merge repetitive steps", master)
-        self.assertIn("prefer one worked example over parallel near-duplicates", master)
-        self.assertIn("move optional reference material to the appendix", master)
-        self.assertIn("what to do (1 sentence)", master)
-        self.assertIn("what to look at (2–3 bullets)", master)
-        self.assertIn("why it matters (1 sentence)", master)
-        self.assertIn('"Hay nhầm" note', master)
-        self.assertIn('"Đạt:" checks', master)
-        self.assertIn("move reference detail to the", master)
-        self.assertIn("at most 60%", stages.master_prompt("U", "P"))
-        self.assertIn("what to do (1 sentence)", stages.master_prompt("U", "P"))
-        self.assertIn('"Hay nhầm" note', stages.master_prompt("U", "P"))
+        self.assertNotIn("prose_ratio_max", cfg.get("flow", {}))
+        master_text = (Path(__file__).resolve().parents[1] / "pipeline" / "stages.py").read_text()
+        self.assertNotIn("prose_ratio_max", master_text)
 
 
 class SanitizeBlocks(unittest.TestCase):
@@ -180,6 +177,65 @@ class SanitizeBlocks(unittest.TestCase):
         # Source context alone also downgrades when neighbour prose is absent.
         source_only = schema.sanitize_blocks([dict(terminal)], src)
         self.assertEqual(source_only[0]["output_state"], "unknown")
+
+    def test_summary_validation_drops_invalid_and_duplicate_with_warnings(self):
+        md = "# Tài liệu\n## Chương A\nNội dung A.\n## Chương B\nNội dung B.\n"
+        def summary(id_, text, chapter="Chương A", provenance="ai-generated"):
+            return {"id": id_, "type": "note", "provenance": provenance, "role": "summary",
+                    "title": chapter, "text": text}
+        valid = summary("s1", "- Nêu ý một.\n- Nêu ý hai.\n- Nêu ý ba.")
+        dup = summary("s2", "- Ý một.\n- Ý hai.\n- Ý ba.")
+        bad_count = summary("s3", "- chỉ một ý.", chapter="Chương B")
+        bad_token = summary("s4", "- Dùng `khong_co_trong_bai`.\n- Ý hai.\n- Ý ba.", chapter="Chương B")
+        blocks = [{"id": "h", "type": "heading", "provenance": "source", "title": "Chương A", "level": 2},
+                  valid, dup, {"id": "p", "type": "theory", "provenance": "source", "text": "Nội dung."},
+                  {"id": "h2", "type": "heading", "provenance": "source", "title": "Chương B", "level": 2},
+                  bad_count, bad_token]
+        kept, warnings = schema.sanitize_summaries(blocks, md, {"lesson.md": md})
+        self.assertEqual([b["id"] for b in kept if b.get("role") == "summary"], ["s1"])
+        self.assertEqual(len(warnings), 3)
+        self.assertTrue(any("duplicate" in w for w in warnings))
+        self.assertTrue(any("3-5 bullets" in w for w in warnings))
+        self.assertTrue(any("khong_co_trong_bai" in w for w in warnings))
+        self.assertEqual(schema.validate([valid], Path("."), {"lesson.md": md}), [])
+        bad_role = {"id": "x", "type": "theory", "provenance": "source", "role": "summary", "text": "x"}
+        self.assertTrue(any("role" in e for e in schema.validate([bad_role], Path("."), {"lesson.md": md})))
+
+    def test_missing_source_urls_warn_and_append_references_table(self):
+        md = ("# Tài liệu\n## Tham khảo\n"
+              "- [Tài liệu A](https://example.org/a.pdf)\n"
+              "- [Tài liệu B](https://example.org/b.pdf)\n")
+        blocks = [{"id": "b1", "type": "theory", "provenance": "source",
+                   "text": "Xem [A](https://example.org/a.pdf)."}]
+        normalized, warnings = schema.ensure_source_urls(blocks, md, {"lesson.md": md})
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("https://example.org/b.pdf", warnings[0])
+        self.assertEqual(normalized[-1]["type"], "table")
+        self.assertEqual(normalized[-1]["provenance"], "source")
+        self.assertEqual(normalized[-1]["title"], "Tài liệu tra cứu")
+        self.assertEqual(normalized[-1]["rows"], [["Tài liệu B", "https://example.org/b.pdf"]])
+        self.assertEqual(schema.check_heading_order(normalized, md), [])
+
+    def test_lead_in_warnings_flag_dangling_and_double_lead_in(self):
+        blocks = [
+            {"id": "lead", "type": "theory", "provenance": "source", "text": "Trong nm, ví dụ:"},
+            {"id": "next", "type": "theory", "provenance": "source", "text": "Đoạn khác."},
+            {"id": "oklead", "type": "theory", "provenance": "source", "text": "Chạy lệnh:"},
+            {"id": "term", "type": "terminal", "provenance": "source", "shell": "sh",
+             "input": "ls", "output": ""},
+            {"id": "double", "type": "theory", "provenance": "source",
+             "text": "Từ đây nhập tại (gdb): Trước đó nhập lệnh shell:"},
+            {"id": "term2", "type": "terminal", "provenance": "source", "shell": "sh",
+             "input": "pwd", "output": ""},
+        ]
+        warnings = schema.lead_in_warnings(blocks)
+        self.assertEqual(len(warnings), 2)
+        self.assertTrue(any("'lead'" in w for w in warnings))
+        self.assertTrue(any("'double'" in w for w in warnings))
+        self.assertFalse(any("'oklead'" in w for w in warnings))
+        labels = {"id": "labels", "type": "theory", "provenance": "source",
+                  "text": "**Đầu vào:** file. **Đầu ra:** bin. Làm trong Terminal A tại project:"}
+        self.assertEqual(schema.lead_in_warnings([labels, blocks[3]]), [])
 
     def test_non_linux_variant_dropped_when_linux_exists_but_flagged_raw(self):
         linux = {"id": "l", "type": "terminal", "provenance": "source", "shell": "sh",

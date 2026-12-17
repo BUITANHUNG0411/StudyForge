@@ -22,12 +22,15 @@ This skill is the repeatable verification workflow and acceptance gate.
    The script checks bookmarks/outline/hierarchy/destinations, localization
    markers, `--` ligatures, identifier splits, placeholder-only outputs,
    replacement glyphs, embedded fonts and WinAnsi Vietnamese mappings,
-   orphan headings, prose length ratio from `config.toml`, and rendered
-   terminal/code contrast on every page including continuation pages.
-3. **Recorded-fixture replay.** Replay `tests/fixtures/c_to_elf/attempt0.recovered.raw.txt`
-   through parse → sanitize → validate → canonical outline → real renderer into a
-   new `out/replay-c-to-elf-vN/` directory. Never overwrite historical `out/`
-   evidence and never use a live provider for replay.
+   orphan headings, dangling lead-ins, literal Markdown links / missing source
+   URLs, rendered summary boxes, collapsed lists, rendered terminal/code
+   contrast on every page including continuation pages, and report-only prose
+   length ratio (`length` never fails).
+3. **Recorded-fixture replay.** Replay `tests/fixtures/c_to_elf_v7_live/attempt0.raw.txt`
+   (prompt-v7 live capture) or `tests/fixtures/c_to_elf/attempt0.recovered.raw.txt`
+   (v4 recovery) through normalize/sanitize → validate → canonical outline → real
+   renderer into a new `out/replay-c-to-elf-vN/` directory. Never overwrite
+   historical `out/` evidence and never use a live provider for replay.
 4. **Native-vision review.** Render every page to PNG at readable resolution,
    build a contact sheet and view representative full-resolution pages with
    native image input: cover, TOC, first terminal, terminal continuation,
@@ -50,10 +53,12 @@ and explicit release acceptance criteria. The minimum gate before claiming a
 renderer/validation fix is complete:
 
 - audit failures reduced to documented gaps only; no new warnings/overfull boxes,
-  missing glyphs, unembedded fonts, orphan headings, ligature corruption or
-  mid-token identifier splits;
+  missing glyphs, unembedded fonts, orphan headings, ligature corruption,
+  mid-token identifier splits, literal Markdown links, missing source URLs,
+  collapsed lists or orphan output labels;
 - recorded-fixture replay passes manifest/block parity, byte-identical `.txt`
-  artifacts, canonical bookmarks/TOC links, localized markers and native-vision review;
+  artifacts, canonical bookmarks/TOC links, localized markers, visible
+  reference URLs, summary-box/list/link behavior and native-vision review;
 - focused and full offline tests pass with fresh output;
 - any remaining live-generation quality gap is stated explicitly, with the exact
   authorized command prepared but not executed.
@@ -72,6 +77,6 @@ renderer/validation fix is complete:
 
 - [references/checklist.md](references/checklist.md): consolidated checklist,
   audit commands and release acceptance criteria.
-- [references/defects.md](references/defects.md): historical V1–V4 and D1–D11
-  defect catalogue with the regression test guarding each.
+- [references/defects.md](references/defects.md): historical V1–V4, D1–D17 and
+  prompt-v8 Direction A defect catalogue with the regression test guarding each.
 - `scripts/pdf_audit.py`: deterministic CLI audit (JSON report, non-zero on failure).

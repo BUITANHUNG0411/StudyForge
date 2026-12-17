@@ -1,0 +1,10 @@
+Stage 1 ok (deterministic v7): master prompt 19057 chars; context window 1000000
+Context window 1000000; budget 600000; estimated lesson tokens 30523; splitting triggered: False
+Stage 2 attempt 0 (session ses_d7a417665ffe8ikAGg5CvOk2qP)
+Review gate passed after 0 fix round(s)
+font: Noto Serif (static)
+font: Noto Sans Mono (static)
+font: Noto Sans (static)
+font: DejaVu Sans (static)
+PDF: /home/thinkpadx13gen6/Github_Project/StudyForge/out/lesson/20261218-034306-z9n3oos9/lesson.pdf
+Usage: requested model opencode-go/deepseek-v4.1-flash; actual model unreported; pipeline AI generation requests 1; auxiliary requests unknown; tokens in 46407 out 32081 reasoning 27685; reported cost 0.0; fix rounds 0

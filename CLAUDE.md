@@ -47,30 +47,39 @@ Details: `docs/flow.md`, `docs/input.md`.
 
 ## Block format (summary)
 
-Ordered list of blocks: `heading | theory | code | terminal | diagram | table | note`, each with a required `provenance` (`source` | `ai-inferred` | `ai-generated`); `heading` blocks preserve source headings with no direct body content. `code`/`terminal` carry a language/shell label; `terminal` holds both input and output. A `diagram` has `kind`: `embedded` (with `asset_path`, the default) or `tikz` (implies `ai-generated`); embed usable source images, including photographs. Missing or unusable images get captioned placeholders. Full schema: `docs/schema.md`.
+Ordered list of blocks: `heading | theory | code | terminal | diagram | table | note`, each with a required `provenance` (`source` | `ai-inferred` | `ai-generated`); `heading` blocks preserve source headings with no direct body content; a `note` may carry `role: "summary"` for the per-chapter `ai-generated` quick summary. `code`/`terminal` carry a language/shell label; `terminal` holds both input and output. A `diagram` has `kind`: `embedded` (with `asset_path`, the default) or `tikz` (implies `ai-generated`); embed usable source images, including photographs. Missing or unusable images get captioned placeholders. Full schema: `docs/schema.md`.
 
 ## Universal content rules (all subjects)
 
-- Edit like a careful technical handbook author, not a transcriber: teach
-  concepts clearly and concisely, cut redundant paragraphs and unnecessary
-  syntax narration, preserve all important facts, warnings and examples. Follow
-  the editorial budget: target at most `config.toml` `[flow].prose_ratio_max`
-  of the source's prose word count overall and per top-level section, merge
-  repetitive steps, prefer one worked example over parallel near-duplicates, and
-  move optional reference material to the appendix.
-- Structure each lesson on its own needs, never a rigid repeated template:
-  bullets for enumerations, tables for comparisons, diagrams for processes
-  when they clarify; group related commands, outputs, code and explanations
-  into coherent practical steps and explain what the learner should observe and
-  why it matters. Distinguish core knowledge, practical exercises and optional
+- Lab-style lessons are kept nearly complete: teach clearly, no redundant
+  repetition, no unnecessary syntax narration, while preserving all important
+  facts, commands, outputs, code, tables, warnings, examples, exercises and
   references.
+- Structure each lesson on its own needs, never a rigid repeated template:
+  preserve source structure, use Markdown lists one item per line (`- ` or
+  `1. `/`1) `) in theory/note blocks and never collapse list items into one
+  paragraph; tables for comparisons and diagrams for processes when they
+  clarify. Keep related commands, outputs, code and explanations together.
+- For each top-level chapter (`##` source heading, excluding the `#` lesson
+  title), emit exactly one summary note at the start of the chapter immediately
+  after its heading: `type: "note"`, `role: "summary"`, provenance
+  `ai-generated`, 3–5 short bullet lines restating what the chapter teaches;
+  never introduce a new fact, number, hex value, register, file name or code
+  identifier absent from the source lesson.
+- Preserve Markdown links `[text](url)` in prose and table cells: relative
+  lesson/repo paths render as plain text, external http(s) URLs become
+  hyperlinks, and every URL in the source lesson must appear in the output
+  (reference tables show URLs visibly in monospace).
+- A theory/note sentence ending with `:` or `ví dụ` must be immediately followed
+  by the code/terminal/table/list block it introduces; never leave a dangling
+  lead-in.
 - Preserve the source's topic order and complete heading hierarchy; never invent
   or drop source headings. Keep the first block of each section tied to its
   exact source heading title and Markdown level; emit a `heading` block for an
   omitted parent heading.
 - Keep worked examples, exercises, self-test Q&A, and high-value reference tables.
 - Diagrams: embed the lesson's existing SVG/image by default. Recreate as TikZ ONLY when the lesson describes it in text and no usable source image exists; a TikZ recreation is AI-generated and must be marked. Embed usable photographs. Represent missing or unusable images with a captioned placeholder. Never recreate a photograph.
-- Understand the lesson, then condense, restructure, and explain its concepts clearly; adapt the document structure to the lesson. Never add or alter facts, specifications, measurements, register values, versions, or source references. Beyond source content, the only permitted content — each badged as AI — is: a supplementary explanation block (`theory`/`note`, provenance `ai-generated`) that clarifies or connects concepts the lesson already raises; an explicitly illustrative terminal output when the source omitted a genuinely needed result; and a TikZ recreation of a text-described diagram.
+- Keep lab-style lessons nearly complete; organize and explain concepts clearly while preserving source structure and content. Never add or alter facts, specifications, measurements, register values, versions, or source references. Beyond source content, the only permitted content — each badged as AI — is: the short chapter summary note (`note`, `role: "summary"`, provenance `ai-generated`, 3–5 bullets restating only source facts); a supplementary explanation block (`theory`/`note`, provenance `ai-generated`) that clarifies or connects concepts the lesson already raises; an explicitly illustrative terminal output when the source omitted a genuinely needed result; and a TikZ recreation of a text-described diagram.
 - Never fabricate missing terminal results or present unexecuted output as
   verified. Distinguish known-empty output (source states the command is silent
   on success, e.g. mkdir/cp/gcc -E/-S/-c/ld/objcopy, and the surrounding context

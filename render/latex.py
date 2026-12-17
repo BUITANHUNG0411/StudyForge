@@ -26,6 +26,8 @@ LABELS = {
         "needs_verification": "Cần kiểm chứng",
         "note": "Ghi chú",
         "supplement": "Giải thích bổ sung",
+        "summary": "Tóm tắt nhanh",
+        "references": "Tài liệu tra cứu",
         "placeholder": "Sơ đồ thay thế",
         "language": "Ngôn ngữ",
         "terminal": "Terminal",
@@ -44,6 +46,8 @@ LABELS = {
         "needs_verification": "Needs verification",
         "note": "Note",
         "supplement": "Supplementary explanation",
+        "summary": "Quick summary",
+        "references": "References",
         "placeholder": "Diagram placeholder",
         "language": "Language",
         "terminal": "Terminal",
@@ -159,7 +163,7 @@ def _url_latex(url):
     return esc_text(url), ""
 
 
-def inline(s, breakable=False):
+def inline(s, breakable=False, show_urls=False):
     out = []
     pattern = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|\[[^\]]+\]\([^)]+\)|https?://[^\s<>()]+)")
     pos = 0
@@ -170,17 +174,19 @@ def inline(s, breakable=False):
         if part.startswith("`") and part.endswith("`") and len(part) > 2:
             out.append(r"\texttt{" + (esc_breakable(part[1:-1]) if breakable else esc_text(part[1:-1])) + "}")
         elif part.startswith("**") and part.endswith("**") and len(part) > 4:
-            out.append(r"\textbf{" + inline(part[2:-2], breakable=breakable) + "}")
+            out.append(r"\textbf{" + inline(part[2:-2], breakable=breakable, show_urls=show_urls) + "}")
         elif part.startswith("*") and part.endswith("*") and len(part) > 2:
-            out.append(r"\emph{" + inline(part[1:-1], breakable=breakable) + "}")
+            out.append(r"\emph{" + inline(part[1:-1], breakable=breakable, show_urls=show_urls) + "}")
         elif part.startswith("[") and "](" in part and part.endswith(")"):
             label, url = part[1:-1].split("](", 1)
-            url = url.rstrip(".,;:)")
+            url = url.strip().rstrip(".,;:)")
             if _SAFE_URL.fullmatch(url):
-                out.append(r"\href{" + url.replace("%", r"\%") + "}{" + inline(label, breakable=breakable) + "}")
-                tail = part[part.rfind(")") + 1:]
+                link = r"\href{" + url.replace("%", r"\%") + "}{" + inline(label, breakable=breakable) + "}"
+                if show_urls:
+                    link += r"\par{\ttfamily\footnotesize\url{" + url.replace("%", r"\%") + "}}"
+                out.append(link)
             else:
-                out.append(esc_text(part))
+                out.append(inline(label, breakable=breakable, show_urls=show_urls))
         else:
             url = part.rstrip(".,;:)")
             tail = part[len(url):]
@@ -192,23 +198,132 @@ def inline(s, breakable=False):
     return "".join(out)
 
 
-def render_text(text, breakable=False):
-    """Render model Markdown text as paragraphs; numbered/bulleted lines keep their markers."""
-    paragraphs = re.split(r"\n\s*\n", text.strip())
-    rendered = []
-    for para in paragraphs:
-        lines = [ln.rstrip() for ln in para.splitlines() if ln.strip()]
-        if not lines:
-            continue
-        if len(lines) > 1 and all(re.match(r"^\s*(?:[-*]|\d+\.)\s+", ln) for ln in lines):
-            items = []
-            for ln in lines:
-                item = re.sub(r"^\s*", "", ln)
-                items.append(r"\par\noindent\hangindent=1.4em\hangafter=1 " + inline(item, breakable=breakable))
-            rendered.append("\n".join(items))
+_BULLET_ITEM = re.compile(r"^\s*[-*•]\s+(.+)$")
+_NUMBER_ITEM = re.compile(r"^\s*(\d+)[.)]\s+(.+)$")
+_INLINE_LIST_MARKER = re.compile(r"(?<!\S)(\d+[.)]|•)\s+")
+
+
+def _parse_list_line(line):
+    bullet = _BULLET_ITEM.match(line)
+    if bullet:
+        return "itemize", None, bullet.group(1).strip()
+    numbered = _NUMBER_ITEM.match(line)
+    if numbered:
+        return "enumerate", int(numbered.group(1)), numbered.group(2).strip()
+    return None
+
+
+def _inline_list_sequence(text):
+    matches = list(_INLINE_LIST_MARKER.finditer(text))
+    if len(matches) < 2:
+        return None
+    kinds, numbers = set(), []
+    for match in matches:
+        token = match.group(1)
+        if token == "•":
+            kinds.add("itemize")
         else:
-            rendered.append(inline(" ".join(ln.strip() for ln in lines), breakable=breakable))
-    return (r"\par\medskip " .join(rendered)) if rendered else ""
+            kinds.add("enumerate")
+            numbers.append(int(token[:-1]))
+    if len(kinds) != 1:
+        return None
+    if numbers and numbers != list(range(numbers[0], numbers[0] + len(numbers))):
+        return None
+    items = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        item = text[match.end():end].strip()
+        if not item:
+            return None
+        items.append(item)
+    prefix = text[:matches[0].start()].strip()
+    kind = next(iter(kinds))
+    start = numbers[0] if numbers else None
+    return kind, start, items, prefix
+
+
+def _render_list(kind, start, items, breakable=False):
+    lines = [r"\begin{" + kind + "}",
+             r"\setlength{\itemsep}{0.15em}\setlength{\parskip}{0pt}\setlength{\topsep}{0.25em}"]
+    if kind == "enumerate" and start and start != 1:
+        lines.append(r"\setcounter{enumi}{" + str(start - 1) + "}")
+    for item in items:
+        lines.append(r"\item " + inline(item, breakable=breakable))
+    lines.append(r"\end{" + kind + "}")
+    return "\n".join(lines)
+
+
+def render_text(text, breakable=False):
+    """Render model Markdown text as paragraphs and real itemize/enumerate lists,
+    recovering line lists and collapsed '• ...' / '1) ...' sequences."""
+    lines = str(text).replace("\r\n", "\n").splitlines()
+    blocks = []
+    i, n = 0, len(lines)
+    while i < n:
+        if not lines[i].strip():
+            i += 1
+            continue
+        inline_seq = _inline_list_sequence(lines[i].strip())
+        if inline_seq:
+            kind, start, items, prefix = inline_seq
+            if prefix:
+                blocks.append(("paragraph", prefix))
+            blocks.append(("list", kind, start, items))
+            i += 1
+            continue
+        parsed = _parse_list_line(lines[i])
+        if parsed:
+            kind, start, item = parsed
+            items = [item]
+            i += 1
+            while i < n:
+                if not lines[i].strip():
+                    j = i
+                    while j < n and not lines[j].strip():
+                        j += 1
+                    nxt = _parse_list_line(lines[j]) if j < n else None
+                    if nxt and nxt[0] == kind:
+                        i = j
+                        continue
+                    break
+                nxt = _parse_list_line(lines[i])
+                if nxt and nxt[0] == kind:
+                    if start is None and nxt[1] is not None:
+                        start = nxt[1]
+                    items.append(nxt[2])
+                    i += 1
+                elif lines[i].startswith((" ", "\t")) and not nxt:
+                    items[-1] += " " + lines[i].strip()
+                    i += 1
+                else:
+                    break
+            blocks.append(("list", kind, start, items))
+            continue
+        para = []
+        while i < n and lines[i].strip():
+            if _parse_list_line(lines[i]) and para:
+                break
+            para.append(lines[i].strip())
+            i += 1
+        joined = " ".join(para).strip()
+        if not joined:
+            continue
+        inline_seq = _inline_list_sequence(joined)
+        if inline_seq:
+            kind, start, items, prefix = inline_seq
+            if prefix:
+                blocks.append(("paragraph", prefix))
+            blocks.append(("list", kind, start, items))
+        else:
+            blocks.append(("paragraph", joined))
+    rendered = []
+    for block in blocks:
+        if block[0] == "paragraph":
+            rendered.append(inline(block[1], breakable=breakable))
+        else:
+            _, kind, start, items = block
+            rendered.append(_render_list(kind, start, items, breakable=breakable))
+    return "\n\n".join(rendered)
 
 
 # ---- deterministic local syntax highlighting (no shell escape, no external renderer) ----
@@ -695,7 +810,7 @@ class Renderer:
             r">{\RaggedRight\arraybackslash}p{\dimexpr " + f"{f:.4f}" + r"\linewidth-8.8pt\relax}"
             for f in fracs) + "|"
         def cell(s, head=False):
-            body = inline(s, breakable=True)
+            body = inline(s, breakable=True, show_urls=True)
             if head:
                 return r"\textcolor{sfheading}{\bfseries " + body + "}"
             return body
@@ -707,7 +822,7 @@ class Renderer:
         body_lines = []
         for idx, row in enumerate(rows):
             bg = r"\rowcolor{sflight}" if idx % 2 == 1 else r"\rowcolor{white}"
-            cells = [inline(row[i], breakable=True) if i < len(row) else "" for i in range(n)]
+            cells = [inline(row[i], breakable=True, show_urls=True) if i < len(row) else "" for i in range(n)]
             body_lines.append(bg + "{} " + " & ".join(cells) + r" \\ \hline")
         short = len(rows) <= 10
         if short:
@@ -739,7 +854,11 @@ class Renderer:
             pass
         elif t in ("theory", "note"):
             body = render_text(b["text"])
-            if b["provenance"] != "source":
+            if t == "note" and b.get("role") == "summary":
+                s += (r"\begin{sfsummarybox}{" + esc_text(self.labels["summary"])
+                      + r" \textperiodcentered\ " + self.marker() + "}\n" + body + "\n"
+                      + r"\end{sfsummarybox}" + "\n")
+            elif b["provenance"] != "source":
                 title_text = self.labels["supplement"] if t == "theory" else self.labels["note"]
                 s += (r"\begin{sfconceptbox}{" + esc_text(title_text) + r" \textperiodcentered\ " + self.marker()
                       + "}\n" + body + "\n" + r"\end{sfconceptbox}" + "\n")
@@ -795,11 +914,17 @@ class Renderer:
                 out_label = esc_text(self.labels["illustrative"] if generated else self.labels["output"])
                 if generated:
                     out_label += r" \textperiodcentered\ " + self.marker(dark=True)
-                s += r"\sflabel{sfterminalout}{" + out_label + "}\n"
-                if out_state == "known_empty":
-                    s += r"{\sffamily\small\color{sfterminalout}" + esc_text(self.labels["no_output"]) + "}\n"
+                output_body = (r"{\sffamily\small\color{sfterminalout}"
+                               + esc_text(self.labels["no_output"]) + "}\n" if out_state == "known_empty"
+                               else self.listing(f"{b['id']}_out.txt", output, color="sfterminalout"))
+                line_count = 1 if out_state == "known_empty" else max(1, len(output.splitlines()))
+                if line_count < 2:
+                    plain_label = (r"\noindent{\sffamily\footnotesize\bfseries\color{sfterminalout}"
+                                   + out_label + r"}\par\nopagebreak\vspace{0.5pt}")
+                    s += (r"\par\noindent\begin{minipage}{\linewidth}" + plain_label
+                          + output_body + r"\end{minipage}\par" + "\n")
                 else:
-                    s += self.listing(f"{b['id']}_out.txt", output, color="sfterminalout")
+                    s += r"\sflabel{sfterminalout}{" + out_label + "}\n" + output_body
             s += r"\end{" + env + "}" + "\n"
         elif t == "table":
             s += self._table(b)
@@ -819,6 +944,8 @@ class Renderer:
         if t == "terminal":
             lines = len(str(b.get("input", "")).splitlines()) + len(str(b.get("output", "")).splitlines())
             return min(18, lines + 3) if lines <= 12 else 4
+        if t == "note" and b.get("role") == "summary":
+            return min(18, len(str(b.get("text", "")).splitlines()) + 4)
         if t == "diagram":
             return 11
         return 4
@@ -910,6 +1037,10 @@ class Renderer:
   title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}},
   titlerule=0pt,before skip=0.35em,after skip=0.55em,boxrule=0.55pt,arc=1.5pt,
   left=7pt,right=7pt,top=3pt,bottom=4pt,fontupper=\small}
+\newtcolorbox{sfsummarybox}[1]{colback=sfconceptbg,colframe=sfteal,coltitle=sfteal,
+  colbacktitle=sfconceptbg,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
+  titlerule=0pt,before skip=0.3em,after skip=0.5em,boxrule=0.55pt,arc=1.5pt,
+  left=6pt,right=6pt,top=2pt,bottom=3pt,fontupper=\small}
 \newtcolorbox{sfconceptbox}[1]{breakable,colback=sfconceptbg,colframe=sfamber,coltitle=sfamber,
   colbacktitle=sfconceptbg,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
   title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}},

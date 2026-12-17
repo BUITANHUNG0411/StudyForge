@@ -7,6 +7,7 @@ TYPES = {"theory", "code", "terminal", "diagram", "table", "note", "heading"}
 PROVENANCE = {"source", "ai-inferred", "ai-generated"}
 KINDS = {"embedded", "tikz", "reference"}
 OUTPUT_STATES = {"known_empty", "unknown"}
+NOTE_ROLES = {"summary"}
 
 SCHEMA_TEXT = """Return ONE strict, literal JSON object between the delimiters <<<BLOCKS and BLOCKS>>> and nothing else outside them:
 <<<BLOCKS
@@ -16,7 +17,8 @@ The envelope MUST be valid standard JSON that a strict JSON parser accepts liter
 Every block has: "id" (unique string), "type", "provenance" ("source" | "ai-inferred" | "ai-generated"). Optional on any block: "title" (a source heading copied verbatim from the heading it belongs to; put it on the first block of that section) and "level" (integer 1-6, the source Markdown heading depth: #=1, ##=2, ###=3, ...). Preserve every source heading and its hierarchy in source order; never invent headings and never drop a parent heading. If a source heading has no directly owned body content before its first child heading, emit a heading block such as {"id":"h1","type":"heading","provenance":"source","title":"1. Chuẩn bị...","level":2} so the parent heading is represented.
 Types and extra fields:
 - heading: "title" (required exact source heading) and optional "level" (1-6); provenance MUST be "source"; carries no body content.
-- theory / note: "text" (inline Markdown subset only: `code`, **bold**, *italic*)
+- theory / note: "text" (inline Markdown subset only: `code`, **bold**, *italic*, [label](url) links, and lists). Keep lists as one item per line using `- ` for bullets or `1. ` / `1) ` for numbered items; never collapse list items into one paragraph. Preserve Markdown links: relative lesson/repo paths render as plain text, external http(s) URLs as hyperlinks (reference tables also show the URL visibly). A sentence ending with ":" or "ví dụ" must be immediately followed by the code/terminal/table/list block it introduces; never leave a dangling lead-in.
+- note summary role: optional "role": "summary" on a note block only, provenance MUST be "ai-generated". Emit exactly one summary note at the start of each top-level chapter (immediately after its chapter heading): 3–5 short bullet lines (`- ...`, one bullet per line) restating what the chapter teaches, restating only facts already in the source. Never introduce a number, hex value, register, file name or code identifier absent from the source lesson; invalid or duplicate summaries are dropped with a warning.
 - code: "lang", "source_file" (e.g. "lesson.md"), "text" (verbatim)
 - terminal: "shell", "input" (command, verbatim), "output" (string), optional "output_state" ("known_empty" | "unknown", only with empty output). Never fabricate a missing result: if the source supplies a real output, keep it; if the source states the command is silent on success (e.g. mkdir, cp, gcc -E/-S/-c, ld, objcopy) and the surrounding context expects success (not a expected-failure/error/warning negative test), use "output": "", "output_state": "known_empty", provenance "source" (rendered as no output). If the command is a negative test or the source does not provide output, use "output": "", "output_state": "unknown", provenance "source": never claim the command produces no output and never emit placeholder-only output or <...> template tokens such as "<kích thước>" or "<ngày giờ>"; unknown output renders a neutral "run the command to see its output" line, never "no output". When the source itself describes a genuinely needed concrete result, a clearly illustrative non-placeholder output with provenance "ai-generated" is allowed (rendered with the unverified marker, with no invented versions, absolute paths, timings or device IDs). Mixed-OS tie-break: if the source has both a Linux variant and a Windows/MSYS/PowerShell/cmd variant, emit only the Linux variant and keep the surrounding explanation consistent (do not refer to a dropped variant as if present); if only a non-Linux variant exists, keep it verbatim (rendered with the needs-verification label) and never invent a Linux translation or parallel non-Linux variant.
 - table: "header" (list of strings), "rows" (list of lists of strings). Every row must be written as a nested JSON array of literal strings; never use pipes, ".map()", or JavaScript to split rows. Concise valid table block example:
@@ -209,6 +211,218 @@ def sanitize_blocks(blocks, source_texts=None):
         out.append(block)
     return out
 
+def _top_level_chapters(md_text):
+    from markdown_it import MarkdownIt
+    tokens = MarkdownIt("commonmark").parse(md_text)
+    headings = []
+    for index, token in enumerate(tokens):
+        if token.type == "heading_open" and index + 1 < len(tokens):
+            level = int(token.tag[1:]) if token.tag[1:].isdigit() else 1
+            title = tokens[index + 1].content.strip()
+            if title:
+                headings.append((level, title))
+    level2 = [title for level, title in headings if level == 2]
+    if level2:
+        return level2
+    level1 = [title for level, title in headings if level == 1]
+    return level1 if len(level1) > 1 else []
+
+
+def _summary_bullets(text):
+    lines = [line.strip() for line in str(text).replace("\r\n", "\n").splitlines() if line.strip()]
+    bullets = []
+    for line in lines:
+        m = re.match(r"^[-*•]\s+(.+)$", line)
+        if not m:
+            return None
+        bullets.append(m.group(1).strip())
+    return bullets
+
+
+def _summary_tokens(text):
+    text = unicodedata.normalize("NFC", str(text))
+    lines = [re.sub(r"^\s*[-*•]\s+", "", line.strip()) for line in text.splitlines() if line.strip()]
+    body = "\n".join(lines)
+    tokens = set()
+    for span in re.findall(r"`([^`]+)`", body):
+        tokens.update(re.findall(r"[A-Za-z0-9_./+#-]+", span))
+    body_no_code = re.sub(r"`[^`]*`", " ", body)
+    tokens.update(re.findall(r"\b0[xX][0-9A-Fa-f]+\b", body_no_code))
+    body_no_hex = re.sub(r"\b0[xX][0-9A-Fa-f]+\b", " ", body_no_code)
+    tokens.update(re.findall(r"(?<![A-Za-z0-9_])\d+(?:\.\d+)?(?![A-Za-z0-9_])", body_no_hex))
+    tokens.update(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+\b", body_no_code))
+    tokens.update(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*_[A-Za-z0-9_]+\b", body_no_code))
+    tokens.update(re.findall(r"\b[A-Za-z]*[a-z][A-Z][A-Za-z0-9]*\b", body_no_code))
+    tokens.update(re.findall(r"\b[A-Z][A-Z0-9]{2,}\b", body_no_code))
+    return tokens
+
+
+def _token_in_source(token, source_nfc, source_lower):
+    if re.fullmatch(r"(?:0[xX][0-9A-Fa-f]+|\d+(?:\.\d+)?)", token):
+        return token.lower() in source_lower
+    return token in source_nfc
+
+
+def sanitize_summaries(blocks, md_text, source_texts=None):
+    """Validate summary note blocks deterministically: at most one per top-level
+    chapter, 3-5 bullets, ai-generated, no tokens absent from the source lesson.
+    Invalid summaries are dropped with a warning (never a retry)."""
+    if not isinstance(blocks, list):
+        return blocks, []
+    chapters = { " ".join(unicodedata.normalize("NFC", title).split()): title
+                 for title in _top_level_chapters(md_text) }
+    source = "\n".join([md_text] + list((source_texts or {}).values()))
+    source_nfc = unicodedata.normalize("NFC", source)
+    source_lower = source_nfc.lower()
+    current = None
+    seen = set()
+    out, warnings = [], []
+    for block in blocks:
+        if not isinstance(block, dict):
+            out.append(block)
+            continue
+        if isinstance(block.get("title"), str):
+            key = " ".join(unicodedata.normalize("NFC", block["title"]).split())
+            if key in chapters:
+                current = key
+        if not (block.get("type") == "note" and block.get("role") == "summary"):
+            out.append(block)
+            continue
+        reason = None
+        bullets = _summary_bullets(block.get("text", ""))
+        if current is None:
+            reason = "not inside a top-level chapter"
+        elif current in seen:
+            reason = f"duplicate summary for chapter {chapters[current]!r}"
+        elif block.get("provenance") != "ai-generated":
+            reason = "provenance must be 'ai-generated'"
+        elif bullets is None:
+            reason = "summary must contain only bullet lines"
+        elif not 3 <= len(bullets) <= 5:
+            reason = f"expected 3-5 bullets, found {len(bullets)}"
+        else:
+            missing = sorted(t for t in _summary_tokens(block.get("text", ""))
+                             if not _token_in_source(t, source_nfc, source_lower))
+            if missing:
+                reason = "tokens not in source: " + ", ".join(missing[:10])
+        if reason:
+            warnings.append(f"summary block {block.get('id')!r} dropped: {reason}")
+            continue
+        seen.add(current)
+        out.append(block)
+    return out, warnings
+
+
+_URL_RE = re.compile(r"https?://[^\s<>()\"\]]+")
+_URL_LABEL_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)")
+
+
+def extract_urls(text):
+    urls = []
+    for match in _URL_RE.finditer(str(text)):
+        url = match.group(0).rstrip(".,;:)")
+        if url not in urls:
+            urls.append(url)
+    return urls
+
+
+def _iter_strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _iter_strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _iter_strings(item)
+
+
+def ensure_source_urls(blocks, md_text, source_texts=None):
+    """Check the source URL set against the blocks; warn and append a
+    deterministic references table from the source if any URL is missing."""
+    if not isinstance(blocks, list):
+        return blocks, []
+    urls = extract_urls(md_text)
+    if not urls:
+        return blocks, []
+    present = set()
+    for block in blocks:
+        for text in _iter_strings(block):
+            present.update(extract_urls(text))
+    missing = [url for url in urls if url not in present]
+    if not missing:
+        return blocks, []
+    labels = {}
+    for match in _URL_LABEL_RE.finditer(md_text):
+        url = match.group(2).rstrip(".,;:)")
+        labels.setdefault(url, match.group(1).strip())
+    vi = len(_VI.findall(unicodedata.normalize("NFC", md_text))) >= 5
+    title = "Tài liệu tra cứu" if vi else "References"
+    header = ["Tài liệu", "Đường dẫn"] if vi else ["Reference", "URL"]
+    ids = {b.get("id") for b in blocks if isinstance(b, dict)}
+    index = 1
+    while f"sf-references-{index}" in ids:
+        index += 1
+    block = {"id": f"sf-references-{index}", "type": "table", "provenance": "source",
+             "title": title, "header": header,
+             "rows": [[labels.get(url, url), url] for url in missing]}
+    warning = f"missing source URLs ({len(missing)}): {', '.join(missing[:5])}; appended deterministic {title} table"
+    return list(blocks) + [block], [warning]
+
+
+_LEAD_IN_END = re.compile(r"(?::|(?<!\w)ví\s+dụ(?:\s*:)?)\s*$", re.I)
+
+
+def _last_sentence(text):
+    parts = re.split(r"(?<=[.!?])\s+", text.strip(), flags=re.M)
+    return parts[-1] if parts else ""
+
+
+def _is_introduced_block(block):
+    if not isinstance(block, dict):
+        return False
+    if block.get("type") in ("code", "terminal", "table"):
+        return True
+    if block.get("type") in ("theory", "note"):
+        text = str(block.get("text", "")).lstrip()
+        return bool(re.match(r"^(?:[-*•]|\d+[.)])\s+", text))
+    return False
+
+
+def lead_in_warnings(blocks):
+    """Advisory validation warnings for dangling or doubled lead-in sentences."""
+    warnings = []
+    if not isinstance(blocks, list):
+        return warnings
+    for index, block in enumerate(blocks):
+        if not isinstance(block, dict) or block.get("type") not in ("theory", "note") \
+                or block.get("role") == "summary":
+            continue
+        text = str(block.get("text", "")).strip().rstrip("*").strip()
+        if not text or not _LEAD_IN_END.search(text):
+            continue
+        no_code = re.sub(r"`[^`]*`", " ", text)
+        last = _last_sentence(no_code)
+        if last.count(":") >= 2:
+            warnings.append(
+                f"block {block.get('id')!r}: multiple lead-in clauses ending with ':'/'ví dụ'; split so each introduced block directly follows its lead-in")
+            continue
+        nxt = blocks[index + 1] if index + 1 < len(blocks) else None
+        if not _is_introduced_block(nxt):
+            nxt_type = nxt.get("type") if isinstance(nxt, dict) else "end of document"
+            warnings.append(
+                f"block {block.get('id')!r}: lead-in ends with ':'/'ví dụ' but is followed by {nxt_type}, not the introduced code/terminal/table/list block")
+    return warnings
+
+
+def normalize_lesson_blocks(blocks, md_text, source_texts=None):
+    """Apply deterministic summary and source-reference normalization, returning
+    (blocks, warnings)."""
+    blocks, summary_warnings = sanitize_summaries(blocks, md_text, source_texts)
+    blocks, url_warnings = ensure_source_urls(blocks, md_text, source_texts)
+    return blocks, summary_warnings + url_warnings
+
+
 def validate(blocks, lesson_dir, source_texts):
     """Return a list of error strings (empty = valid). source_texts: {filename: text}."""
     errs, ids = [], set()
@@ -241,6 +455,15 @@ def validate(blocks, lesson_dir, source_texts):
             if any(not isinstance(r, list) for r in b["rows"]) or any(not isinstance(c, str) for c in cells):
                 errs.append(f"{w}: table cells must be strings in lists")
         if "title" in b and not isinstance(b["title"], str): errs.append(f"{w}: title must be a string")
+        if "role" in b:
+            if t != "note" or b.get("role") not in NOTE_ROLES:
+                errs.append(f"{w}: role must be 'summary' and is only valid on note blocks")
+        if t == "note" and b.get("role") == "summary":
+            if b.get("provenance") != "ai-generated":
+                errs.append(f"{w}: summary note provenance must be 'ai-generated'")
+            bullets = _summary_bullets(b.get("text", "")) if isinstance(b.get("text"), str) else None
+            if bullets is None or not 3 <= len(bullets) <= 5:
+                errs.append(f"{w}: summary note must contain 3-5 bullet lines")
         if "level" in b:
             lvl = b["level"]
             if not isinstance(lvl, int) or isinstance(lvl, bool) or not 1 <= lvl <= 6:
@@ -300,10 +523,12 @@ def validate(blocks, lesson_dir, source_texts):
 
 def check_heading_order(blocks, md_text):
     # Only source blocks are pinned to source headings and source order; synthesized
-    # supplementary (non-source) sections may carry their own titles anywhere.
+    # supplementary (non-source) sections and deterministic appended reference
+    # tables may carry their own titles anywhere.
     heads = [re.sub(r"^#+\s*", "", l).strip() for l in md_text.splitlines() if re.match(r"^#{1,6}\s", l)]
     titles = [b["title"] for b in blocks if isinstance(b, dict) and b.get("title")
-              and b.get("provenance") == "source"]
+              and b.get("provenance") == "source"
+              and not str(b.get("id", "")).startswith("sf-references-")]
     titles = [t for t in titles if isinstance(t, str)]
     unknown = [t for t in titles if t not in heads]
     if unknown:

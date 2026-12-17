@@ -145,29 +145,37 @@ output and its in-app reader. Rendering mechanics live in
   non-source block visibly carries the localized marker and passes the manifest
   check.
 - **References/links:** wrap long URLs safely, make trusted `http/https` links
-  clickable, keep all text escaped; never execute model-generated LaTeX.
+  clickable, keep relative lesson/repo link labels as plain text, and show every
+  external URL visibly in breakable monospace in table cells/reference tables
+  (never only a clickable label); keep all text escaped and never execute
+  model-generated LaTeX.
+- **Summaries and lists:** a `note` with `role: "summary"` renders as one compact
+  non-breaking teal concept box titled `Tóm tắt nhanh`/`Quick summary` with one
+  localized AI marker (it must not split across pages). Theory/note Markdown
+  lists render as real `itemize`/`enumerate`; collapsed `• …` / `1) …` inline
+  sequences are recovered deterministically. When terminal output has fewer than
+  two lines, its output label and lines stay together in one unbreakable group.
 
 ## Teaching/editorial quality (prompt-linked)
 
-The runtime prompt (`PROMPT_VERSION`, `CLAUDE.md` universal rules,
-`profiles/coding.md`, `schema.SCHEMA_TEXT` and the deterministic editorial-budget
-layer) must instruct a carefully edited technical handbook, not a mechanical
-transcription: coherent progression, concepts before complex steps where the
-source supports it, concise explanation without unnecessary syntax narration,
-bullets for enumerations, tables for comparisons, diagrams for processes,
-coherent practical steps grouping related commands/outputs/explanations,
-explicit observation guidance, distinction between core knowledge, exercises and
-optional references, adaptive structure rather than one rigid template,
-preservation of source code/facts/heading hierarchy/tables, and no fabricated
-missing terminal results. The explicit editorial budget reads
-`config.toml` `[flow].prose_ratio_max` (default 0.60): target at most that
-fraction of source prose words overall and per top-level section, merge
-repetitive steps, prefer one worked example over parallel near-duplicates, use
-the practical-step pattern (what to do 1 sentence → command → what to look at
-2–3 bullets → why it matters 1 sentence), state each caution once per chapter
-in one "Hay nhầm" note, gather scattered "Đạt:" checks into one checklist per
-chapter, and move reference detail to the appendix. Distinguish terminal output
-states in the contract: if the source states the command is silent on success
+The runtime prompt (`PROMPT_VERSION = "8"`, `CLAUDE.md` universal rules,
+`profiles/coding.md`, `schema.SCHEMA_TEXT` and the deterministic editorial
+guidance layer) keeps lab-style lessons nearly complete and teaches clearly
+with no redundant repetition and no unnecessary syntax narration. It preserves
+source structure, facts, commands, outputs, code verbatim, tables, warnings,
+exercises, references, complete heading hierarchy and provenance; it has no
+hard prose-ratio budget and no rigid step template. Each top-level `##` chapter
+starts with exactly one `role: "summary"` note (`ai-generated`, 3–5 bullet lines
+restating only source facts) rendered as a compact non-breaking teal
+`Tóm tắt nhanh`/`Quick summary` box with one localized marker. Lists stay one
+item per line and render as real list environments (collapsed sequences are
+recovered); Markdown links preserve relative paths as plain text, external URLs
+as clickable links with visible monospace URLs in tables/references, and every
+source URL must appear in output (a missing set warns and appends a deterministic
+source reference table); a theory/note sentence ending in `:` or `ví dụ` must be
+directly followed by its introduced code/terminal/table/list block (validation
+warns, audit checks, renderer never rewrites prose). Terminal output states are
+distinguished in the contract: if the source states the command is silent on success
 (mkdir, cp, gcc -E/-S/-c, ld, objcopy) and the surrounding context expects
 success (not an expected-failure negative test), use empty output with
 `output_state: "known_empty"` and provenance `source`; if the source omitted
@@ -178,10 +186,11 @@ illustrative output or `<...>` template lines. Follow the mixed-OS tie-break:
 keep only the Linux variant when both Linux and Windows/MSYS/PowerShell/cmd
 variants exist and keep surrounding prose consistent; a non-Linux-only variant
 stays verbatim and marked needs verification. Prompt assembly stays deterministic
-and token-efficient (each layer once). These are runtime teaching instructions;
-development/review workflow rules stay in `docs/rules/` and must not be mixed
-into the runtime prompt. Prompt changes are not verified teaching quality until
-a separately authorized live generation is reviewed.
+and token-efficient (each layer once). Prose ratio remains an informational
+metric in the PDF audit (never a failure). These are runtime teaching
+instructions; development/review workflow rules stay in `docs/rules/` and must
+not be mixed into the runtime prompt. Prompt changes are not verified teaching
+quality until a separately authorized live generation is reviewed.
 
 ## Mandatory visual review and self-correction
 

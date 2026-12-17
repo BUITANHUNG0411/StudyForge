@@ -1,5 +1,76 @@
 # StudyForge checkpoint — 18 December 2026
 
+## PDF quality prompt v8 — Direction A faithful handbook + chapter summaries (base aa681a9)
+
+- **Evidence baseline:** captured prompt-v7 live C-to-ELF run
+  (`out/lesson/20261218-034306-z9n3oos9/`, 43 pages, 302 source blocks)
+  confirmed literal Markdown links in tables (`tb3`, `tb25`), collapsed
+  exercises/9.4 lists, hidden reference URLs, dangling lead-ins (5.2 `b50`,
+  A.3 `b114`) and p.11 orphan output label. Its raw response, prompt, metadata,
+  log and lesson inputs are committed under
+  `tests/fixtures/c_to_elf_v7_live/` for replay.
+- **Prompt v8 / policy:** `PROMPT_VERSION = "8"`; `[flow].prose_ratio_max` and
+  the step-template/"Hay nhầm"/merged-"Đạt:" editorial instructions were removed
+  from `config.toml`, `pipeline/stages.py`, `CLAUDE.md`, `profiles/coding.md`
+  and docs. Prompt v8 keeps lab lessons nearly complete with clear teaching, no
+  redundant repetition and no syntax narration; adds one `role: "summary"`
+  `ai-generated` note per top-level `##` chapter (3–5 bullet lines, source-only
+  numbers/hex/registers/files/code tokens), one-item-per-line real lists,
+  Markdown link/source-URL preservation, and lead-in adjacency; retains
+  terminal output-state and mixed-OS rules. `pdf_audit.check_length` is now
+  report-only (`ok: true`, `report_only: true`, metric retained).
+- **Schema / deterministic fixes:** `schema.normalize_lesson_blocks` drops
+  invalid/duplicate summary notes with warnings (position/chapter count up to
+  one, 3–5 bullets, `ai-generated`, source token fidelity), warns and appends a
+  deterministic source `Tài liệu tra cứu` table when source URLs are missing
+  from blocks, and `schema.lead_in_warnings` reports dangling or double-clause
+  `:`/`ví dụ` lead-ins; warnings are logged and persisted in `summary.json`
+  without retries. Raw validation rejects invalid summary role/provenance/bullet
+  shape. Renderer: relative Markdown link labels render plain text, external
+  links become `\href` with visible breakable monospace URLs in table cells
+  (reference tables show URLs, not only labels); theory/note lists render as
+  real `itemize`/`enumerate` and collapsed `• …` / `1) …` sequences are
+  recovered with numbered start values preserved; summary notes render as a
+  compact non-breaking teal box titled `Tóm tắt nhanh` with one localized AI
+  marker; terminal output with fewer than two lines groups label and output in
+  one unbreakable `minipage`.
+- **Audit extension:** `pdf_audit.py` adds `dangling_lead_ins`, `markdown_links`
+  (no literal link syntax; all source URLs visibly present in raw extracted
+  text), `summary_boxes` (report counts/parity), and `collapsed_lists` (no
+  remaining same-line multi-marker sequences, ignoring repeated running
+  headers); `orphan_output_labels` treats the one-line output content as part
+  of the grouped label; `length` is report-only.
+- **Offline replay v8:** `out/replay-c-to-elf-v8/lesson.pdf` — 43 pages,
+  409,970 bytes, 302 blocks/manifest entries (parity exact), 0 normalize
+  warnings, 2 lead-in warnings (`b50`, `b114`), code `.txt` artifacts
+  byte-identical, 0 placeholders, 0 false "(no output)" claims (9 known-empty
+  panels), 0 orphan output labels, 0 orphan headings, 0 prose identifier splits,
+  0 dash/font/contrast failures, 9/9 source URLs visibly present, 3 collapsed
+  list blocks recovered, 0 summary boxes (captured pre-v8 fixture). Audit
+  failure is only `dangling_lead_ins` (`b50` 5.2, `b114` A.3), the expected
+  captured-v7 fixture gap because the renderer must not rewrite prose; length
+  reports 0.960 report-only. Reports/artifacts:
+  `out/replay-c-to-elf-v8/pdf-audit.json`,
+  `out/replay-c-to-elf-v8/normalize_warnings.json`,
+  `out/replay-c-to-elf-v8/contact-sheet.png`, `out/replay-c-to-elf-v8/pages/`.
+- **Visual check:** native inspection of the 43-page contact sheet plus
+  full-resolution pages 7 (2.1 table), 18–20 (5.2 terminals/lead-in),
+  34 (9.4 checklist + section 10 table), 35–37 (exercises 1–7, 11.1–11.3),
+  38 (A.3 captured misplaced lead-in), and 43 (reference table) confirms no
+  clipping/overlap/orphan headings; relative link labels render plainly; 9.4
+  and exercises render as real bullets/numbered lists; reference table prints
+  breakable visible URLs; captured v7 dangling lead-ins remain visible only as
+  documented fixture gaps. A temporary real-render summary-box smoke check
+  confirmed the compact non-breaking teal `Tóm tắt nhanh` box with one
+  localized marker and bullet list.
+- **Verification:** focused `test_validation`+`test_renderer`+`test_replay`+
+  `test_pdf_audit` → 62 tests passed; full offline suite
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+  → **110 tests passed**; `compileall` passed; `pipeline.doctor` 20/20 OK;
+  `qmllint` clean. Commit follows; then exactly one authorized live run on
+  `samples/vi-gpio/lesson.md` (`review_rounds = 0`, no retries/fallback) is
+  reported without further code changes.
+
 ## PDF quality V6 follow-up — prompt v7 editorial structure and negative-test output context (base 02e31ef)
 
 - **Prompt v7 / config:** `PROMPT_VERSION = "7"`; `[flow].prose_ratio_max` lowered

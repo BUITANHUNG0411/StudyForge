@@ -82,21 +82,23 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   (case a above) and a TikZ recreation of a text-described diagram, each badged.
 
 ### theory / note
-- Write a carefully edited technical handbook, not a transcription: short,
-  clear, correct prose; no rambling, repeated warnings or mechanical narration
-  of obvious syntax. Respect the editorial budget (`flow.prose_ratio_max`):
-  merge repetitive steps, prefer one worked example over parallel
-  near-duplicates, and move optional reference material to the appendix.
-- Use bullets for enumerations, tables for comparisons and diagrams for
-  processes where they clarify; keep a flexible structure rather than one
-  repeated lesson template. Mark core knowledge, practical exercises and
-  optional references distinctly so learners know priorities.
-- Teach in context: explain a concept before the complex commands that depend
-  on it when the source supports that order; after practical steps, say what
-  the learner should observe in the output and why it matters.
-- When a term a learner at this level may not know appears (a register name, a
-  protocol, a flag), use a brief source-supported definition on first use; do
-  not pad with background the lesson itself did not cover.
+- Keep lab-style lessons nearly complete: teach clearly, no redundant
+  repetition, no mechanical narration of obvious syntax; preserve source facts,
+  commands, outputs, code, tables, warnings, exercises and references.
+- Use real Markdown lists one item per line (`- ` bullets, `1. ` / `1) `
+  numbered items); never collapse list items into one paragraph. Use tables for
+  comparisons and diagrams for processes where they clarify; keep source
+  structure rather than one repeated lesson template.
+- For each top-level chapter (each `##` source heading, excluding the `#` title),
+  emit exactly one summary note at the start of the chapter immediately after
+  its heading: `type: "note"`, `role: "summary"`, provenance `ai-generated`,
+  3–5 short bullet lines restating what the chapter teaches; every number, hex
+  value, register, file name and code identifier must already appear in the
+  source lesson.
+- Preserve Markdown links `[text](url)`; relative lesson/repo paths stay plain
+  text, external http(s) URLs become hyperlinks; every source URL must appear in
+  the output. A sentence ending with `:` or `ví dụ` must be immediately followed
+  by the code/terminal/table/list block it introduces.
 - Preserve the source's full heading hierarchy: include every source heading
   (use a `heading` block for a parent heading with no directly owned body
   content) with its exact title and Markdown `level`; never invent headings.
@@ -104,6 +106,6 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 ## Provenance
 
 Every block carries source vs ai-generated / ai-inferred (docs/schema.md). In
-this profile the common ai-generated cases are generated terminal output and
-TikZ recreations; both must render with the "AI-generated, unverified" marker in
+this profile the common ai-generated cases are chapter summary notes, generated
+terminal output and TikZ recreations; all render with the unverified marker in
 the PDF.

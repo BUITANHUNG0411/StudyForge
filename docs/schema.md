@@ -9,7 +9,7 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 | type | extra fields |
 |---|---|
 | `heading` | `title` (exact source heading, provenance `source` only; no body) |
-| `theory`, `note` | text (inline Markdown subset, see `render.md`) |
+| `theory`, `note` | text (inline Markdown subset: `code`, bold/italic, `[label](url)` links, and lists kept one item per line, see `render.md`). A `note` may set optional `role: "summary"` for the per-chapter quick summary; summary notes require provenance `ai-generated`, 3–5 bullet lines and no source-absent numbers/hex/registers/file names/code identifiers (invalid or duplicate summaries are dropped with a warning, no retry). |
 | `code` | `lang`, `source_file`, `text` |
 | `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; the renderer shows the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success (mkdir, cp, gcc -E/-S/-c, ld, objcopy) AND the surrounding source/block prose expects success (not a negative test expecting an error/warning), rendering "(no output)"; `unknown` means the source did not provide output or the command is a negative test (e.g. linker missing object/overflow exercise) and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source. If the source gives expected error text, keep it as source output |
 | `table` | header + rows |
@@ -53,25 +53,35 @@ Semantic:
   pipeline/replay path and drops placeholder lines from AI outputs (real values
   kept; empty remainder becomes `unknown`), downgrades negative-test
   `known_empty` to `unknown`, or drops non-Linux variants when Linux exists,
-  without another AI request. A dangling-prose phrase referring to a dropped
-  sibling OS variant is a live-acceptance check because the renderer does not
-  rewrite prose.
+  without another AI request. `schema.normalize_lesson_blocks` then enforces
+  summary notes deterministically (at most one per top-level `##` chapter,
+  3–5 bullet lines, `ai-generated`, every number/hex/register/file/code token
+  present in the source; invalid or duplicate summaries are dropped with a
+  warning), verifies every source URL appears in the blocks and warns while
+  appending a deterministic source `Tài liệu tra cứu` table if any is missing,
+  and raw validation rejects invalid summary role/provenance/bullet shape.
+  `schema.lead_in_warnings` reports theory/note sentences ending in `:` or
+  `ví dụ` not directly followed by their introduced code/terminal/table/list
+  block (or containing multiple lead-in clauses) without rewriting prose. A
+  dangling-prose phrase referring to a dropped sibling OS variant is a
+  live-acceptance check because the renderer does not rewrite prose.
 
-## Strict JSON envelope (prompt v7)
+## Strict JSON envelope (prompt v8)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
 comments, executable code and trailing commas are explicitly prohibited. Table
 rows must be nested JSON arrays of literal strings (a concise valid table block
-example is included in the contract). Prompt v7 states the editorial budget
-target (from `config.toml` `[flow].prose_ratio_max = 0.60`, including the
-per-step what/command/observe/why pattern, one "Hay nhầm" caution note and one
-"Đạt:" checklist per chapter, appendix for reference detail), the placeholder
-prohibition, negative-test output-state rule and the Linux-only mixed-OS
-tie-break contract; strict JSON parsing is unchanged. `parse_blocks` uses
-strict `json.loads` only; it never evaluates model output and rejects malformed
-responses at the review gate. The captured C-to-ELF malformed response and its
-separate offline recovery artifact are preserved under `tests/fixtures/c_to_elf/`.
+example is included in the contract). Prompt v8 removes the editorial prose
+budget/step-template rules and adds the per-chapter summary-note contract,
+one-item-per-line lists, Markdown link/source-URL preservation and lead-in
+adjacency, alongside the placeholder prohibition, negative-test output-state
+rule and Linux-only mixed-OS tie-break contract; strict JSON parsing is
+unchanged. `parse_blocks` uses strict `json.loads` only; it never evaluates
+model output and rejects malformed responses at the review gate. The captured
+C-to-ELF malformed response, its separate offline recovery artifact
+(`tests/fixtures/c_to_elf/`) and the captured prompt-v7 live response
+(`tests/fixtures/c_to_elf_v7_live/`) are preserved under committed fixtures.
 
 ## Model output parsing (finding 20)
 

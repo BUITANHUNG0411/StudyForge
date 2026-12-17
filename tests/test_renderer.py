@@ -156,7 +156,8 @@ class NativeBoundary(unittest.TestCase):
             known = dict(unknown, id='k', input='mkdir -p build', output_state='known_empty')
             tex = renderer.block(dict(known))
             self.assertIn('(không có đầu ra)', tex)
-            self.assertIn(r'\sflabel{sfterminalout}', tex)
+            self.assertIn(r'\begin{minipage}{\linewidth}', tex)
+            self.assertRegex(tex, r'minipage\}\{\\linewidth\}.*Đầu ra.*\(không có đầu ra\)')
             inferred = dict(unknown, id='i')
             inferred.pop('output_state')
             tex = renderer.block(dict(inferred))
@@ -180,6 +181,48 @@ class NativeBoundary(unittest.TestCase):
             other = dict(same, id='c2', source_file='project/src/Memory.h')
             tex = renderer.block(dict(other))
             self.assertIn('project/src/Memory.h', tex)
+
+    def test_markdown_links_lists_and_summary_box(self):
+        from render.latex import inline, render_text
+        self.assertEqual(inline("[src/main.c](project/src/main.c)"), "src/main.c")
+        self.assertEqual(inline("[Memory.h](project/src/Memory.h)"), "Memory.h")
+        external = inline("[GCC](https://gcc.gnu.org/onlinedocs/gcc/)")
+        self.assertIn(r"\href{https://gcc.gnu.org/onlinedocs/gcc/}{GCC}", external)
+        self.assertNotIn("[GCC](", external)
+        table_link = inline("[Tài liệu](https://example.org/a.pdf)", breakable=True, show_urls=True)
+        self.assertIn(r"\href{https://example.org/a.pdf}{Tài liệu}", table_link)
+        self.assertIn(r"\url{https://example.org/a.pdf}", table_link)
+        bullets = render_text("- Một\n- Hai\n\nĐoạn sau.")
+        self.assertIn(r"\begin{itemize}", bullets)
+        self.assertEqual(bullets.count(r"\item "), 2)
+        numbered = render_text("1. Một\n2. Hai")
+        self.assertIn(r"\begin{enumerate}", numbered)
+        collapsed_numbered = render_text("1) Một. 2) Hai. 3) Ba.")
+        self.assertIn(r"\begin{enumerate}", collapsed_numbered)
+        self.assertEqual(collapsed_numbered.count(r"\item "), 3)
+        start_five = render_text("5) Năm. 6) Sáu.")
+        self.assertIn(r"\setcounter{enumi}{4}", start_five)
+        collapsed_bullets = render_text("Mở đầu: • Một. • Hai. • Ba.")
+        self.assertIn(r"\begin{itemize}", collapsed_bullets)
+        self.assertIn("Mở đầu:", collapsed_bullets)
+        self.assertEqual(collapsed_bullets.count(r"\item "), 3)
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer([], out, out, cfg, 'vi')
+            summary = {'id': 's', 'type': 'note', 'provenance': 'ai-generated', 'role': 'summary',
+                       'text': '- Một\n- Hai\n- Ba'}
+            tex = renderer.block(dict(summary))
+            self.assertIn(r'\begin{sfsummarybox}{Tóm tắt nhanh', tex)
+            self.assertNotIn('breakable', tex)
+            self.assertEqual(tex.count('Do AI tạo, chưa kiểm chứng'), 1)
+            self.assertIn(r'\begin{itemize}', tex)
+            self.assertTrue(renderer.manifest[0]['badged'])
+            single = {'id': 'o', 'type': 'terminal', 'provenance': 'source', 'shell': 'sh',
+                      'input': 'ls', 'output': 'one line only'}
+            tex = renderer.block(dict(single))
+            self.assertRegex(tex, r'minipage\}\{\\linewidth\}.*Đầu ra.*o_out\.txt\.col')
+            self.assertEqual((out / 'tex' / 'o_out.txt').read_text(encoding='utf-8'), 'one line only')
 
     def test_top_level_heading_minimum_needspace(self):
         cfg = tomllib.loads((ROOT / 'config.toml').read_text())

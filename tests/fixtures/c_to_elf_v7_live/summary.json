@@ -1,0 +1,1844 @@
+{
+ "status": "done",
+ "stage": "done",
+ "requested_model": "opencode-go/deepseek-v4.1-flash",
+ "actual_model": null,
+ "models_seen": [],
+ "model": "opencode-go/deepseek-v4.1-flash",
+ "pipeline_requests": 1,
+ "ai_requests": 1,
+ "auxiliary_requests": null,
+ "auxiliary_requests_reported": false,
+ "context_window": 1000000,
+ "split": false,
+ "fix_rounds": 0,
+ "tokens": {
+  "input": 46407,
+  "output": 32081,
+  "reasoning": 27685,
+  "cache_read": 512,
+  "cache_write": 0
+ },
+ "tokens_reported": true,
+ "reported_cost": 0.0,
+ "cost_reported": true,
+ "elapsed_s": 546.604,
+ "prompt_version": "7",
+ "warnings": [],
+ "validation_errors": [],
+ "error": null,
+ "manifest": [
+  {
+   "id": "h1",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b1",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b2",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h2",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b3",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h3",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b4",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b5",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t1",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t2",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b6",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h4",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b7",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t3",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b8",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h5",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b9",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb1",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b9b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h6",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b10",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t4",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b10b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b11",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b12",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b13",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h7",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b14",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "d1",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h8",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b15",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb2",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h9",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb3",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b16",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h10",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b17",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c1",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb4",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b18",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h11",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b19",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c2",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b20",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h12",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b21",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c3",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b22",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h13",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h14",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b23",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t5",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t6",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b23b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb5",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b24",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h15",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b25",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t7",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b25b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb6",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b26",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c4",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b27",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h16",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b28",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c5",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b29",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b29b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c6",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b30",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h17",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t8",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b31",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c7",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b32",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c8",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b33",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b34",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h18",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h19",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b35",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t9",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t10",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b35b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb7",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b36",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h20",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t11",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b37",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c9",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb8",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b38",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h21",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b39",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c10",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b40",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h22",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b41",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb9",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b42",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c11",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b42b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c12",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b43",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b44",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b45",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h23",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t12",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b46",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b47",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h24",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h25",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b48",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t13",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t14",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b49",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h26",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t15a",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t15b",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t15c",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t15d",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b50",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b50b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb10",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b51",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b52",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h27",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b53",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t16",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t17",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b54",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b55",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h28",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h29",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b56",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t18",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b57",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h30",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t19",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b58",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b59",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h31",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b60",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t20",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b61",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c14",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h32",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b62",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb11",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b63",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h33",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b64",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb12",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b65",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h34",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb13",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b66",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c15",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b67",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h35",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b68",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b69",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h36",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b70",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c16",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b71",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c17",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b72",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb14",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b73",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h37",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h38",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b75",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t21",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t22",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b75b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb15",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b76",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "d2",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h39",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t23",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b77",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb16",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b78",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h40",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t24",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b79",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c18",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b80",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b81",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "d3",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b82",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h41",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b83",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c19",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb17",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b84",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b85",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h42",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t25",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b85b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb18",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b86",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b87",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h43",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t26",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b88",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c21",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b89",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b89b",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h44",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h45",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b90",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t27",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t28",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b91",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "d4",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h46",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t29",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b92",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t30",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b93",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b93b",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h47",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h48",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b94",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb19",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b95",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h49",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "c22",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b96",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h50",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb20",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b97",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h51",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b98",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h52",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b99",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb21",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h53",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b100",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b101",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b102",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t31",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b103",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb22",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b104",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h54",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b105",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h55",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b106",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t32",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b107",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t33",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t34",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b108",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h56",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t35",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b109",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t36",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b110",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h57",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b111",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h58",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b111b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t37",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b112",
+   "type": "note",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h59",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t38",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b113",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h60",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b114",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t39",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t40",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b115",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h61",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t41",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b116",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h62",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t42",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b117",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "d5",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb23",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h63",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t43",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b118",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h64",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b119",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h65",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b119b",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t44",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b120",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h66",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b121",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "t45",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b122",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h67",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb24",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b123",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h68",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tb25",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  }
+ ]
+}

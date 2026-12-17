@@ -71,17 +71,49 @@ class AuditHelpers(unittest.TestCase):
             self.assertTrue(kept["ok"])
             self.assertFalse(kept["sibling_variant_dropped"])
 
-    def test_length_ratio_uses_config_threshold(self):
+    def test_prose_ratio_is_report_only_and_lead_in_check(self):
         md = ("# T\n## A\n" + " ".join(f"word{i}" for i in range(30)) + "\n")
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "lesson.md"
             source.write_text(md, encoding="utf-8")
             short = [{"id": "b", "type": "theory", "provenance": "source", "title": "A",
                       "text": " ".join(f"out{i}" for i in range(20))}]
-            cfg = {"flow": {"prose_ratio_max": 0.75}}
-            self.assertTrue(audit.check_length("x.pdf", source, short, cfg)["ok"])
+            report = audit.check_length("x.pdf", source, short)
+            self.assertTrue(report["ok"])
+            self.assertTrue(report["report_only"])
+            self.assertEqual(report["total_ratio"], 0.667)
             long = [dict(short[0], text=" ".join(f"out{i}" for i in range(30)))]
-            self.assertFalse(audit.check_length("x.pdf", source, long, cfg)["ok"])
+            self.assertTrue(audit.check_length("x.pdf", source, long)["report_only"])
+        dangling = [{"id": "lead", "type": "theory", "provenance": "source", "text": "Ví dụ:"},
+                    {"id": "next", "type": "theory", "provenance": "source", "text": "Text."}]
+        self.assertFalse(audit.check_dangling_lead_ins([], dangling, None)["ok"])
+        followed = [dangling[0], {"id": "code", "type": "code", "provenance": "source",
+                                  "lang": "sh", "source_file": "lesson.md", "text": "ls"}]
+        self.assertTrue(audit.check_dangling_lead_ins([], followed, None)["ok"])
+
+    def test_markdown_links_summary_boxes_and_collapsed_lists_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "lesson.md"
+            source.write_text("# T\n- [Tài liệu](https://example.org/a/long.pdf)\n", encoding="utf-8")
+            good = audit.check_markdown_links(
+                ["Tài liệu"], None, source, ["Tài liệu\nhttps://example.org/a/long.pdf"])
+            self.assertTrue(good["ok"])
+            self.assertEqual(good["urls_missing"], 0)
+            bad = audit.check_markdown_links(
+                ["[Tài liệu](https://example.org/a/long.pdf)"], None, source,
+                ["[Tài liệu](https://example.org/a/long.pdf)"])
+            self.assertFalse(bad["ok"])
+        summary = {"id": "s", "type": "note", "provenance": "ai-generated", "role": "summary",
+                   "text": "- Một\n- Hai\n- Ba"}
+        self.assertTrue(audit.check_summary_boxes(
+            ["Tóm tắt nhanh · Do AI tạo, chưa kiểm chứng"], [summary], "vi")["ok"])
+        self.assertFalse(audit.check_summary_boxes([""], [summary], "vi")["ok"])
+        self.assertTrue(audit._line_has_collapsed_markers("1) Một. 2) Hai."))
+        self.assertTrue(audit._line_has_collapsed_markers("Mở đầu: • Một. • Hai."))
+        self.assertFalse(audit._line_has_collapsed_markers("Bài 02. Từ mã C đến ELF 4. Preprocess"))
+        header = "Bài 02. Từ mã C đến ELF 3. Preprocess"
+        self.assertTrue(audit.check_collapsed_lists([header, header, header], None)["ok"])
+        self.assertFalse(audit.check_collapsed_lists(["1) Một. 2) Hai."], None)["ok"])
 
 
 if __name__ == "__main__":
