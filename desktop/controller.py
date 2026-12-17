@@ -59,10 +59,202 @@ def _thumbnail_cache_dir():
     return Path(base) / "StudyForge" / "thumbnails"
 
 
-def _pdf_preview(pdf_path):
-    """First-page QtPdf thumbnail (cached on disk) and page count.
+def _pdf_metadata_title(pdf_path):
+    """PDF metadata title when present, otherwise an empty string."""
+    try:
+        from PySide6.QtPdf import QPdfDocument
+        doc = QPdfDocument()
+        doc.load(str(pdf_path))
+        title = ""
+        if doc.status() == QPdfDocument.Status.Ready:
+            title = str(doc.metaData(QPdfDocument.MetaDataField.Title) or "").strip()
+        doc.close()
+        return title
+    except Exception:
+        return ""
 
-    Called from the history loader thread so rendering stays off the UI thread.
+
+def _mapping_title(data):
+    if not isinstance(data, dict):
+        return ""
+    for key in ("title", "lesson_title", "document_title"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _manifest_title(run_dir):
+    if not run_dir:
+        return ""
+    for name in ("manifest.json", "manifest.latex.json"):
+        title = _mapping_title(_read_json(Path(run_dir) / name))
+        if title:
+            return title
+    return ""
+
+
+def _file_name_title(meta, pdf_path, fallback=""):
+    lesson = meta.get("lesson") if isinstance(meta, dict) else ""
+    if isinstance(lesson, str) and lesson.strip():
+        name = lesson.strip()
+        if name.lower().endswith(".md"):
+            name = name[:-3]
+        if name:
+            return name
+    if fallback:
+        return str(fallback)
+    return Path(pdf_path).stem
+
+
+def _resolve_document_title(run_dir, pdf_path, meta=None, summary=None, fallback=""):
+    """Lesson title: manifest/summary title, else PDF metadata, else file name."""
+    if run_dir:
+        run_dir = Path(run_dir)
+        if summary is None:
+            summary = _read_json(run_dir / "summary.json")
+        if meta is None:
+            meta = _read_json(run_dir / "meta.json")
+    title = _mapping_title(summary)
+    if not title:
+        title = _manifest_title(run_dir)
+    if not title:
+        title = _mapping_title(meta)
+    if not title:
+        title = _pdf_metadata_title(pdf_path)
+    if not title:
+        title = _file_name_title(meta, pdf_path, fallback)
+    return title
+
+
+def _render_pdf_page(doc, page_index, width, Image):
+    point = doc.pagePointSize(page_index)
+    height = (max(1, round(width * point.height() / point.width()))
+              if point.width() > 0 else round(width * 1.414))
+    from PySide6.QtCore import QBuffer, QIODevice, QSize, Qt
+    from PySide6.QtGui import QImage
+    from PySide6.QtPdf import QPdfDocumentRenderOptions
+    image = doc.render(page_index, QSize(width, height), QPdfDocumentRenderOptions(),
+                       QImage.Format_ARGB32, Qt.white)
+    if image.isNull():
+        return None
+    import io
+    buffer = QBuffer()
+    buffer.open(QIODevice.WriteOnly)
+    if not image.save(buffer, "PNG"):
+        buffer.close()
+        return None
+    buffer.close()
+    return Image.open(io.BytesIO(bytes(buffer.data()))).convert("RGB")
+
+
+def _dark_mask(pil_image, Image):
+    return pil_image.convert("L").point(lambda value: 255 if value < 170 else 0)
+
+
+def _row_bands(mask, x0, x1, y0, y1, Image):
+    region = mask.crop((x0, y0, x1, y1))
+    width, height = region.size
+    if width <= 0 or height <= 0:
+        return []
+    resample = Image.Resampling.BOX if hasattr(Image, "Resampling") else Image.BOX
+    proj = region.resize((1, height), resample)
+    values = list(proj.tobytes())
+    bands = []
+    start = None
+    total = 0
+    for index, value in enumerate(values):
+        if value > 4:
+            if start is None:
+                start = index
+                total = 0
+            total += value
+        elif start is not None:
+            bands.append([start, index, total])
+            start = None
+            total = 0
+    if start is not None:
+        bands.append([start, height, total])
+    max_gap = max(2, int(height * 0.010))
+    merged = []
+    for band in bands:
+        if merged and band[0] - merged[-1][1] <= max_gap:
+            merged[-1][1] = band[1]
+            merged[-1][2] += band[2]
+        else:
+            merged.append(band)
+    return [(y0 + a, y0 + b, score) for a, b, score in merged]
+
+
+def _ink_fraction(mask, box):
+    region = mask.crop(box)
+    if region.width <= 0 or region.height <= 0:
+        return 0.0
+    return region.histogram()[255] / float(region.width * region.height)
+
+
+def _title_crop_box(mask, width, height, Image):
+    x0 = int(width * 0.06)
+    x1 = int(width * 0.98)
+    bands = _row_bands(mask, x0, x1, int(height * 0.05), int(height * 0.82), Image)
+    if not bands:
+        return None
+    min_height = max(3, int(height * 0.006))
+    candidates = [band for band in bands if band[1] - band[0] >= min_height] or bands
+    best = max(candidates, key=lambda band: band[2])
+    y0, y1, _ = best
+    crop_w = int(round(width * 0.92))
+    crop_h = max(1, int(round(crop_w / 2.65)))
+    if crop_h > height:
+        crop_h = height
+    cx = width * 0.5
+    cy = (y0 + y1) / 2.0 + height * 0.032
+    left = int(round(cx - crop_w / 2))
+    top = int(round(cy - crop_h / 2))
+    left = max(0, min(width - crop_w, left))
+    top = max(0, min(height - crop_h, top))
+    return (left, top, left + crop_w, top + crop_h)
+
+
+def _render_cropped_thumbnail(doc, page_count, Image):
+    """Crop around the cover title area; fall back to the first content page."""
+    width = 720
+    second_image = None
+    first_image = None
+    first_box = None
+    first_mask = None
+    for page_index in range(min(page_count, 4)):
+        pil_image = _render_pdf_page(doc, page_index, width, Image)
+        if pil_image is None:
+            continue
+        if page_index == 0:
+            first_image = pil_image
+        mask = _dark_mask(pil_image, Image)
+        box = _title_crop_box(mask, pil_image.width, pil_image.height, Image)
+        if box is None:
+            continue
+        if page_index == 0:
+            first_box = box
+            first_mask = mask
+        if _ink_fraction(mask, box) >= 0.0015:
+            return pil_image.crop(box)
+        if page_index == 1 and second_image is None:
+            second_image = pil_image
+    if first_image is not None and first_box is not None:
+        if _ink_fraction(first_mask, first_box) >= 0.0015:
+            return first_image.crop(first_box)
+    if first_image is not None:
+        return first_image
+    if second_image is not None:
+        return second_image
+    return None
+
+
+def _pdf_preview(pdf_path):
+    """Cached crop around the cover title area (page 1, else content page).
+
+    Called from the history loader thread so rendering/cropping stays off the
+    UI thread. Keeps the 2-tuple contract (page count, thumbnail URI).
     """
     try:
         resolved = Path(pdf_path).resolve()
@@ -71,30 +263,28 @@ def _pdf_preview(pdf_path):
         return 0, ""
     cache = _thumbnail_cache_dir()
     digest = hashlib.sha1(
-        f"v2|{resolved}|{stat.st_mtime_ns}|{stat.st_size}".encode("utf-8")
+        f"v3|{resolved}|{stat.st_mtime_ns}|{stat.st_size}".encode("utf-8")
     ).hexdigest()[:32]
     thumb = cache / f"{digest}.png"
     page_count = 0
     try:
-        from PySide6.QtCore import QSize, Qt
-        from PySide6.QtGui import QImage
-        from PySide6.QtPdf import QPdfDocument, QPdfDocumentRenderOptions
+        from PySide6.QtPdf import QPdfDocument
         doc = QPdfDocument()
         doc.load(str(resolved))
         if doc.status() == QPdfDocument.Status.Ready:
             page_count = doc.pageCount()
             if page_count > 0 and not (thumb.is_file() and thumb.stat().st_size > 0):
-                point = doc.pagePointSize(0)
-                width = 480
-                height = (max(1, round(width * point.height() / point.width()))
-                          if point.width() > 0 else 680)
-                image = doc.render(0, QSize(width, height), QPdfDocumentRenderOptions(),
-                                   QImage.Format_ARGB32, Qt.white)
-                if not image.isNull():
+                from PIL import Image
+                cropped = _render_cropped_thumbnail(doc, page_count, Image)
+                if cropped is not None:
                     cache.mkdir(parents=True, exist_ok=True)
                     tmp = thumb.with_name(
                         f".{digest}.{os.getpid()}.{threading.get_ident()}.tmp.png")
-                    if image.save(str(tmp), "PNG"):
+                    try:
+                        cropped.save(str(tmp), "PNG")
+                    except OSError:
+                        pass
+                    if tmp.is_file() and tmp.stat().st_size > 0:
                         os.replace(tmp, thumb)
                     elif tmp.exists():
                         tmp.unlink()
@@ -141,15 +331,12 @@ def _scan_history(output_root):
                 continue
             meta = _read_json(run_dir / "meta.json")
             summary = _read_json(run_dir / "summary.json")
-            title = str(meta.get("lesson") or lesson_dir.name)
-            if title.lower().endswith(".md"):
-                title = title[:-3]
             try:
                 when = datetime.fromtimestamp(pdf.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
             except OSError:
                 when = ""
             items.append({
-                "title": title,
+                "title": "",
                 "when": when,
                 "path": pdf.resolve().as_uri(),
                 "pdfPath": str(pdf.resolve()),
@@ -161,12 +348,16 @@ def _scan_history(output_root):
                 "fixRounds": summary.get("fix_rounds", 0),
                 "warnings": summary.get("warnings", []),
                 "summary": summary,
+                "_meta": meta,
                 "_mtime": pdf.stat().st_mtime,
             })
     items.sort(key=lambda item: item["_mtime"], reverse=True)
     items = items[:100]
     for item in items:
+        meta = item.pop("_meta", {})
         page_count, thumbnail = _pdf_preview(item["pdfPath"])
+        item["title"] = _resolve_document_title(
+            item["outputDir"], item["pdfPath"], meta=meta, summary=item["summary"])
         item["pageCount"] = page_count
         item["thumbnail"] = thumbnail
         item.pop("_mtime", None)
@@ -238,6 +429,11 @@ class Worker(QThread):
             self.stage = event.get("stage", self.stage)
         if kind in ("done", "error") and not event.get("summary"):
             event["summary"] = self._summary()
+        if kind == "done" and event.get("pdf_path"):
+            pdf = str(event.get("pdf_path"))
+            run_dir = event.get("output_dir") or str(Path(pdf).parent)
+            fallback = Path(self.path).stem if self.path else ""
+            event["title"] = _resolve_document_title(run_dir, pdf, fallback=fallback)
         if kind == "error":
             self.error_event = event
         self.event.emit(event)
@@ -835,10 +1031,7 @@ class Controller(QObject):
                 self._pdf_path = str(pdf_path)
                 self._pdf_source = pdf_path.as_uri()
                 self.pdfSourceChanged.emit()
-                run_meta = _read_json(Path(out) / "meta.json") if out else {}
-                title = str(run_meta.get("lesson") or "")
-                if title.lower().endswith(".md"):
-                    title = title[:-3]
+                title = str(event.get("title") or "").strip()
                 if not title and self._lesson_path:
                     title = Path(self._lesson_path).stem
                 self._set_document_title(title or pdf_path.stem)
@@ -973,7 +1166,7 @@ class Controller(QObject):
             return
         resolved = candidate.resolve()
         self._home_forced = False
-        self._set_document_title(resolved.stem)
+        self._set_document_title(_pdf_metadata_title(resolved) or resolved.stem)
         self._local_pdf_path = str(resolved)
         self._pdf_path = str(resolved)
         self._pdf_source = resolved.as_uri()

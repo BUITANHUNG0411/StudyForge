@@ -16,6 +16,8 @@ Item {
     property bool outlineOpen: false
     property bool showUsage: false
     property string activeNav: "home"
+    property int currentOutlineRow: 0
+    readonly property alias workshopSettledIdle: workshopPanel.settledIdle
     signal homeRequested()
     signal libraryRequested()
     signal readRequested()
@@ -40,6 +42,33 @@ Item {
 
     function expandOutline() {
         try { outlineTree.expandRecursively(0) } catch (e) {}
+        Qt.callLater(railRoot.syncOutlineToPage)
+    }
+
+    function syncOutlineToPage() {
+        if (!outlineTree || !railRoot.bookmarkModelItem || !railRoot.readerItem)
+            return
+        const total = outlineTree.rows
+        if (total <= 0)
+            return
+        const page = railRoot.readerItem.currentPage
+        let fallback = 0
+        let matched = -1
+        for (let index = 0; index < total; ++index) {
+            const modelIndex = outlineTree.modelIndex(index, 0)
+            if (!modelIndex || !modelIndex.valid)
+                continue
+            const bookmarkPage = railRoot.bookmarkModelItem.data(modelIndex, 258)
+            if (bookmarkPage === undefined || bookmarkPage === null)
+                continue
+            if (bookmarkPage <= page)
+                fallback = index
+            if (bookmarkPage === page) {
+                matched = index
+                break
+            }
+        }
+        railRoot.currentOutlineRow = matched >= 0 ? matched : fallback
     }
 
     function navObjectName(key) {
@@ -85,6 +114,12 @@ Item {
             else if (navKey === "library") railRoot.libraryRequested()
             else if (navKey === "read") railRoot.readRequested()
         }
+    }
+
+    Connections {
+        target: railRoot.readerItem
+        enabled: railRoot.readerItem !== null
+        function onCurrentPageChanged() { Qt.callLater(railRoot.syncOutlineToPage) }
     }
 
     HoverHandler {
@@ -148,12 +183,14 @@ Item {
                     columnWidthProvider: function(column) { return Math.max(80, outlineTree.width - 2) }
                     rowHeightProvider: function(row) { return 32 }
                     onWidthChanged: forceLayout()
+                    onRowsChanged: Qt.callLater(railRoot.syncOutlineToPage)
                     delegate: ItemDelegate {
                         id: outlineRow
                         required property string title
                         required property int page
                         required property int level
-                        readonly property bool current: railRoot.readerItem && railRoot.readerItem.currentPage === outlineRow.page
+                        required property int row
+                        readonly property bool current: outlineRow.row === railRoot.currentOutlineRow
                         implicitHeight: 34
                         width: outlineTree.width
                         padding: 0
@@ -171,12 +208,15 @@ Item {
                             color: outlineRow.current ? Theme.accent : Theme.textColor
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fsLabel
-                            font.bold: outlineRow.level === 0 || outlineRow.current
+                            font.bold: outlineRow.current
                             elide: Text.ElideRight
                             leftPadding: Theme.s2 + outlineRow.level * Theme.s3
                             verticalAlignment: Text.AlignVCenter
                         }
-                        onClicked: if (railRoot.readerItem) railRoot.readerItem.goToPage(outlineRow.page)
+                        onClicked: {
+                            railRoot.currentOutlineRow = outlineRow.row
+                            if (railRoot.readerItem) railRoot.readerItem.goToPage(outlineRow.page)
+                        }
                     }
                 }
 

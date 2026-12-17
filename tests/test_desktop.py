@@ -87,12 +87,16 @@ class Base(unittest.TestCase):
         return engine, window, controller
 
     @staticmethod
-    def write_pdf(path, pages=3):
+    def write_pdf(path, pages=3, title=None, resolution=None):
         from PySide6.QtCore import QMarginsF
         from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         writer = QPdfWriter(str(path))
+        if resolution:
+            writer.setResolution(resolution)
+        if title:
+            writer.setTitle(title)
         writer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait,
                                          QMarginsF(10, 10, 10, 10)))
         painter = QPainter(writer)
@@ -111,17 +115,23 @@ class Base(unittest.TestCase):
         QTest.qWait(120)
 
     @staticmethod
-    def find_visual(window, name):
+    def find_visuals(window, name=None):
+        matches = []
         queue = [window.contentItem()]
         while queue:
             item = queue.pop()
-            if item.objectName() == name:
-                return item
+            if name is None or item.objectName() == name:
+                matches.append(item)
             try:
                 queue.extend(item.childItems())
             except Exception:
                 pass
-        return None
+        return matches
+
+    @classmethod
+    def find_visual(cls, window, name):
+        matches = cls.find_visuals(window, name)
+        return matches[0] if matches else None
 
 
 class DesktopShell(Base):
@@ -489,6 +499,9 @@ class DesktopShell(Base):
             self.assertTrue(pdf.is_file())
             self.assertEqual(controller.requests, 1)
             self.assertGreaterEqual(controller.contextWindow, 32000)
+            self.assertEqual(controller.documentTitle, 'Bài 1: Điều khiển LED bằng GPIO')
+            self.assertEqual(window.findChild(object, 'documentTitle').property('text'),
+                             'Bài 1: Điều khiển LED bằng GPIO')
             reader = window.findChild(object, 'pdfReader')
             self.assertIsNotNone(reader)
             self.wait_until(lambda: reader.property('visible') is True, timeout=10)
@@ -499,6 +512,9 @@ class DesktopShell(Base):
             self.assertIsNotNone(outline)
             self.assertEqual(window.findChild(object, 'outlinePanel').property('visible'), True)
             self.assertGreater(outline.property('rows'), 0)
+            current_rows = [item for item in self.find_visuals(window)
+                            if item.property('current') is True and item.property('page') is not None]
+            self.assertEqual(len(current_rows), 1)
             window.setProperty('outlineOpen', False)
             QTest.qWait(100)
             self.assertGreater(reader.property('renderScale'), 0.1)
@@ -531,6 +547,7 @@ class DesktopShell(Base):
             self.assertEqual(prompt_area.property('text'), controller.prompt)
             self.assertTrue(prompt_area.property('readOnly'))
             self.wait_until(lambda: len(controller.history) == 1)
+            self.assertEqual(controller.history[0]['title'], 'Bài 1: Điều khiển LED bằng GPIO')
             nav_library = window.findChild(object, 'navLibrary')
             self.click_item(window, nav_library)
             self.wait_until(lambda: window.findChild(object, 'libraryView').property('visible'))
@@ -901,6 +918,13 @@ class DesktopShell(Base):
                          'Giới hạn ngữ cảnh')
         self.assertEqual(self.find_visual(window, 'contextValue_contextWindow').property('text'),
                          '1.000.000')
+        self.assertEqual(self.find_visual(window, 'contextLabel_requests').property('text'),
+                         'Số request AI')
+        self.assertEqual(self.find_visual(window, 'contextLabel_fixRounds').property('text'),
+                         'Vòng sửa')
+        self.assertIsNotNone(window.findChild(object, 'readerSurface'))
+        self.assertEqual(window.findChild(object, 'readerSurface').property('color').name(),
+                         '#e2e8f0')
         # Master prompt section exists in the right pane and is collapsible.
         prompt_toggle = window.findChild(object, 'promptSectionToggle')
         self.assertIsNotNone(prompt_toggle)
@@ -931,6 +955,109 @@ class DesktopShell(Base):
             generate.assert_not_called()
         self.assertEqual(controller.stateName, 'Failed')
         self.assertEqual(controller.environmentStatus, 'Lỗi: xelatex')
+
+
+    def test_document_title_priority_summary_manifest_pdf_and_file_name(self):
+        controller = self.make_controller()
+        cases = [
+            ('a', 'summary-run', {'title': 'Tiêu đề từ summary'}, {'lesson': 'lesson.md'},
+             None, 'Meta PDF', 'Tiêu đề từ summary'),
+            ('b', 'manifest-run', {'model': 'm'}, {'lesson': 'lesson.md'},
+             {'title': 'Tiêu đề từ manifest'}, 'Meta PDF', 'Tiêu đề từ manifest'),
+            ('c', 'pdf-run', {'model': 'm'}, {'lesson': 'lesson.md'},
+             None, 'Meta PDF', 'Meta PDF'),
+            ('d', 'file-run', {'model': 'm'}, {'lesson': 'bài-cuối.md'},
+             None, None, 'bài-cuối'),
+        ]
+        expected = {}
+        for folder, run, summary, meta, manifest, pdf_title, want in cases:
+            run_dir = self.root / folder / run
+            pdf = self.write_pdf(run_dir / 'lesson.pdf', pages=1, title=pdf_title)
+            (run_dir / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False))
+            (run_dir / 'meta.json').write_text(json.dumps(meta, ensure_ascii=False))
+            if manifest is not None:
+                (run_dir / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False))
+            expected[str(pdf.resolve())] = want
+        controller.reload_history()
+        self.wait_until(lambda: len(controller.history) == 4)
+        got = {item['pdfPath']: item['title'] for item in controller.history}
+        self.assertEqual(got, expected)
+
+    def test_thumbnail_cover_crop_and_blank_cover_fallback(self):
+        import desktop.controller as controller_module
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QFont, QPageLayout, QPageSize, QPainter, QPdfWriter
+        from PySide6.QtCore import QMarginsF
+        from PIL import Image
+        work = self.root.parent / 'covers'
+        work.mkdir()
+
+        def make_pdf(name, cover_title, page2_text=None):
+            path = work / name
+            writer = QPdfWriter(str(path))
+            writer.setResolution(72)
+            writer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait,
+                                             QMarginsF(10, 10, 10, 10)))
+            painter = QPainter(writer)
+            if cover_title:
+                font = QFont()
+                font.setPointSize(26)
+                font.setBold(True)
+                painter.setFont(font)
+                painter.drawText(60, 430, cover_title)
+            if page2_text:
+                writer.newPage()
+                font = QFont()
+                font.setPointSize(22)
+                font.setBold(True)
+                painter.setFont(font)
+                painter.drawText(60, 300, page2_text)
+            painter.end()
+            return path
+
+        covered = make_pdf('cover.pdf', 'Bài 1: Điều khiển LED bằng GPIO')
+        blank_cover = make_pdf('blank-cover.pdf', '', 'Nội dung đầu tiên')
+        for path in (covered, blank_cover):
+            count, uri = controller_module._pdf_preview(str(path))
+            self.assertEqual(count, 2 if path == blank_cover else 1)
+            thumb = Path(QUrl(uri).toLocalFile())
+            self.assertTrue(thumb.is_file())
+            image = Image.open(thumb).convert('RGB')
+            self.assertAlmostEqual(image.width / image.height, 2.65, delta=0.08)
+            mask = controller_module._dark_mask(image, Image)
+            self.assertGreater(controller_module._ink_fraction(mask, (0, 0, image.width, image.height)),
+                               0.001)
+
+    def test_workshop_settle_resets_status_line_to_idle(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        controller.setReducedMotion(True)
+        try:
+            mascot = window.findChild(object, 'mascot')
+            self.assertIsNotNone(mascot)
+            mascot.setProperty('returnToIdleDelay', 40)
+
+            def generate(path, callback, output_root=None):
+                return []
+
+            with patch('desktop.controller.doctor.checks', return_value=[]), \
+                    patch('desktop.controller.run.main', side_effect=generate):
+                controller.start('samples/vi-gpio/lesson.md')
+                self.wait(controller)
+            self.assertEqual(controller.stateName, 'Done')
+            self.assertIn('Đã xong', controller.statusText)
+            self.wait_until(lambda: mascot.property('currentState') == 'idle', timeout=3)
+            QTest.qWait(60)
+            idle_message = controller.tr('initialStatus')
+            self.assertEqual(window.findChild(object, 'bottomStatusText').property('text'),
+                             idle_message)
+            self.assertEqual(window.findChild(object, 'mascotStateLabel').property('text'),
+                             controller.tr('mascotIdle'))
+            self.assertEqual(window.findChild(object, 'mascotStatusLine').property('text'),
+                             idle_message)
+        finally:
+            controller.setReducedMotion(False)
+        window.close()
 
 
 class MascotAndPalette(Base):

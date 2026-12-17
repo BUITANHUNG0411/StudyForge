@@ -39,9 +39,6 @@
 - **Deferred product features:** public GitHub input, automatic subject detection,
   additional subject profiles beyond `coding`, large-lesson splitting, caching,
   roadmap PDF typography and diagram verification refinements.
-- **Future item — Pixel Engineer mascot:** add a Pixel Engineer mascot later as
-  a future product/branding item only; not designed, implemented or referenced by
-  the pipeline, renderer or skill now.
 - **Prototype cleanup:** `prototype/` remains an isolated reference; do not import
   it into production.
 
@@ -63,9 +60,9 @@
 
 - **Phase B Run timeline:** add the step timeline (Đọc bài → Lắp master prompt →
   AI viết → Kiểm tra → Dàn trang) with real status/detail/duration, short event
-  log and master prompt on the right; only after the PDF branch is merged and
-  this branch is rebased. Add the smallest pipeline event if a step needs new
-  data; no percentages or time estimates.
+  log and master prompt on the right; after the PDF branch merge/rebase. Add
+  the smallest pipeline event if a step needs new data; no percentages or time
+  estimates.
 - **Phase C Read quality pane:** quality section from the `pdf_audit` report
   (pages, bookmarks, LaTeX errors, AI block count, prose ratio) with "Nhảy tới
   khối AI tiếp theo"; multiple PDF tabs only if they remain a small change.
@@ -81,4 +78,4 @@
 - **Later i18n:** `desktop/strings.py` holds the Vietnamese table and
   `Controller.tr` bridges QML; add a locale property/table when a second locale
   is requested (no second locale implemented now).
-- **Phase B/C:** still deferred until the PDF branch merge and rebase, as above.
+- **Phase B/C:** still deferred after the PDF branch merge/rebase, as above.

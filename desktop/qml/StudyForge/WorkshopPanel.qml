@@ -17,7 +17,15 @@ Rectangle {
     readonly property alias mascot: mascotItem
     readonly property color tone: Theme.stateTone(mascotItem.currentState)
     readonly property string stateLabel: labelFor(mascotItem.currentState)
-    readonly property string statusLine: lastLine(app ? app.statusText : "")
+    readonly property bool settledIdle: mascotItem.currentState === "idle"
+                                          || mascotItem.currentState === "resting"
+    readonly property string statusLine: {
+        if (!app)
+            return ""
+        if (panel.settledIdle && (app.stateName === "Done" || app.stateName === "Cancelled"))
+            return panel.tr("initialStatus")
+        return lastLine(app.statusText)
+    }
     readonly property bool busy: app ? app.busy : false
 
     implicitHeight: content.implicitHeight + Theme.s3 * 2

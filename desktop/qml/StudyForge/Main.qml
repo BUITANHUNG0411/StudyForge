@@ -469,12 +469,13 @@ ApplicationWindow {
                                         Text {
                                             objectName: "documentTitle"
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 120
                                             text: sf.documentTitle
                                             color: Theme.textColor
                                             font.family: Theme.fontUi
                                             font.pixelSize: Theme.fsTitle
                                             font.bold: true
-                                            elide: Text.ElideRight
+                                            wrapMode: Text.Wrap
                                         }
                                         AppButton {
                                             text: win.outlineOpen ? win.tr("hideOutline") : win.tr("showOutline")
@@ -486,11 +487,27 @@ ApplicationWindow {
                                         AppButton { text: win.tr("openOutputFolder"); onClicked: sf.openFolder() }
                                     }
 
-                                    Item {
+                                    Rectangle {
                                         id: readerArea
+                                        objectName: "readerSurface"
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
+                                        color: Theme.surfaceSunken
+                                        radius: Theme.rMd
+                                        border.width: 1
+                                        border.color: Theme.border
                                         clip: true
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            anchors.margins: 1
+                                            radius: Theme.rMd - 1
+                                            color: "transparent"
+                                            border.width: 1
+                                            border.color: Theme.border
+                                            opacity: 0.45
+                                            Accessible.ignored: true
+                                        }
 
                                         PdfMultiPageView {
                                             id: reader
@@ -768,8 +785,11 @@ ApplicationWindow {
             Layout.fillWidth: true
             spacing: Theme.s2
             Text {
+                objectName: "bottomStatusText"
                 Layout.fillWidth: true
-                text: win.lastLine(sf.statusText)
+                text: (rail.workshopSettledIdle
+                       && (sf.state === Controller.Done || sf.state === Controller.Cancelled))
+                      ? win.tr("initialStatus") : win.lastLine(sf.statusText)
                 color: Theme.textMuted
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsLabel

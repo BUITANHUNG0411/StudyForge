@@ -1,5 +1,183 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Three-state main view — Phase A.2 polish (base d67426f, branch ui-mascot)
+
+- Document title resolution (`_resolve_document_title` in `desktop/controller.py`):
+  manifest/summary title first (`manifest.json`/`manifest.latex.json` or
+  summary/meta explicit title keys), then PDF metadata title via
+  `QPdfDocument.metaData(Title)`, then lesson/PDF file name. History loader
+  resolves it off the UI thread, Worker `_emit(done)` resolves it off the UI
+  thread, `openLocalPdf` uses PDF metadata title else file stem; recent cards,
+  history list and the Read header now show the lesson title (recorded sample:
+  "Bài 1: Điều khiển LED bằng GPIO" instead of "lesson"). Read header wraps
+  instead of eliding.
+- Cover thumbnails: `_pdf_preview` (cache version `v3`, still in the
+  HistoryLoader QThread) renders page 1 at 720 px, detects the cover title band
+  from dark-pixel row projection ignoring the left accent strip, crops a 2.65:1
+  band around it (title + source strip), and falls back to the first content
+  page crop when the cover crop is mostly blank (<0.15% ink). Cached PNGs reuse
+  without rerendering; Home/Library cards fill their frames with the crop.
+- Read light theme: reader sits on a `surfaceSunken` rounded surface with a
+  subtle frame border so the white page edge is clearly visible in both themes.
+  Outline now tracks a single current row (`currentOutlineRow`, synced from
+  `currentPage`/click) with one accent+bold style; every other entry is normal
+  text style (level indentation retained).
+- State consistency: Workshop status line and the window bottom status line
+  both show the idle message whenever Mascot is idle/resting while Controller
+  state is Done/Cancelled; no "Chờ" beside "Đã xong…".
+- Small items: drop-zone icon/text group centred; labels renamed "Số request
+  AI" and "Vòng sửa"; Home left column left empty under Xưởng (chosen simpler
+  option; history remains in centre Gần đây and Thư viện tab).
+- Verification (all offline, no live provider/AI request):
+  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
+    passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean.
+  - Added/updated desktop tests for title priority, cover crop + blank-cover
+    fallback, single outline highlight, Workshop idle status settle, Read
+    context labels/surface and recorded lesson title. Full offline suite run
+    once: `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
+    → **101 tests passed, 1 pre-existing skip**.
+  - `desktop/capture.py --main-view` generated
+    `docs/screenshots/main-view/{home,read}-{light,dark}-v3.png` (v1/v2 and old
+    contact sheets preserved) from recorded real renderer output with mocked
+    doctor checks. `contact-sheet-v3.png` rebuilt and v3 images + contact sheet
+    inspected natively in 2 rounds (round 1 fixed Read header title wrap; round 2
+    clean).
+- Assumptions / remaining limits: canvas boards remain unavailable; hover and
+  physical interactions/fractional scaling remain unverified on physical KDE
+  Wayland; PDFs whose page 1 has no dark text fall back to page 2 crop, and
+  fully blank PDFs fall back to the rendered page; no second locale exists
+  (strings table ready); Phase B/C unchanged.
+
+## Three-state main view — Phase A.1 polish (base 62b0f02, branch ui-mascot)
+
+- Centralized all desktop UI/status strings in `desktop/strings.py` (Vietnamese
+  table, locale-selectable) and exposed `Controller.tr(key)`; QML helper bindings
+  format placeholders locally. Dialogs, buttons, settings, details, Workshop
+  states/messages, status lines/errors, nav, Home/Read/context pane and prompt
+  bar are Vietnamese; model ids, paths, code, prompt/PDF content and tool names
+  stay as data.
+- Home: top bar shows only brand + theme + settings until a lesson path is
+  selected, then reveals the path field, Run and file buttons. Left column is
+  nav + Workshop only; no Model & usage panel; library list lives under the
+  **Thư viện** tab in the centre (`LibraryView.qml`, `libraryList`). Heading is
+  "Rèn bài học thành giáo trình"; drop zone has a dashed accent Canvas border,
+  light accent tint, upload icon and hover/drop highlight; recent-card thumbnail
+  uses crop-top `PreserveAspectCrop` filling its frame.
+- Read: left column is outline-first with compact Workshop strip (small Bit +
+  state label) and no Model & usage; right pane keeps Lần chạy and adds a
+  collapsible Prompt gốc section; the second Bit and Read bottom master-prompt
+  bar are removed. Document title replaces "Tài liệu đang đọc"; context field is
+  "Giới hạn ngữ cảnh" with grouped digits (`1.000.000`); fit-width remains the
+  default. Workshop card padding is `Theme.s3` with separated sprite/props.
+- Verification (all offline, no live provider/AI request):
+  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
+    passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean.
+  - Updated desktop tests for Vietnamese strings/visibility rules, top-bar
+    selection state, Home rail contents, library tab, Read outline-first/compact
+    Workshop/right-pane fields/document title/prompt section, and toolkit-only
+    token scan. Full offline suite run once:
+    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
+    → **98 tests passed, 1 pre-existing skip**.
+  - `desktop/capture.py --main-view` generated
+    `docs/screenshots/main-view/{home,read}-{light,dark}-v2.png` (old v1 images
+    and `contact-sheet.png` preserved) from recorded real renderer output with
+    mocked doctor checks; `contact-sheet-v2.png` rebuilt with Pillow and all four
+    v2 screenshots + labels inspected natively in 2 rounds (round 2 clean).
+- Assumptions / remaining limits: canvas boards "Ý tưởng 1–3" remain unavailable
+  so layout follows the written A.1 brief; hover highlight is implemented and
+  inspectable at runtime but not captured in static screenshots; the optional
+  environment-status row is absent in captures because doctor checks are mocked
+  empty (covered by unit test); physical KDE Wayland interactions, fractional
+  scaling and live desktop hover/drop remain unverified; Phase B/C unchanged.
+
+## Three-state main view — Phase A (base 436538b, branch ui-mascot)
+
+- Added left-column navigation (Trang chủ / Thư viện / Đang đọc) above the
+  constant Workshop panel. Controller now exposes automatic `mainView`
+  (`Home`/`Run`/`Read`), `showHome`/`showRead`, per-PDF reading progress
+  (`lastPage`/`setLastPage` with QSettings keys derived from the resolved PDF
+  path), `environmentStatus` from doctor events, and `latexErrors` from run
+  summaries. History items carry `pageCount`, cached thumbnail URI, `lastPage`,
+  `progress`, `validationErrors` and `latexErrors`.
+- Home state (`HomeView.qml`) implements heading/explanation/actions (Chọn bài,
+  Chọn thư mục, Mở PDF), a large drop zone reusing the window-wide DropArea,
+  three step cards (Chọn bài → Rèn → Đọc & kiểm tra), a Gần đây grid of history
+  cards with first-page QtPdf thumbnails, title, page count, date and reading
+  progress, conditional status chips only when data exists, visible Ctrl+O /
+  Ctrl+Enter hints, and failure/cancellation diagnostics without placeholder
+  rows. `Ctrl+O` opens the lesson picker; the master prompt panel stays available
+  on Run/Read and on failure/cancellation Home diagnostics.
+- Run state is an honest Phase A shell (lifecycle chip, status line, Cancel,
+  one-request reminder). Read state keeps the existing QtPdf reader and moves
+  the outline into the left column; adds a right context pane
+  (`ReadContextPane.qml`) with collapsible **Lần chạy** (only existing fields) and
+  **Xưởng** (compact Bit), plus a bottom bar with page x / y, reading progress
+  bar and zoom/fit controls. The last page per PDF is saved on page change and
+  restored after document ready (verified across a fresh QML engine/window).
+- Thumbnails are rendered with `QPdfDocument.render` on an opaque white page in
+  the background `HistoryLoader` QThread and cached on disk under
+  `$XDG_CACHE_HOME/StudyForge/thumbnails` (path+mtime+size hash, atomic replace);
+  cached files are reused without rerendering. Idle Model & usage collapses to
+  model name plus environment status only if a doctor result is already
+  available; full run fields live in the Read pane only when present, with no
+  `—` placeholder rows.
+- Verification (all offline, no live provider/AI request):
+  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
+    passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean.
+  - Focused new tests passed: main-view context switching/nav, last-page
+    persistence/restore, thumbnail cache off-UI-thread/reuse, idle placeholder
+    absence + Theme-token-only QML scan, doctor environment status.
+  - Full offline suite run once:
+    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
+    → **97 tests passed, 1 pre-existing skip** (recorded live response absent).
+  - `desktop/capture.py --main-view` generated `docs/screenshots/main-view/`
+    (`home-light.png`, `home-dark.png`, `read-light.png`, `read-dark.png`,
+    1180×760) from the recorded real renderer output (doctor checks mocked
+    empty, so the optional environment-status row is absent in screenshots;
+    its behavior is covered by a unit test). Older `docs/screenshots/desktop/`
+    and `mascot/` evidence was preserved. Native image inspection: round 1
+    found transparent dark thumbnail + prompt panel hiding Home progress card;
+    fixed white thumbnail fill and Home prompt visibility; round 2 clean across
+    both themes.
+- Assumptions / remaining limits: the user's canvas boards "Ý tưởng 1–3" are
+  not present in the repository, so layout follows the written Phase A brief;
+  Run is intentionally only the Phase A shell (Phase B timeline and Phase C
+  quality pane are deferred after the PDF branch merge/rebase); physical KDE
+  Wayland dialogs/drop/fractional scaling and native vision of physical desktop
+  remain unverified. No pipeline/, backends/, render/, config.toml or dependency
+  changes were made.
+
+## UI mascot “Bit” and Forge Workshop palette — 18 December 2026 (base fd6fdef)
+
+- Included the prepared Forge Workshop `Theme.qml` tokens (`canvas`, `teal`,
+  `ember`, `stateTone`) and inspected/copied `desktop/assets/mascot/` (12
+  48×16 RGBA sprite sheets + `mascot.json`). Window background uses
+  `Theme.canvas`; panels use `Theme.surface`. A computed contrast test verifies
+  every UI text/background role pair is ≥ 4.5:1 in light and dark.
+- Added `Mascot.qml` (`AnimatedSprite`, `smooth: false`, `interpolate: false`,
+  6× = 144×96 logical px; frame counts, durations, looping and lifecycle mapping
+  read from `mascot.json` via Controller properties) and `WorkshopPanel.qml`
+  (collapsible top-left panel with state label + `Theme.stateTone` dot, one
+  wrapped status line, indeterminate ember busy bar). Persisted `showMascot`
+  (default on) and `reducedMotion` settings/toggles added; done/cancelled play
+  once then return to idle, failed holds its last frame, 5-minute idle timeout
+  enters resting and user interaction wakes it, reduced motion stops animation
+  on frame 0, and the sprite is `Accessible.ignored`. Reserved
+  `validating`/`diagram`/`imagegen` sprites are shipped unwired.
+- Offscreen screenshots saved under `docs/screenshots/mascot/` (light/dark ×
+  idle/generating/done/failed, 1180×760), inspected with native image input in
+  two rounds: round 1 fixed Workshop height clipping Model & usage and the
+  default blue progress bar; round 2 clean. Older
+  `docs/screenshots/desktop/` evidence was preserved unchanged.
+- Verification: `.venv/bin/python -m compileall -q desktop` passed; `qmllint -I
+  desktop/qml ...Main/Mascot/WorkshopPanel/SideRail.qml` clean; focused
+  `tests.test_desktop.MascotAndPalette -v` 6/6 passed; full offline suite
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+  → **92 tests, OK (1 pre-existing skip: captured live response not present)**.
+  No live provider, AI request, network or nested session was used.
+- Remaining: reserved states need pipeline events; physical KDE Wayland
+  fractional-scaling/dialog/drop checks remain unverified.
+
 ## PDF quality prompt v9 follow-up — summary suppression/filtering, 9.4 list tail, audit and localization (base 5c7037d)
 
 - **Evidence fixtures:** committed captured prompt-v8 vi-gpio live run under
@@ -766,133 +944,3 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md
 PYTHON=.venv/bin/python packaging/install-local.sh
 ```
-
-## UI mascot “Bit” and Forge Workshop palette — 18 December 2026 (base fd6fdef)
-
-- Included the prepared Forge Workshop `Theme.qml` tokens (`canvas`, `teal`,
-  `ember`, `stateTone`) and inspected/copied `desktop/assets/mascot/` (12
-  48×16 RGBA sprite sheets + `mascot.json`). Window background uses
-  `Theme.canvas`; panels use `Theme.surface`. A computed contrast test verifies
-  every UI text/background role pair is ≥ 4.5:1 in light and dark.
-- Added `Mascot.qml` (`AnimatedSprite`, `smooth: false`, `interpolate: false`,
-  6× = 144×96 logical px; frame counts, durations, looping and lifecycle mapping
-  read from `mascot.json` via Controller properties) and `WorkshopPanel.qml`
-  (collapsible top-left panel with state label + `Theme.stateTone` dot, one
-  wrapped status line, indeterminate ember busy bar). Persisted `showMascot`
-  (default on) and `reducedMotion` settings/toggles added; done/cancelled play
-  once then return to idle, failed holds its last frame, 5-minute idle timeout
-  enters resting and user interaction wakes it, reduced motion stops animation
-  on frame 0, and the sprite is `Accessible.ignored`. Reserved
-  `validating`/`diagram`/`imagegen` sprites are shipped unwired.
-- Offscreen screenshots saved under `docs/screenshots/mascot/` (light/dark ×
-  idle/generating/done/failed, 1180×760), inspected with native image input in
-  two rounds: round 1 fixed Workshop height clipping Model & usage and the
-  default blue progress bar; round 2 clean. Older
-  `docs/screenshots/desktop/` evidence was preserved unchanged.
-- Verification: `.venv/bin/python -m compileall -q desktop` passed; `qmllint -I
-  desktop/qml ...Main/Mascot/WorkshopPanel/SideRail.qml` clean; focused
-  `tests.test_desktop.MascotAndPalette -v` 6/6 passed; full offline suite
-  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
-  → **92 tests, OK (1 pre-existing skip: captured live response not present)**.
-  No live provider, AI request, network or nested session was used.
-- Remaining: reserved states need pipeline events; physical KDE Wayland
-  fractional-scaling/dialog/drop checks remain unverified.
-
-## Three-state main view — Phase A (base 436538b, branch ui-mascot)
-
-- Added left-column navigation (Trang chủ / Thư viện / Đang đọc) above the
-  constant Workshop panel. Controller now exposes automatic `mainView`
-  (`Home`/`Run`/`Read`), `showHome`/`showRead`, per-PDF reading progress
-  (`lastPage`/`setLastPage` with QSettings keys derived from the resolved PDF
-  path), `environmentStatus` from doctor events, and `latexErrors` from run
-  summaries. History items carry `pageCount`, cached thumbnail URI, `lastPage`,
-  `progress`, `validationErrors` and `latexErrors`.
-- Home state (`HomeView.qml`) implements heading/explanation/actions (Chọn bài,
-  Chọn thư mục, Mở PDF), a large drop zone reusing the window-wide DropArea,
-  three step cards (Chọn bài → Rèn → Đọc & kiểm tra), a Gần đây grid of history
-  cards with first-page QtPdf thumbnails, title, page count, date and reading
-  progress, conditional status chips only when data exists, visible Ctrl+O /
-  Ctrl+Enter hints, and failure/cancellation diagnostics without placeholder
-  rows. `Ctrl+O` opens the lesson picker; the master prompt panel stays available
-  on Run/Read and on failure/cancellation Home diagnostics.
-- Run state is an honest Phase A shell (lifecycle chip, status line, Cancel,
-  one-request reminder). Read state keeps the existing QtPdf reader and moves
-  the outline into the left column; adds a right context pane
-  (`ReadContextPane.qml`) with collapsible **Lần chạy** (only existing fields) and
-  **Xưởng** (compact Bit), plus a bottom bar with page x / y, reading progress
-  bar and zoom/fit controls. The last page per PDF is saved on page change and
-  restored after document ready (verified across a fresh QML engine/window).
-- Thumbnails are rendered with `QPdfDocument.render` on an opaque white page in
-  the background `HistoryLoader` QThread and cached on disk under
-  `$XDG_CACHE_HOME/StudyForge/thumbnails` (path+mtime+size hash, atomic replace);
-  cached files are reused without rerendering. Idle Model & usage collapses to
-  model name plus environment status only if a doctor result is already
-  available; full run fields live in the Read pane only when present, with no
-  `—` placeholder rows.
-- Verification (all offline, no live provider/AI request):
-  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
-    passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean.
-  - Focused new tests passed: main-view context switching/nav, last-page
-    persistence/restore, thumbnail cache off-UI-thread/reuse, idle placeholder
-    absence + Theme-token-only QML scan, doctor environment status.
-  - Full offline suite run once:
-    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
-    → **97 tests passed, 1 pre-existing skip** (recorded live response absent).
-  - `desktop/capture.py --main-view` generated `docs/screenshots/main-view/`
-    (`home-light.png`, `home-dark.png`, `read-light.png`, `read-dark.png`,
-    1180×760) from the recorded real renderer output (doctor checks mocked
-    empty, so the optional environment-status row is absent in screenshots;
-    its behavior is covered by a unit test). Older `docs/screenshots/desktop/`
-    and `mascot/` evidence was preserved. Native image inspection: round 1
-    found transparent dark thumbnail + prompt panel hiding Home progress card;
-    fixed white thumbnail fill and Home prompt visibility; round 2 clean across
-    both themes.
-- Assumptions / remaining limits: the user's canvas boards "Ý tưởng 1–3" are
-  not present in the repository, so layout follows the written Phase A brief;
-  Run is intentionally only the Phase A shell (Phase B timeline and Phase C
-  quality pane are deferred pending the PDF branch merge/rebase); physical KDE
-  Wayland dialogs/drop/fractional scaling and native vision of physical desktop
-  remain unverified. No pipeline/, backends/, render/, config.toml or dependency
-  changes were made.
-
-## Three-state main view — Phase A.1 polish (base 62b0f02, branch ui-mascot)
-
-- Centralized all desktop UI/status strings in `desktop/strings.py` (Vietnamese
-  table, locale-selectable) and exposed `Controller.tr(key)`; QML helper bindings
-  format placeholders locally. Dialogs, buttons, settings, details, Workshop
-  states/messages, status lines/errors, nav, Home/Read/context pane and prompt
-  bar are Vietnamese; model ids, paths, code, prompt/PDF content and tool names
-  stay as data.
-- Home: top bar shows only brand + theme + settings until a lesson path is
-  selected, then reveals the path field, Run and file buttons. Left column is
-  nav + Workshop only; no Model & usage panel; library list lives under the
-  **Thư viện** tab in the centre (`LibraryView.qml`, `libraryList`). Heading is
-  "Rèn bài học thành giáo trình"; drop zone has a dashed accent Canvas border,
-  light accent tint, upload icon and hover/drop highlight; recent-card thumbnail
-  uses crop-top `PreserveAspectCrop` filling its frame.
-- Read: left column is outline-first with compact Workshop strip (small Bit +
-  state label) and no Model & usage; right pane keeps Lần chạy and adds a
-  collapsible Prompt gốc section; the second Bit and Read bottom master-prompt
-  bar are removed. Document title replaces "Tài liệu đang đọc"; context field is
-  "Giới hạn ngữ cảnh" with grouped digits (`1.000.000`); fit-width remains the
-  default. Workshop card padding is `Theme.s3` with separated sprite/props.
-- Verification (all offline, no live provider/AI request):
-  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
-    passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean.
-  - Updated desktop tests for Vietnamese strings/visibility rules, top-bar
-    selection state, Home rail contents, library tab, Read outline-first/compact
-    Workshop/right-pane fields/document title/prompt section, and toolkit-only
-    token scan. Full offline suite run once:
-    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
-    → **98 tests passed, 1 pre-existing skip**.
-  - `desktop/capture.py --main-view` generated
-    `docs/screenshots/main-view/{home,read}-{light,dark}-v2.png` (old v1 images
-    and `contact-sheet.png` preserved) from recorded real renderer output with
-    mocked doctor checks; `contact-sheet-v2.png` rebuilt with Pillow and all four
-    v2 screenshots + labels inspected natively in 2 rounds (round 2 clean).
-- Assumptions / remaining limits: canvas boards "Ý tưởng 1–3" remain unavailable
-  so layout follows the written A.1 brief; hover highlight is implemented and
-  inspectable at runtime but not captured in static screenshots; the optional
-  environment-status row is absent in captures because doctor checks are mocked
-  empty (covered by unit test); physical KDE Wayland interactions, fractional
-  scaling and live desktop hover/drop remain unverified; Phase B/C unchanged.

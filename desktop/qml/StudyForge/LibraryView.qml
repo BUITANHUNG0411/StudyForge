@@ -91,8 +91,8 @@ Item {
                         spacing: Theme.s3
 
                         Rectangle {
-                            Layout.preferredWidth: 72
-                            Layout.preferredHeight: 92
+                            Layout.preferredWidth: 108
+                            Layout.preferredHeight: 68
                             Layout.alignment: Qt.AlignVCenter
                             radius: Theme.rSm
                             color: Theme.surfaceSunken
@@ -102,7 +102,7 @@ Item {
                                 anchors.fill: parent
                                 source: entry.modelData.thumbnail ? entry.modelData.thumbnail : ""
                                 fillMode: Image.PreserveAspectCrop
-                                verticalAlignment: Image.AlignTop
+                                verticalAlignment: Image.AlignVCenter
                                 horizontalAlignment: Image.AlignHCenter
                                 smooth: true
                                 visible: String(libraryThumb.source).length > 0

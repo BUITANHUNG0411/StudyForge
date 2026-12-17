@@ -210,7 +210,6 @@ Item {
                 contentItem: Item {
                     RowLayout {
                         anchors.centerIn: parent
-                        width: Math.min(parent.width - Theme.s5 * 2, 560)
                         spacing: Theme.s3
                         Canvas {
                             id: dropIcon
@@ -249,24 +248,20 @@ Item {
                             }
                         }
                         ColumnLayout {
-                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
                             spacing: Theme.s1
                             Text {
-                                Layout.fillWidth: true
                                 text: root.dropActive ? root.tr("dropActiveTitle") : root.tr("dropTitle")
                                 color: Theme.textColor
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsTitle
                                 font.bold: true
-                                elide: Text.ElideRight
                             }
                             Text {
-                                Layout.fillWidth: true
                                 text: root.tr("dropHint")
                                 color: Theme.textMuted
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsLabel
-                                elide: Text.ElideRight
                             }
                         }
                     }
@@ -461,7 +456,7 @@ Item {
                                         anchors.fill: parent
                                         source: card.modelData.thumbnail ? card.modelData.thumbnail : ""
                                         fillMode: Image.PreserveAspectCrop
-                                        verticalAlignment: Image.AlignTop
+                                        verticalAlignment: Image.AlignVCenter
                                         horizontalAlignment: Image.AlignHCenter
                                         smooth: true
                                         visible: String(thumbImage.source).length > 0

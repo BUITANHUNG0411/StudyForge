@@ -66,7 +66,6 @@ acceptance incomplete. Self-reviewed whitespace/type corrections and mocked
 provider cleanup regression tests pass in the cumulative 40-test suite.
 See CHECKPOINT.md; no additional milestone is declared DONE.
 
-
 ## Autonomous takeover delivery — 17 December 2026
 
 This update supersedes the pause and provider-blocked statuses above. Owner
@@ -83,7 +82,6 @@ instructions replace independent-agent review with a separate self-review pass.
 | M1-J | IMPLEMENTED | Progress, rounds, diagnostics, retry and cancellation connected; failure/recovery tests pass. |
 | M1-K | IMPLEMENTED | QtPdf reader, navigation/zoom/fit/open actions; dynamic PDF load and page navigation tested. Corrupt-PDF acceptance remains unverified. |
 | M1-G | IMPLEMENTED | Live desktop pipeline PDF and recorded-response real-render regression pass. Exhaustive platform interaction matrix remains open; see CHECKPOINT. |
-
 
 ## OpenCode / DeepSeek runtime migration — 17 December 2026
 
@@ -132,7 +130,6 @@ Research-approved frontend work (no production UI/backend change). All offline.
 Launch: `.venv/bin/python prototype/main.py`. Screenshots: `prototype/screenshots/`.
 Not integrated into production; awaiting user approval.
 
-
 ## Production frontend delivery — 17 December 2026
 
 Production desktop integrated from the approved prototype direction, with
@@ -146,7 +143,6 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | 3 — PDF reading and document management | IMPLEMENTED | QtPdf reader with navigation/zoom/fit, history from output root, persistent QSettings theme/output root, validated external open actions, empty/loading/success/failure/corrupt-PDF states. |
 | 4 — Visual quality and performance | IMPLEMENTED | Offscreen light/dark wide/narrow screenshots inspected and defects fixed (prompt text rendering, reader toolbar overlap, elision/focus); 64 offline tests pass including keyboard shortcuts, zoom/resize and history click. Physical Wayland/fractional scaling unverified. |
 | 5 — Final acceptance and Fedora release | IMPLEMENTED (v0.1.0 RC) | Local install/launch/uninstall verified in temp prefix; `noarch` RPM + SRPM built and inspected; desktop entry and SVG icon validated; README updated. System RPM install, physical desktop dialogs/drop and live provider run remain unverified/blocked by environment and policy. |
-
 
 ## PDF Design System V3 — Minimal Engineering Handbook — 18 December 2026
 
@@ -174,6 +170,46 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Terminal colour/padding and orphan heading fixes | DONE | Per-line `.col` verbatim preserves readable colours across page breaks while `.txt` artifacts stay byte-identical; `vspace=0pt` + compact terminal spacing; heading-chain Needspace keeps 4/6/7 with 4.1/6.1/7.1 and body content. |
 | Localized provenance + diagram palette | DONE | Vietnamese marker `Do AI tạo, chưa kiểm chứng` (English unchanged); render-time SVG copy maps generic fills/strokes to V4 tokens; source assets and technical labels untouched. |
 | Offline replay + verification | DONE | `out/replay-c-to-elf-v4/lesson.pdf` 44 pages, 176 manifest entries, 68 bookmarks, 37 localized markers, 0 LaTeX errors/overfull/missing; evidence `docs/screenshots/v4-hotfix/`; 86 offline tests pass; doctor 20/20; baseline V4 and v1–v3 preserved. |
+
+## Three-state main view — Phase A.2 polish (base d67426f, branch ui-mascot)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Lesson title resolution | DONE | Shared resolver picks manifest/summary title, else PDF metadata title (`QPdfDocument.metaData(Title)`), else lesson/PDF file name; history cards, open-history status and Read header show the lesson title (e.g. "Bài 1: Điều khiển LED bằng GPIO" instead of "lesson"). History thumbnail/crop runs in the loader thread; run completion resolves title in the worker thread. |
+| Cover-crop thumbnails | DONE | `_pdf_preview` renders page 1 off the UI thread and crops a 2.65:1 band around the cover title area (detected dark text band ignoring the accent strip), falls back to the first content page when the cover crop is mostly blank, saves under the v3 cache key and reuses cached files. |
+| Read surface + outline | DONE | Reader area uses `surfaceSunken` neutral backdrop with subtle frame border so the white page edge is visible in light and dark; outline highlights only one current row (accent + bold) while all other entries use normal text style/weight. |
+| State consistency + small items | DONE | Workshop and bottom status line both return to the idle message when Mascot settles done/cancelled→idle; drop-zone content group is centred; labels renamed "Số request AI" and "Vòng sửa"; Home left column left empty under Xưởng (simpler option — recent history already in centre). |
+| Tests + visual evidence | DONE | Added tests for title priority (summary/manifest/PDF metadata/file name), cover crop + blank-cover content-page fallback, outline single highlight, Workshop status settle, and updated Read field/surface assertions. `compileall` passed, `qmllint` clean; full offline suite once: **101 tests OK (1 pre-existing skip)**. Recaptured `docs/screenshots/main-view/{home,read}-{light,dark}-v3.png` (v1/v2 kept) and rebuilt `contact-sheet-v3.png`; inspected natively in 2 rounds (round 1 fixed Read title wrapping; round 2 clean). |
+
+## Three-state main view — Phase A.1 polish (base 62b0f02, branch ui-mascot)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Vietnamese UI + centralized strings | DONE | Added `desktop/strings.py` Vietnamese table (locale-selectable) and `Controller.tr(key)`; QML components, dialogs, Workshop/status labels, settings, details and prompt bar read from the table; model ids, paths, code and pipeline content stay as data. |
+| Home polish | DONE | Top bar shows only brand + theme + settings until a lesson is selected (path/Run/file row then appears); heading "Rèn bài học thành giáo trình"; dashed primary-tinted drop zone with upload icon and hover highlight; left column is nav + Workshop only with no Model & usage; library list moved to the **Thư viện** tab (`LibraryView.qml`); recent-card thumbnail crop-top fills its frame. |
+| Read polish | DONE | Left column is outline-first with compact Workshop strip (small Bit + state label) and no Model & usage; right pane keeps Lần chạy and gains collapsible Prompt gốc; second Bit and Read bottom master-prompt bar removed; document title replaces the generic reading label; context field labeled "Giới hạn ngữ cảnh" with grouped digits (`1.000.000`); fit-width default retained. |
+| Workshop padding | DONE | Workshop content uses `Theme.s3` outer padding and `Theme.s3`/`Theme.s2` spacing; compact strip variant uses the same padded container so sprite, tone dot and text never touch edges or each other. |
+| Tests + visual evidence | DONE | Updated tests for Vietnamese strings/visibility rules and added Read layout assertions; `compileall` passed, `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean; full offline suite run once: `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q` → **98 tests OK (1 pre-existing skip)**. Recaptured `docs/screenshots/main-view/{home,read}-{light,dark}-v2.png` (old `*.png` kept) and rebuilt `contact-sheet-v2.png`; inspected natively (2 rounds, round 2 clean). |
+
+## Three-state main view — Phase A (base 436538b, branch ui-mascot)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Navigation + Home state | DONE | Left nav Trang chủ / Thư viện / Đang đọc above constant Workshop; Home heading/actions, large drop zone reusing window DropArea, three step cards, and Gần đây grid with QtPdf cached first-page thumbnails (rendered in HistoryLoader QThread under `$XDG_CACHE_HOME/StudyForge/thumbnails`), page count, date and per-PDF QSettings progress; conditional warning/validation/LaTeX chips only when data exists. |
+| Automatic Home / Run / Read states | DONE | Controller `mainView` priority Run > Read > Home; `showHome`/`showRead`; Run state shell with lifecycle chip, status, Cancel; failure/cancellation Home diagnostics preserve prompt, log path and validation errors. |
+| Read shell | DONE | Existing QtPdf reader + outline moved to left column; right context pane with collapsible Lần chạy (existing fields only) and Xưởng (compact Bit); bottom bar page x/y, progress bar, zoom/fit; last page saved per PDF and restored across a fresh QML engine. |
+| Idle Model & usage | DONE | Compact panel shows model (and environment status only when doctor events supplied it); no `—` placeholder rows when idle; full details in Read pane. |
+| Tests + visual evidence | DONE | 5 new desktop tests cover state switching/nav, last-page persistence/restore, thumbnail cache off-UI-thread/reuse, idle placeholder absence + token-only QML, doctor environment status; contrast pair test retained. `.venv/bin/python -m compileall -q pipeline backends render desktop tests` passed, `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean, full offline suite `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q` → **97 tests OK (1 pre-existing skip)**. Offscreen 1180×760 screenshots `docs/screenshots/main-view/{home,read}-{light,dark}.png` captured from a recorded real PDF and inspected via native image input in 2 rounds (round 1 fixed transparent dark thumbnail + hidden Home prompt panel; round 2 clean). |
+| Phase B Run timeline / Phase C quality pane | TODO | Deferred after the PDF branch merge/rebase; Phase A Run state is an honest shell only. |
+
+## UI mascot and Forge Workshop palette — 18 December 2026 (base fd6fdef)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Forge Workshop palette | DONE | Theme tokens (`canvas`, `teal`, `ember`, `stateTone`) wired; window uses canvas and panels surface; computed light/dark text-background contrast test ≥ 4.5:1; token tables updated in `docs/ui-design.md`. |
+| Bit mascot + Workshop panel | DONE | `Mascot.qml` manifest-driven `AnimatedSprite` (6× integer, no smoothing/interpolation), lifecycle mapping, done/cancelled return, failed hold, 5-minute resting + wake, reduced-motion frame 0, persisted Show mascot; compact collapsible Workshop panel in left rail with indeterminate busy bar and decorative accessibility. |
+| Verification + evidence | DONE | `compileall desktop`, `qmllint` clean, 6 focused desktop tests pass, full offline suite 92 tests OK (1 pre-existing skip); 8 offscreen screenshots under `docs/screenshots/mascot/` inspected in 2 vision rounds; older desktop evidence preserved. |
+| Reserved states / physical checks | OPEN | `validating`, `diagram`, `imagegen` sprites unwired pending pipeline events (after PDF session merges); physical KDE Wayland fractional scaling (125/150%) and dialog/drop checks remain unverified. |
 
 ## PDF quality skill and prompt v6 hardening — 18 December 2026 (base fd6fdef)
 
@@ -218,33 +254,3 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Renderer + audit + localization fixes | DONE | Summary titles never become headings/TOC/bookmarks/running headers (box label only); inline bullet recovery renders trailing 9.4 non-item sentence as own paragraph after list; missing-image reference placeholder localizes through `LABELS` vi/en; `pdf_audit.py` summary-box regex tolerates leading indentation and reports kept/dropped counts/reasons from `summary.json` warnings. |
 | Replay v9, audit, native review | DONE | `out/replay-c-to-elf-v9/lesson.pdf` 43 pages, 409,969 bytes, 302 blocks, 68/68 outline, only expected `dangling_lead_ins` audit failure (b50/b114), 0 summary boxes; `out/replay-vi-gpio-v9/lesson.pdf` 4 pages, 80,347 bytes, 16 blocks, 7/7 outline, 0 summary kept/6 dropped, audit passed, localized placeholder; native review p.34/9.4 + vi-gpio contact/full pages + summary smoke. |
 | Verification | DONE | Focused 67 tests pass; full 115 offline tests pass; doctor 20/20 OK; compileall/qmllint clean; no AI requests made. |
-
-## UI mascot and Forge Workshop palette — 18 December 2026 (base fd6fdef)
-
-| Area | Status | Evidence |
-|---|---|---|
-| Forge Workshop palette | DONE | Theme tokens (`canvas`, `teal`, `ember`, `stateTone`) wired; window uses canvas and panels surface; computed light/dark text-background contrast test ≥ 4.5:1; token tables updated in `docs/ui-design.md`. |
-| Bit mascot + Workshop panel | DONE | `Mascot.qml` manifest-driven `AnimatedSprite` (6× integer, no smoothing/interpolation), lifecycle mapping, done/cancelled return, failed hold, 5-minute resting + wake, reduced-motion frame 0, persisted Show mascot; compact collapsible Workshop panel in left rail with indeterminate busy bar and decorative accessibility. |
-| Verification + evidence | DONE | `compileall desktop`, `qmllint` clean, 6 focused desktop tests pass, full offline suite 92 tests OK (1 pre-existing skip); 8 offscreen screenshots under `docs/screenshots/mascot/` inspected in 2 vision rounds; older desktop evidence preserved. |
-| Reserved states / physical checks | OPEN | `validating`, `diagram`, `imagegen` sprites unwired pending pipeline events (after PDF session merges); physical KDE Wayland fractional scaling (125/150%) and dialog/drop checks remain unverified. |
-
-## Three-state main view — Phase A (base 436538b, branch ui-mascot)
-
-| Area | Status | Evidence |
-|---|---|---|
-| Navigation + Home state | DONE | Left nav Trang chủ / Thư viện / Đang đọc above constant Workshop; Home heading/actions, large drop zone reusing window DropArea, three step cards, and Gần đây grid with QtPdf cached first-page thumbnails (rendered in HistoryLoader QThread under `$XDG_CACHE_HOME/StudyForge/thumbnails`), page count, date and per-PDF QSettings progress; conditional warning/validation/LaTeX chips only when data exists. |
-| Automatic Home / Run / Read states | DONE | Controller `mainView` priority Run > Read > Home; `showHome`/`showRead`; Run state shell with lifecycle chip, status, Cancel; failure/cancellation Home diagnostics preserve prompt, log path and validation errors. |
-| Read shell | DONE | Existing QtPdf reader + outline moved to left column; right context pane with collapsible Lần chạy (existing fields only) and Xưởng (compact Bit); bottom bar page x/y, progress bar, zoom/fit; last page saved per PDF and restored across a fresh QML engine. |
-| Idle Model & usage | DONE | Compact panel shows model (and environment status only when doctor events supplied it); no `—` placeholder rows when idle; full details in Read pane. |
-| Tests + visual evidence | DONE | 5 new desktop tests cover state switching/nav, last-page persistence/restore, thumbnail cache off-UI-thread/reuse, idle placeholder absence + token-only QML, doctor environment status; contrast pair test retained. `.venv/bin/python -m compileall -q pipeline backends render desktop tests` passed, `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean, full offline suite `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q` → **97 tests OK (1 pre-existing skip)**. Offscreen 1180×760 screenshots `docs/screenshots/main-view/{home,read}-{light,dark}.png` captured from a recorded real PDF and inspected via native image input in 2 rounds (round 1 fixed transparent dark thumbnail + hidden Home prompt panel; round 2 clean). |
-| Phase B Run timeline / Phase C quality pane | TODO | Deferred until the PDF branch is merged and ui-mascot is rebased; Phase A Run state is an honest shell only. |
-
-## Three-state main view — Phase A.1 polish (base 62b0f02, branch ui-mascot)
-
-| Area | Status | Evidence |
-|---|---|---|
-| Vietnamese UI + centralized strings | DONE | Added `desktop/strings.py` Vietnamese table (locale-selectable) and `Controller.tr(key)`; QML components, dialogs, Workshop/status labels, settings, details and prompt bar read from the table; model ids, paths, code and pipeline content stay as data. |
-| Home polish | DONE | Top bar shows only brand + theme + settings until a lesson is selected (path/Run/file row then appears); heading "Rèn bài học thành giáo trình"; dashed primary-tinted drop zone with upload icon and hover highlight; left column is nav + Workshop only with no Model & usage; library list moved to the **Thư viện** tab (`LibraryView.qml`); recent-card thumbnail crop-top fills its frame. |
-| Read polish | DONE | Left column is outline-first with compact Workshop strip (small Bit + state label) and no Model & usage; right pane keeps Lần chạy and gains collapsible Prompt gốc; second Bit and Read bottom master-prompt bar removed; document title replaces the generic reading label; context field labeled "Giới hạn ngữ cảnh" with grouped digits (`1.000.000`); fit-width default retained. |
-| Workshop padding | DONE | Workshop content uses `Theme.s3` outer padding and `Theme.s3`/`Theme.s2` spacing; compact strip variant uses the same padded container so sprite, tone dot and text never touch edges or each other. |
-| Tests + visual evidence | DONE | Updated tests for Vietnamese strings/visibility rules and added Read layout assertions; `compileall` passed, `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean; full offline suite run once: `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q` → **98 tests OK (1 pre-existing skip)**. Recaptured `docs/screenshots/main-view/{home,read}-{light,dark}-v2.png` (old `*.png` kept) and rebuilt `contact-sheet-v2.png`; inspected natively (2 rounds, round 2 clean). |

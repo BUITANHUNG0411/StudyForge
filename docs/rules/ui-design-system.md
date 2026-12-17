@@ -61,10 +61,14 @@ Visual and interaction rules. The concrete token values and the UX journey live 
   so the sprite, tone dot and text never touch panel edges or each other; use
   the compact strip variant only in Read.
 - All UI copy is Vietnamese and centralized in `desktop/strings.py`; no
-  hard-coded labels in QML. In Read, show the document title, outline first,
-  compact Workshop strip, no Model & usage, right-pane Lần chạy/Prompt gốc,
-  no second Bit, and a fit-width default reader. Home top bar shows only brand +
-  theme + settings until a lesson is selected.
+  hard-coded labels in QML. In Read, show the lesson title (manifest/summary
+  title, else PDF metadata title, else file name), outline first with a single
+  current-section highlight, compact Workshop strip, no Model & usage,
+  right-pane Lần chạy/Prompt gốc, no second Bit, a fit-width default reader on a
+  neutral sunken surface with a subtle frame border, and status lines that
+  settle to the idle message with the mascot. Home top bar shows only brand +
+  theme + settings until a lesson is selected; recent thumbnails crop around
+  the cover title area with a first-content-page fallback.
 
 ## Fedora KDE Wayland and scaling
 
