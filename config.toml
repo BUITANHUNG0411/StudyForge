@@ -21,6 +21,8 @@ excerpt_max_chars = 4000     # bound on Stage 1 hints
 stage1_timeout_s = 120
 stage2_timeout_s = 600
 review_rounds    = 0         # automatic AI correction rounds. 0 = one request, no live retries; raise only on an explicit user request.
+summary_min_source_words = 150  # keep a chapter summary only when its top-level chapter has >= this many source words or >= 2 subsections
+summary_copy_overlap = 0.70     # drop a summary bullet when token Jaccard overlap with one source sentence is >= this
 
 [render]
 latex_build_timeout_s = 120

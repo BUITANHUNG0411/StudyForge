@@ -105,9 +105,22 @@ class AuditHelpers(unittest.TestCase):
             self.assertFalse(bad["ok"])
         summary = {"id": "s", "type": "note", "provenance": "ai-generated", "role": "summary",
                    "text": "- Một\n- Hai\n- Ba"}
-        self.assertTrue(audit.check_summary_boxes(
-            ["Tóm tắt nhanh · Do AI tạo, chưa kiểm chứng"], [summary], "vi")["ok"])
+        indented = audit.check_summary_boxes(
+            ["  Tóm tắt nhanh · Do AI tạo, chưa kiểm chứng"], [summary], "vi")
+        self.assertTrue(indented["ok"])
+        self.assertEqual(indented["summary_boxes"], 1)
+        self.assertEqual(indented["summary_kept"], 1)
         self.assertFalse(audit.check_summary_boxes([""], [summary], "vi")["ok"])
+        summary_doc = {"warnings": [
+            "missing or unusable asset: assets/board-photo.png",
+            "summary block 's1' dropped: chapter short",
+            "summary block 's2' dropped: expected 3-5 bullets, found 2",
+        ]}
+        reported = audit.check_summary_boxes([""], None, "vi", summary_doc)
+        self.assertEqual(reported["summary_dropped"], 2)
+        self.assertEqual(len(reported["summary_drop_reasons"]), 2)
+        self.assertEqual(audit.check_summary_boxes(
+            ["Tóm tắt nhanh · Do AI tạo, chưa kiểm chứng"], [summary], "vi", summary_doc)["summary_kept"], 1)
         self.assertTrue(audit._line_has_collapsed_markers("1) Một. 2) Hai."))
         self.assertTrue(audit._line_has_collapsed_markers("Mở đầu: • Một. • Hai."))
         self.assertFalse(audit._line_has_collapsed_markers("Bài 02. Từ mã C đến ELF 4. Preprocess"))

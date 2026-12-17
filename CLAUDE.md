@@ -65,7 +65,9 @@ Ordered list of blocks: `heading | theory | code | terminal | diagram | table | 
   after its heading: `type: "note"`, `role: "summary"`, provenance
   `ai-generated`, 3–5 short bullet lines restating what the chapter teaches;
   never introduce a new fact, number, hex value, register, file name or code
-  identifier absent from the source lesson.
+  identifier absent from the source lesson. Summary bullets state knowledge
+  only: no meta bullets about the lesson/document, figures/images, attached or
+  missing assets, or illustration availability.
 - Preserve Markdown links `[text](url)` in prose and table cells: relative
   lesson/repo paths render as plain text, external http(s) URLs become
   hyperlinks, and every URL in the source lesson must appear in the output

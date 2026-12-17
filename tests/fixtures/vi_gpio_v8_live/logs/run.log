@@ -1,0 +1,13 @@
+WARNING: missing or unusable asset: assets/board-photo.png
+Stage 1 ok (deterministic v8): master prompt 20969 chars; context window 1000000
+Context window 1000000; budget 600000; estimated lesson tokens 439; splitting triggered: False
+Stage 2 attempt 0 (session ses_d7a1dcbdcffe0TIG4lak0MLU4G)
+WARNING: summary block 'sum-chaychuongtrinh' dropped: expected 3-5 bullets, found 2
+Review gate passed after 0 fix round(s)
+font: Noto Serif (static)
+font: Noto Sans Mono (static)
+font: Noto Sans (static)
+font: DejaVu Sans (static)
+WARNING: block0007: diagram degraded to placeholder (image not available; reference only)
+PDF: /home/thinkpadx13gen6/Github_Project/StudyForge/out/vi-gpio/20261218-042203-9mtuc736/lesson.pdf
+Usage: requested model opencode-go/deepseek-v4.1-flash; actual model unreported; pipeline AI generation requests 1; auxiliary requests unknown; tokens in 16720 out 1857 reasoning 265; reported cost 0.0; fix rounds 0

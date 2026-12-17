@@ -9,7 +9,7 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 | type | extra fields |
 |---|---|
 | `heading` | `title` (exact source heading, provenance `source` only; no body) |
-| `theory`, `note` | text (inline Markdown subset: `code`, bold/italic, `[label](url)` links, and lists kept one item per line, see `render.md`). A `note` may set optional `role: "summary"` for the per-chapter quick summary; summary notes require provenance `ai-generated`, 3–5 bullet lines and no source-absent numbers/hex/registers/file names/code identifiers (invalid or duplicate summaries are dropped with a warning, no retry). |
+| `theory`, `note` | text (inline Markdown subset: `code`, bold/italic, `[label](url)` links, and lists kept one item per line, see `render.md`). A `note` may set optional `role: "summary"` for the per-chapter quick summary; summary notes require provenance `ai-generated`, 3–5 bullet lines and no source-absent numbers/hex/registers/file names/code identifiers. Summaries are kept only when the top-level chapter has at least `[flow].summary_min_source_words` source words or two subsections; meta bullets about the lesson/document/figures/images are dropped, near-copy bullets (token Jaccard ≥ `[flow].summary_copy_overlap` to a source sentence) are dropped, and fewer than 3 remaining bullets drops the summary. Invalid, duplicate, meta/near-copy-trimmed-to-fewer-than-3 or low-content summaries are dropped with a warning (no retry); summary block titles never render as headings (`render.md`). |
 | `code` | `lang`, `source_file`, `text` |
 | `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; the renderer shows the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success (mkdir, cp, gcc -E/-S/-c, ld, objcopy) AND the surrounding source/block prose expects success (not a negative test expecting an error/warning), rendering "(no output)"; `unknown` means the source did not provide output or the command is a negative test (e.g. linker missing object/overflow exercise) and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source. If the source gives expected error text, keep it as source output |
 | `table` | header + rows |
@@ -56,8 +56,10 @@ Semantic:
   without another AI request. `schema.normalize_lesson_blocks` then enforces
   summary notes deterministically (at most one per top-level `##` chapter,
   3–5 bullet lines, `ai-generated`, every number/hex/register/file/code token
-  present in the source; invalid or duplicate summaries are dropped with a
-  warning), verifies every source URL appears in the blocks and warns while
+  present in the source, chapter content threshold from
+  `[flow].summary_min_source_words`, knowledge-only bullets after dropping meta
+  and near-copy bullets at `[flow].summary_copy_overlap`; invalid, duplicate,
+  filtered or low-content summaries are dropped with a warning), verifies every source URL appears in the blocks and warns while
   appending a deterministic source `Tài liệu tra cứu` table if any is missing,
   and raw validation rejects invalid summary role/provenance/bullet shape.
   `schema.lead_in_warnings` reports theory/note sentences ending in `:` or
@@ -66,7 +68,7 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the renderer does not rewrite prose.
 
-## Strict JSON envelope (prompt v8)
+## Strict JSON envelope (prompt v9)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
@@ -76,8 +78,9 @@ example is included in the contract). Prompt v8 removes the editorial prose
 budget/step-template rules and adds the per-chapter summary-note contract,
 one-item-per-line lists, Markdown link/source-URL preservation and lead-in
 adjacency, alongside the placeholder prohibition, negative-test output-state
-rule and Linux-only mixed-OS tie-break contract; strict JSON parsing is
-unchanged. `parse_blocks` uses strict `json.loads` only; it never evaluates
+rule and Linux-only mixed-OS tie-break contract; prompt v9 adds the
+knowledge-only summary bullet rule (no meta statements about the lesson,
+figures/images or attached/missing assets). Strict JSON parsing is unchanged. `parse_blocks` uses strict `json.loads` only; it never evaluates
 model output and rejects malformed responses at the review gate. The captured
 C-to-ELF malformed response, its separate offline recovery artifact
 (`tests/fixtures/c_to_elf/`) and the captured prompt-v7 live response

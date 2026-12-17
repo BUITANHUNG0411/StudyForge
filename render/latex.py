@@ -29,6 +29,7 @@ LABELS = {
         "summary": "Tóm tắt nhanh",
         "references": "Tài liệu tra cứu",
         "placeholder": "Sơ đồ thay thế",
+        "image_unavailable": "hình ảnh không khả dụng; chỉ để tham khảo",
         "language": "Ngôn ngữ",
         "terminal": "Terminal",
         "marker": "Do AI tạo, chưa kiểm chứng",
@@ -49,6 +50,7 @@ LABELS = {
         "summary": "Quick summary",
         "references": "References",
         "placeholder": "Diagram placeholder",
+        "image_unavailable": "image not available; reference only",
         "language": "Language",
         "terminal": "Terminal",
         "marker": "AI-generated, unverified",
@@ -239,7 +241,15 @@ def _inline_list_sequence(text):
     prefix = text[:matches[0].start()].strip()
     kind = next(iter(kinds))
     start = numbers[0] if numbers else None
-    return kind, start, items, prefix
+    tail = ""
+    if kind == "itemize":
+        m = re.search(r"(?<=[.!?])\s+(?=[^\W\d_])", items[-1])
+        if m:
+            tail = items[-1][m.end():].strip()
+            items[-1] = items[-1][:m.start()].strip()
+            if not items[-1]:
+                return None
+    return kind, start, items, prefix, tail
 
 
 def _render_list(kind, start, items, breakable=False):
@@ -265,10 +275,12 @@ def render_text(text, breakable=False):
             continue
         inline_seq = _inline_list_sequence(lines[i].strip())
         if inline_seq:
-            kind, start, items, prefix = inline_seq
+            kind, start, items, prefix, tail = inline_seq
             if prefix:
                 blocks.append(("paragraph", prefix))
             blocks.append(("list", kind, start, items))
+            if tail:
+                blocks.append(("paragraph", tail))
             i += 1
             continue
         parsed = _parse_list_line(lines[i])
@@ -310,10 +322,12 @@ def render_text(text, breakable=False):
             continue
         inline_seq = _inline_list_sequence(joined)
         if inline_seq:
-            kind, start, items, prefix = inline_seq
+            kind, start, items, prefix, tail = inline_seq
             if prefix:
                 blocks.append(("paragraph", prefix))
             blocks.append(("list", kind, start, items))
+            if tail:
+                blocks.append(("paragraph", tail))
         else:
             blocks.append(("paragraph", joined))
     rendered = []
@@ -655,7 +669,7 @@ class Renderer:
     def diagram(self, b):
         k = b["kind"]
         if k == "reference":
-            return self.placeholder(b, "image not available; reference only")
+            return self.placeholder(b, self.labels["image_unavailable"])
         if k == "embedded":
             src = (self.lesson_dir / b["asset_path"]).resolve()
             if not src.is_relative_to(self.lesson_dir.resolve()):
@@ -842,7 +856,7 @@ class Renderer:
     def block(self, b, suppress_title=False):
         t, s = b["type"], ""
         title = b.get("title")
-        if title and not suppress_title:
+        if title and not suppress_title and not (t == "note" and b.get("role") == "summary"):
             key = _heading_key(title)
             if key not in self._source_keys and title != self._last_heading:
                 level = b.get("level")

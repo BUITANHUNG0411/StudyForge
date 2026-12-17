@@ -71,8 +71,8 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual([h["parent"] for h in outline], [None, 0, 1, 0, 3])
         self.assertEqual([h["index"] for h in outline], [0, 1, 2, 3, 4])
 
-    def test_v8_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "8")
+    def test_v9_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "9")
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
         self.assertIn("Never fabricate a missing terminal result", stages.TEACHING_PREAMBLE)
         self.assertIn("placeholder-only", stages.TEACHING_PREAMBLE)
@@ -99,6 +99,8 @@ class HeadingSchema(unittest.TestCase):
         self.assertIn("3–5 short bullet", master)
         self.assertIn("dangling", master.lower())
         self.assertIn("one item per line", master)
+        self.assertIn("state knowledge only", master)
+        self.assertIn("state knowledge only", schema.SCHEMA_TEXT)
         for removed in ("prose_ratio_max", "Hay nhầm", "what to do (1 sentence)",
                         "Đạt:\" checks", "Editorial budget"):
             self.assertNotIn(removed, master)
@@ -106,6 +108,8 @@ class HeadingSchema(unittest.TestCase):
         from pathlib import Path
         cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config.toml").read_text())
         self.assertNotIn("prose_ratio_max", cfg.get("flow", {}))
+        self.assertEqual(cfg["flow"]["summary_min_source_words"], 150)
+        self.assertEqual(cfg["flow"]["summary_copy_overlap"], 0.70)
         master_text = (Path(__file__).resolve().parents[1] / "pipeline" / "stages.py").read_text()
         self.assertNotIn("prose_ratio_max", master_text)
 
@@ -179,7 +183,8 @@ class SanitizeBlocks(unittest.TestCase):
         self.assertEqual(source_only[0]["output_state"], "unknown")
 
     def test_summary_validation_drops_invalid_and_duplicate_with_warnings(self):
-        md = "# Tài liệu\n## Chương A\nNội dung A.\n## Chương B\nNội dung B.\n"
+        md = ("# Tài liệu\n## Chương A\n" + " ".join(["nội dung"] * 160)
+              + "\n## Chương B\nNội dung B.\n")
         def summary(id_, text, chapter="Chương A", provenance="ai-generated"):
             return {"id": id_, "type": "note", "provenance": provenance, "role": "summary",
                     "title": chapter, "text": text}
@@ -200,6 +205,55 @@ class SanitizeBlocks(unittest.TestCase):
         self.assertEqual(schema.validate([valid], Path("."), {"lesson.md": md}), [])
         bad_role = {"id": "x", "type": "theory", "provenance": "source", "role": "summary", "text": "x"}
         self.assertTrue(any("role" in e for e in schema.validate([bad_role], Path("."), {"lesson.md": md})))
+
+    def test_summary_usefulness_threshold_filters_meta_and_near_copy(self):
+        import tomllib
+        cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config.toml").read_text())
+        min_words = cfg["flow"]["summary_min_source_words"]
+        overlap = cfg["flow"]["summary_copy_overlap"]
+        self.assertEqual(min_words, 150)
+        self.assertEqual(overlap, 0.70)
+        long_body = " ".join(["giải thích kỹ thuật"] * 80)
+        md = ("# Tài liệu\n"
+              "## Ngắn\nNội dung ngắn.\n"
+              "## Đủ chữ\n" + long_body + "\nNội dung này giải thích kỹ thuật chi tiết cho người học.\n"
+              "## Hai mục\nĐoạn ngắn.\n### Một\nÝ một.\n### Hai\nÝ hai.\n"
+              "## Lọc\n" + long_body + "\nNội dung này giải thích kỹ thuật chi tiết cho người học.\n")
+        def summary(id_, chapter, text):
+            return {"id": id_, "type": "note", "provenance": "ai-generated", "role": "summary",
+                    "title": chapter, "text": text}
+        def heading(id_, chapter):
+            return {"id": id_, "type": "heading", "provenance": "source", "title": chapter, "level": 2}
+        blocks = [
+            heading("h1", "Ngắn"),
+            summary("s_short", "Ngắn", "- Khái niệm cơ bản cần ghi nhớ.\n- Ví dụ ngắn gọn.\n- Ý chính còn lại."),
+            heading("h2", "Đủ chữ"),
+            summary("s_long", "Đủ chữ",
+                    "- Khái niệm cốt lõi được trình bày theo từng bước.\n"
+                    "- Bài này không kèm hình minh họa.\n"
+                    "- Cần ghi nhớ điều kiện để đạt kết quả.\n"
+                    "- Tránh nhầm lẫn giữa hai trường hợp."),
+            heading("h3", "Hai mục"),
+            summary("s_subs", "Hai mục",
+                    "- Ý chính thứ nhất cần nắm.\n- Ý chính thứ hai cần nhớ.\n- Kết hợp cả hai khi thực hành."),
+            heading("h4", "Lọc"),
+            summary("s_filter", "Lọc",
+                    "- Nội dung này giải thích kỹ thuật chi tiết cho người học.\n"
+                    "- Lesson không có hình minh họa cho quy trình này.\n"
+                    "- Điều kiện đúng cần kiểm tra theo thứ tự."),
+        ]
+        kept, warnings = schema.sanitize_summaries(
+            blocks, md, {"lesson.md": md}, min_source_words=min_words, copy_overlap=overlap)
+        self.assertEqual([b["id"] for b in kept if b.get("role") == "summary"], ["s_long", "s_subs"])
+        self.assertTrue(any("'s_short'" in w and "dropped" in w and "source words" in w for w in warnings))
+        self.assertTrue(any("'s_long'" in w and "trimmed" in w and "meta" in w for w in warnings))
+        long_kept = next(b for b in kept if b["id"] == "s_long")
+        self.assertEqual(len(schema._summary_bullets(long_kept["text"])), 3)
+        self.assertNotIn("Bài này", long_kept["text"])
+        filter_drop = next(w for w in warnings if "'s_filter'" in w and "dropped" in w)
+        self.assertIn("fewer than 3 bullets remain", filter_drop)
+        self.assertIn("near-copy", filter_drop)
+        self.assertIn("meta", filter_drop)
 
     def test_missing_source_urls_warn_and_append_references_table(self):
         md = ("# Tài liệu\n## Tham khảo\n"

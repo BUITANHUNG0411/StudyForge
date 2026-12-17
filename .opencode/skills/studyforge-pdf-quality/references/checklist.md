@@ -29,7 +29,11 @@ not a replacement for those files.
       `orphan_output_labels`).
 - [ ] A `note` with `role: "summary"` renders as one compact non-breaking teal
       box titled `Tóm tắt nhanh`/`Quick summary` with one localized marker;
-      summary boxes never split across pages (audit `summary_boxes`).
+      summary boxes never split across pages and the summary block's own title
+      never becomes a heading/TOC entry/bookmark/running header (audit
+      `summary_boxes`; outline equals source heading tree). Missing-image
+      reference placeholder labels use localized `LABELS`
+      (`hình ảnh không khả dụng; chỉ để tham khảo` / `image not available; reference only`).
 - [ ] Terminal/code continuation pages keep panel background and readable foreground
       colour on every line, plus localized `(tiếp theo)`/`(continued)` labels.
 - [ ] Contrast on rendered terminal/code regions, including continuation pages,
@@ -64,7 +68,9 @@ not a replacement for those files.
 
 - [ ] Theory/note Markdown lists render as real `itemize`/`enumerate` with one
       item per line; collapsed `• …` / `1) …` sequences recover deterministically
-      and numbered starts are preserved (audit `collapsed_lists`).
+      with numbered starts preserved, and a trailing non-item sentence after an
+      inline bullet list renders as its own paragraph after the list (audit
+      `collapsed_lists`).
 - [ ] Markdown links `[text](url)` render relative lesson/repo paths as plain
       labels and external http(s) URLs as clickable `\href`; no literal
       `[label](url)` remains in output. Every source URL appears visibly (audit
@@ -98,32 +104,40 @@ not a replacement for those files.
       step template. Prose ratio (output/source words per top-level section) is a
       report-only `length` metric in the audit and never a failure.
 - [ ] Exactly one `role: "summary"` note starts each top-level `##` chapter
-      (immediately after its heading), provenance `ai-generated`, 3–5 short bullet
-      lines restating only source facts; every number/hex/register/file/code
-      identifier must occur in the source. Invalid/duplicate summaries are dropped
-      with a recorded warning (no retry); report kept boxes per chapter and any
-      dropped reasons.
-- [ ] Live prompt-v8 acceptance remains pending until an explicitly authorized live
-      generation; offline replay of captured pre-v8 blocks is expected to retain
-      captured dangling prose/lead-in gaps and have no AI summary boxes, reported
-      explicitly as fixture gaps.
+      (immediately after its heading), provenance `ai-generated`, 3–5 short
+      knowledge-only bullet lines restating only source facts; every
+      number/hex/register/file/code identifier must occur in the source. The
+      chapter must have at least `[flow].summary_min_source_words` source words or
+      two subsections; meta bullets (lesson/document/figures/images/missing or
+      attached assets) and near-copy bullets (token overlap ≥
+      `[flow].summary_copy_overlap` with one source sentence) are dropped, and
+      fewer than three remaining bullets drops the summary. Invalid/duplicate/
+      filtered/low-content summaries are dropped with a recorded warning (no
+      retry); report kept boxes per chapter and dropped counts/reasons from
+      `summary.json` warnings (audit `summary_boxes` tolerates indented extracted
+      titles).
+- [ ] Offline replay of captured pre-v9 blocks is expected to retain captured
+      dangling prose/lead-in gaps and have no retained AI summary boxes for short
+      chapters, reported explicitly as fixture gaps.
 
 ## Verification and release acceptance criteria
 
 - [ ] Before/after `scripts/pdf_audit.py` JSON reports saved (old evidence in a new
       file, new replay in its own directory), with known non-blocking gap documented.
-- [ ] Recorded-fixture replay (`tests/fixtures/c_to_elf_v7_live/` for prompt v8) rendered
-      to a new `out/replay-c-to-elf-v8/` directory: no live request; 0 LaTeX
-      errors/overfull/missing glyphs; manifest/block parity; byte-identical code
-      artifacts; canonical outline/bookmarks; localized marker count meets non-source
-      block count; 0 placeholder template lines; 0 false "(no output)" panels outside
-      the silent-on-success allowlist; 0 "(no output)" panels followed by
+- [ ] Recorded-fixture replays (`tests/fixtures/c_to_elf_v7_live/` and
+      `tests/fixtures/vi_gpio_v8_live/`) rendered to new
+      `out/replay-c-to-elf-v9/` and `out/replay-vi-gpio-v9/` directories: no live
+      request; 0 LaTeX errors/overfull/missing glyphs; manifest/block parity;
+      byte-identical code artifacts; canonical outline/bookmarks equal source
+      heading trees (68 and 7 entries); localized marker count meets non-source
+      block count; 0 placeholder template lines; 0 false "(no output)" panels
+      outside the silent-on-success allowlist; 0 "(no output)" panels followed by
       error-expecting prose; 0 orphan output labels; 0 prose identifier splits;
       0 non-Linux variants when Linux exists; no orphan headings; diagram text
       extractable; 0 literal Markdown links; all source URLs visible; 0 collapsed
-      lists; visible breakable reference URLs. Known offline fixture gaps remain
-      explicit (captured v7 dangling lead-ins/dangling OS prose; 0 summary blocks in
-      captured pre-v8 blocks).
+      lists; visible breakable reference URLs; vi-gpio short-chapter summaries
+      dropped (`summary_kept=0`, `summary_dropped=6`). Known offline fixture gaps
+      remain explicit (captured v7 dangling lead-ins/dangling OS prose).
 - [ ] Native-vision review completed on contact sheet plus representative full-resolution
       pages (cover, TOC, 2.1 table, first terminal, terminal continuation, 9.4
       checklist, exercises, reference table, 5.2, A.3, each diagram, former

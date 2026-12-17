@@ -18,7 +18,7 @@ Every block has: "id" (unique string), "type", "provenance" ("source" | "ai-infe
 Types and extra fields:
 - heading: "title" (required exact source heading) and optional "level" (1-6); provenance MUST be "source"; carries no body content.
 - theory / note: "text" (inline Markdown subset only: `code`, **bold**, *italic*, [label](url) links, and lists). Keep lists as one item per line using `- ` for bullets or `1. ` / `1) ` for numbered items; never collapse list items into one paragraph. Preserve Markdown links: relative lesson/repo paths render as plain text, external http(s) URLs as hyperlinks (reference tables also show the URL visibly). A sentence ending with ":" or "ví dụ" must be immediately followed by the code/terminal/table/list block it introduces; never leave a dangling lead-in.
-- note summary role: optional "role": "summary" on a note block only, provenance MUST be "ai-generated". Emit exactly one summary note at the start of each top-level chapter (immediately after its chapter heading): 3–5 short bullet lines (`- ...`, one bullet per line) restating what the chapter teaches, restating only facts already in the source. Never introduce a number, hex value, register, file name or code identifier absent from the source lesson; invalid or duplicate summaries are dropped with a warning.
+- note summary role: optional "role": "summary" on a note block only, provenance MUST be "ai-generated". Emit exactly one summary note at the start of each top-level chapter (immediately after its chapter heading): 3–5 short bullet lines (`- ...`, one bullet per line) restating what the chapter teaches, restating only facts already in the source. Summary bullets state knowledge only: never write meta bullets about the lesson or document itself, figures/images, attached or missing assets, or availability of illustrations (for example avoid "lesson", "bài này", "hình minh họa"). Never introduce a number, hex value, register, file name or code identifier absent from the source lesson; invalid, duplicate, meta/near-copy, or low-content summaries are dropped with a warning.
 - code: "lang", "source_file" (e.g. "lesson.md"), "text" (verbatim)
 - terminal: "shell", "input" (command, verbatim), "output" (string), optional "output_state" ("known_empty" | "unknown", only with empty output). Never fabricate a missing result: if the source supplies a real output, keep it; if the source states the command is silent on success (e.g. mkdir, cp, gcc -E/-S/-c, ld, objcopy) and the surrounding context expects success (not a expected-failure/error/warning negative test), use "output": "", "output_state": "known_empty", provenance "source" (rendered as no output). If the command is a negative test or the source does not provide output, use "output": "", "output_state": "unknown", provenance "source": never claim the command produces no output and never emit placeholder-only output or <...> template tokens such as "<kích thước>" or "<ngày giờ>"; unknown output renders a neutral "run the command to see its output" line, never "no output". When the source itself describes a genuinely needed concrete result, a clearly illustrative non-placeholder output with provenance "ai-generated" is allowed (rendered with the unverified marker, with no invented versions, absolute paths, timings or device IDs). Mixed-OS tie-break: if the source has both a Linux variant and a Windows/MSYS/PowerShell/cmd variant, emit only the Linux variant and keep the surrounding explanation consistent (do not refer to a dropped variant as if present); if only a non-Linux variant exists, keep it verbatim (rendered with the needs-verification label) and never invent a Linux translation or parallel non-Linux variant.
 - table: "header" (list of strings), "rows" (list of lists of strings). Every row must be written as a nested JSON array of literal strings; never use pipes, ".map()", or JavaScript to split rows. Concise valid table block example:
@@ -211,21 +211,62 @@ def sanitize_blocks(blocks, source_texts=None):
         out.append(block)
     return out
 
+def _chapter_source_stats(md_text):
+    """Top-level chapter source stats: normalized title key -> {title, words,
+    subsections}. Fenced code headings are excluded; body word count includes
+    code/table content so code-heavy chapters still count as content."""
+    text = unicodedata.normalize("NFC", str(md_text))
+    lines = text.splitlines()
+    headings, fence = [], None
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        mf = re.match(r"^(```+|~~~+)", stripped)
+        if mf:
+            mark = mf.group(1)
+            if fence is None:
+                fence = (mark[0], len(mark))
+            elif mark[0] == fence[0] and len(mark) >= fence[1]:
+                fence = None
+            continue
+        if fence:
+            continue
+        m = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", line)
+        if m:
+            headings.append((idx, len(m.group(1)), m.group(2).strip()))
+    levels = [level for _, level, _ in headings]
+    top_level = 2 if 2 in levels else (1 if levels.count(1) > 1 else None)
+    if top_level is None:
+        return {}
+    heading_at = {idx: (level, title) for idx, level, title in headings}
+    stats, current, in_fence, fence = {}, None, False, None
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        mf = re.match(r"^(```+|~~~+)", stripped)
+        if mf:
+            mark = mf.group(1)
+            if not in_fence:
+                in_fence, fence = True, (mark[0], len(mark))
+            elif mark[0] == fence[0] and len(mark) >= fence[1]:
+                in_fence, fence = False, None
+            continue
+        if not in_fence and idx in heading_at:
+            level, title = heading_at[idx]
+            if level == top_level:
+                key = " ".join(title.split())
+                current = key
+                stats.setdefault(current, {"title": title, "words": 0, "subsections": 0})
+            elif level > top_level and current is not None:
+                stats[current]["subsections"] += 1
+            elif level < top_level:
+                current = None
+            continue
+        if current is not None:
+            stats[current]["words"] += len(re.findall(r"[^\W_]+", line, re.UNICODE))
+    return stats
+
+
 def _top_level_chapters(md_text):
-    from markdown_it import MarkdownIt
-    tokens = MarkdownIt("commonmark").parse(md_text)
-    headings = []
-    for index, token in enumerate(tokens):
-        if token.type == "heading_open" and index + 1 < len(tokens):
-            level = int(token.tag[1:]) if token.tag[1:].isdigit() else 1
-            title = tokens[index + 1].content.strip()
-            if title:
-                headings.append((level, title))
-    level2 = [title for level, title in headings if level == 2]
-    if level2:
-        return level2
-    level1 = [title for level, title in headings if level == 1]
-    return level1 if len(level1) > 1 else []
+    return [info["title"] for info in _chapter_source_stats(md_text).values()]
 
 
 def _summary_bullets(text):
@@ -263,17 +304,69 @@ def _token_in_source(token, source_nfc, source_lower):
     return token in source_nfc
 
 
-def sanitize_summaries(blocks, md_text, source_texts=None):
+_META_SUMMARY_BULLET = re.compile(r"""(?ix)
+\b(?:lesson|bài\s+này|tài\s+liệu\s+này|văn\s+bản\s+này|document|this\s+document)\b
+|\b(?:hình\s+minh\s+họa|hình\s+ảnh|hình\s+vẽ|tệp\s+ảnh|ảnh\s+(?:bảng|minh\s+họa|chụp|thực\s+tế)|không\s+có\s+hình|không\s+kèm\s+hình)\b
+|\b(?:đi\s+kèm|kèm)\s+(?:minh\s+họa|ảnh|hình)\b
+|\b(?:figures?|images?|diagrams?|illustrations?|photos?|screenshots?|attached|attachment|missing|reference\s+only|not\s+available)\b
+""")
+_WORD_TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def _plain_markdown(text):
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", " ", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+    text = re.sub(r"\*([^*]+)\*", r"\1", text)
+    return text
+
+
+def _source_sentences(md_text):
+    sentences, fence = [], False
+    for raw in unicodedata.normalize("NFC", str(md_text)).splitlines():
+        line = raw.strip()
+        if re.match(r"^(```|~~~)", line):
+            fence = not fence
+            continue
+        if fence or not line or line.startswith(("#", "|", "![")):
+            continue
+        line = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", line)
+        for part in re.split(r"(?<=[.!?…])\s+", _plain_markdown(line)):
+            tokens = frozenset(_WORD_TOKEN.findall(part.lower()))
+            if len(tokens) >= 4:
+                sentences.append(tokens)
+    return sentences
+
+
+def _near_copy_bullet(bullet, source_sentences, threshold):
+    if threshold <= 0:
+        return False
+    tokens = frozenset(_WORD_TOKEN.findall(unicodedata.normalize("NFC", bullet).lower()))
+    if len(tokens) < 4:
+        return False
+    for sentence in source_sentences:
+        union = tokens | sentence
+        if union and len(tokens & sentence) / len(union) >= threshold:
+            return True
+    return False
+
+
+def sanitize_summaries(blocks, md_text, source_texts=None, *,
+                       min_source_words=150, copy_overlap=0.70):
     """Validate summary note blocks deterministically: at most one per top-level
-    chapter, 3-5 bullets, ai-generated, no tokens absent from the source lesson.
-    Invalid summaries are dropped with a warning (never a retry)."""
+    chapter, 3-5 bullets, ai-generated, no tokens absent from the source lesson,
+    chapter has enough source content (min_source_words or 2 subsections), and
+    bullets state knowledge only (drop meta bullets and near-copies of source
+    sentences; fewer than 3 remaining drops the summary). All drops are warnings."""
     if not isinstance(blocks, list):
         return blocks, []
-    chapters = { " ".join(unicodedata.normalize("NFC", title).split()): title
-                 for title in _top_level_chapters(md_text) }
+    stats = _chapter_source_stats(md_text)
+    chapters = {key: info["title"] for key, info in stats.items()}
     source = "\n".join([md_text] + list((source_texts or {}).values()))
     source_nfc = unicodedata.normalize("NFC", source)
     source_lower = source_nfc.lower()
+    sentences = _source_sentences(md_text)
     current = None
     seen = set()
     out, warnings = [], []
@@ -308,6 +401,31 @@ def sanitize_summaries(blocks, md_text, source_texts=None):
         if reason:
             warnings.append(f"summary block {block.get('id')!r} dropped: {reason}")
             continue
+        info = stats.get(current, {"words": 0, "subsections": 0})
+        if info["words"] < min_source_words and info["subsections"] < 2:
+            reason = (f"chapter {chapters[current]!r} has only {info['words']} source words "
+                      f"and {info['subsections']} subsections (needs {min_source_words} words "
+                      f"or 2 subsections)")
+            warnings.append(f"summary block {block.get('id')!r} dropped: {reason}")
+            continue
+        kept, dropped = [], []
+        for bullet in bullets:
+            if _META_SUMMARY_BULLET.search(bullet):
+                dropped.append(f"meta: {bullet[:60]}")
+            elif _near_copy_bullet(bullet, sentences, copy_overlap):
+                dropped.append(f"near-copy: {bullet[:60]}")
+            else:
+                kept.append(bullet)
+        if len(kept) < 3:
+            reason = (f"fewer than 3 bullets remain after filtering ({len(kept)} kept"
+                      + (f"; {'; '.join(dropped[:3])}" if dropped else "") + ")")
+            warnings.append(f"summary block {block.get('id')!r} dropped: {reason}")
+            continue
+        if dropped:
+            warnings.append(f"summary block {block.get('id')!r} trimmed: dropped "
+                            f"{len(dropped)} bullet(s): {'; '.join(dropped[:3])}")
+        if len(kept) != len(bullets):
+            block = dict(block, text="\n".join(f"- {bullet}" for bullet in kept))
         seen.add(current)
         out.append(block)
     return out, warnings
@@ -415,10 +533,13 @@ def lead_in_warnings(blocks):
     return warnings
 
 
-def normalize_lesson_blocks(blocks, md_text, source_texts=None):
+def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
+                            min_summary_words=150, summary_copy_overlap=0.70):
     """Apply deterministic summary and source-reference normalization, returning
     (blocks, warnings)."""
-    blocks, summary_warnings = sanitize_summaries(blocks, md_text, source_texts)
+    blocks, summary_warnings = sanitize_summaries(
+        blocks, md_text, source_texts, min_source_words=min_summary_words,
+        copy_overlap=summary_copy_overlap)
     blocks, url_warnings = ensure_source_urls(blocks, md_text, source_texts)
     return blocks, summary_warnings + url_warnings
 

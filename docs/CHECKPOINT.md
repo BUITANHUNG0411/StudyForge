@@ -1,5 +1,62 @@
 # StudyForge checkpoint — 18 December 2026
 
+## PDF quality prompt v9 follow-up — summary suppression/filtering, 9.4 list tail, audit and localization (base 5c7037d)
+
+- **Evidence fixtures:** committed captured prompt-v8 vi-gpio live run under
+  `tests/fixtures/vi_gpio_v8_live/` (`attempt0.raw.txt`, `master_prompt.txt`,
+  `meta.json`, `summary.json`, `logs/run.log`, `lesson/lesson.md`,
+  `lesson/assets/led-circuit.svg`); kept captured prompt-v7 C-to-ELF fixture
+  `tests/fixtures/c_to_elf_v7_live/`.
+- **Prompt/validator policy:** `PROMPT_VERSION = "9"`; prompt/CLAUDE/profile/
+  schema require summary bullets to state knowledge only (no meta statements
+  about lesson/document, figures/images, attached or missing assets).
+  `config.toml` `[flow]` adds `summary_min_source_words = 150` and
+  `summary_copy_overlap = 0.70`. `schema.sanitize_summaries` keeps a summary
+  only when its top-level chapter has at least the configured source words or
+  two subsections, drops meta bullets and near-copy bullets (token Jaccard to a
+  source sentence), rebuilds trimmed bullets, and drops summaries with fewer
+  than 3 remaining bullets with warnings; all summary drops are logged and
+  persisted in `summary.json` without retries. All 15 bài 02 chapters exceed
+  the threshold (191–1662 words); vi-gpio chapters (3–49 words, 0 subsections)
+  drop all 6 summaries.
+- **Renderer/audit/localization fixes:** summary block `title` is never rendered
+  as heading/TOC/bookmark/running header (box label `Tóm tắt nhanh` only);
+  inline bullet recovery stops the list before a trailing non-item sentence and
+  renders that sentence as its own paragraph after the list (9.4 "Nếu còn thiếu
+  một điểm…"); `LABELS` adds localized `image_unavailable` (`vi`: `hình ảnh
+  không khả dụng; chỉ để tham khảo`, `en`: `image not available; reference
+  only`) used by missing-image reference placeholders. `pdf_audit.py`
+  `summary_boxes` tolerates leading indentation in extracted text and reports
+  `summary_kept`, `summary_dropped` and drop reasons from `summary.json`
+  warnings (auto-discovered beside blocks/PDF or via `--summary`).
+- **Offline replay v9:** `out/replay-c-to-elf-v9/lesson.pdf` — 43 pages,
+  409,969 bytes, 302 blocks/manifest parity, 0 summary boxes (captured v7
+  fixture has no summaries), 9/9 source URLs visible, 68/68 outline bookmarks,
+  3 recovered list blocks, 0 placeholders/orphan labels/headings/false no-output;
+  audit execution fails only expected `dangling_lead_ins` (2 captured v7
+  warnings `b50`/`b114`), length report-only 0.960. `out/replay-vi-gpio-v9/lesson.pdf`
+  — 4 pages, 80,347 bytes, 16 blocks/manifest parity, 7/7 outline bookmarks,
+  0 summary blocks (6 dropped warnings with reasons: 5 chapter-content
+  threshold drops for `sum-khainiem`/`sum-sodomach`/`sum-manguon`/`sum-thanhghi`/
+  `sum-sodotrinhtu`, 1 bullet-count drop for `sum-chaychuongtrinh` 2 bullets),
+  0 placeholders, localized missing-image placeholder reason, audit passed all
+  checks (`summary_kept=0`, `summary_dropped=6`, report-only length 1.0).
+  Reports: `out/replay-c-to-elf-v9/pdf-audit.json`,
+  `out/replay-vi-gpio-v9/pdf-audit.json`; normalize/lead warnings alongside.
+- **Native review:** viewed 43-page C-to-ELF contact sheet and full-resolution
+  p.34 (9.4 bullets end before separate "Nếu còn thiếu…" paragraph; section 10
+  table fine), 4-page vi-gpio contact sheet/full pages (7-entry TOC, no summary
+  titles/boxes, localized placeholder label, TOC/body outline matches source),
+  plus a temporary pre-filter summary smoke render `out/summary-smoke-v9/`
+  (`lesson.pdf`, raw vi-gpio blocks with summary titles) confirming compact
+  teal `Tóm tắt nhanh` boxes with one localized marker, no own title headings,
+  and a 7-entry TOC/outline with no "Tóm tắt:" entries.
+- **Verification:** focused `test_validation`+`test_pdf_audit`+`test_replay`+
+  `test_renderer` → 67 tests passed; full offline suite
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+  → **115 tests passed**; `compileall` passed; `pipeline.doctor` 20/20 OK;
+  `qmllint` clean. No AI requests were made for this follow-up.
+
 ## PDF quality prompt v8 — Direction A faithful handbook + chapter summaries (base aa681a9)
 
 - **Evidence baseline:** captured prompt-v7 live C-to-ELF run

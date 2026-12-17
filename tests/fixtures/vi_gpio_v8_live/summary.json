@@ -1,0 +1,162 @@
+{
+ "status": "done",
+ "stage": "done",
+ "requested_model": "opencode-go/deepseek-v4.1-flash",
+ "actual_model": null,
+ "models_seen": [],
+ "model": "opencode-go/deepseek-v4.1-flash",
+ "pipeline_requests": 1,
+ "ai_requests": 1,
+ "auxiliary_requests": null,
+ "auxiliary_requests_reported": false,
+ "context_window": 1000000,
+ "split": false,
+ "fix_rounds": 0,
+ "tokens": {
+  "input": 16720,
+  "output": 1857,
+  "reasoning": 265,
+  "cache_read": 512,
+  "cache_write": 0
+ },
+ "tokens_reported": true,
+ "reported_cost": 0.0,
+ "cost_reported": true,
+ "elapsed_s": 21.419,
+ "prompt_version": "8",
+ "warnings": [
+  "missing or unusable asset: assets/board-photo.png",
+  "summary block 'sum-chaychuongtrinh' dropped: expected 3-5 bullets, found 2",
+  "block0007: diagram degraded to placeholder (image not available; reference only)"
+ ],
+ "validation_errors": [],
+ "error": null,
+ "manifest": [
+  {
+   "id": "h1",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h2-khainiem",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "sum-khainiem",
+   "type": "note",
+   "provenance": "ai-generated",
+   "badged": true
+  },
+  {
+   "id": "p-khainiem",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h2-sodomach",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "sum-sodomach",
+   "type": "note",
+   "provenance": "ai-generated",
+   "badged": true
+  },
+  {
+   "id": "img-led",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "img-board",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "p-sodomach",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h2-manguon",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "sum-manguon",
+   "type": "note",
+   "provenance": "ai-generated",
+   "badged": true
+  },
+  {
+   "id": "code-python",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h2-chaychuongtrinh",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "term-run",
+   "type": "terminal",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h2-thanhghi",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "sum-thanhghi",
+   "type": "note",
+   "provenance": "ai-generated",
+   "badged": true
+  },
+  {
+   "id": "table-thanhghi",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "h2-sodotrinhtu",
+   "type": "heading",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "sum-sodotrinhtu",
+   "type": "note",
+   "provenance": "ai-generated",
+   "badged": true
+  },
+  {
+   "id": "p-sodotrinhtu",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "tikz-sodotrinhtu",
+   "type": "diagram",
+   "provenance": "ai-generated",
+   "badged": true
+  }
+ ]
+}

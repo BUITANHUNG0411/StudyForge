@@ -7,7 +7,7 @@ from pipeline import schema
 ROOT_DOCS = None  # set by run.py
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "8"
+PROMPT_VERSION = "9"
 
 # Layer 0 framing. Instructions only; carries no lesson content. The teaching
 # objective, the untrusted-data rule, and the anti-fabrication rule live here; the
@@ -84,7 +84,9 @@ def editorial_guidance():
   "ai-generated", with 3–5 short bullet lines (`- ...`, one per line) restating
   what the chapter teaches. No new facts: every number, hex value, register,
   file name and code identifier in a summary must already appear in the source
-  lesson.
+  lesson. Summary bullets state knowledge only; never write meta bullets about
+  the lesson or document, figures/images, attached or missing assets, or
+  illustration availability.
 - Keep Markdown lists with one item per line; never collapse items into one
   paragraph. A sentence ending with ":" or "ví dụ" must be immediately followed
   by the block it introduces. Preserve links and every source URL."""
@@ -222,7 +224,11 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
         try:
             blocks = schema.parse_blocks(r["text"])
             blocks = schema.sanitize_blocks(blocks, source_texts)
-            blocks, warnings = schema.normalize_lesson_blocks(blocks, md_text, source_texts)
+            flow_cfg = cfg.get("flow", {})
+            blocks, warnings = schema.normalize_lesson_blocks(
+                blocks, md_text, source_texts,
+                min_summary_words=flow_cfg.get("summary_min_source_words", 150),
+                summary_copy_overlap=flow_cfg.get("summary_copy_overlap", 0.70))
             for warning in warnings:
                 log("WARNING: " + warning)
             errs = schema.validate(blocks, lesson_dir, source_texts) + schema.check_heading_order(blocks, md_text)

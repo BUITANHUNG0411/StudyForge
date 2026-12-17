@@ -206,14 +206,19 @@ class NativeBoundary(unittest.TestCase):
         self.assertIn(r"\begin{itemize}", collapsed_bullets)
         self.assertIn("Mở đầu:", collapsed_bullets)
         self.assertEqual(collapsed_bullets.count(r"\item "), 3)
+        trailing = render_text("Mở đầu: • Một. • Hai. • Ba. Nếu còn thiếu một điểm, quay lại.")
+        self.assertIn(r"\item Ba.", trailing)
+        self.assertNotIn("Nếu còn thiếu", trailing.split(r"\end{itemize}")[0])
+        self.assertGreater(trailing.index("Nếu còn thiếu"), trailing.index(r"\end{itemize}"))
         cfg = tomllib.loads((ROOT / 'config.toml').read_text())
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
             renderer = Renderer([], out, out, cfg, 'vi')
             summary = {'id': 's', 'type': 'note', 'provenance': 'ai-generated', 'role': 'summary',
-                       'text': '- Một\n- Hai\n- Ba'}
+                       'title': 'Tóm tắt: Chương', 'text': '- Một\n- Hai\n- Ba'}
             tex = renderer.block(dict(summary))
             self.assertIn(r'\begin{sfsummarybox}{Tóm tắt nhanh', tex)
+            self.assertNotIn('Tóm tắt: Chương', tex)
             self.assertNotIn('breakable', tex)
             self.assertEqual(tex.count('Do AI tạo, chưa kiểm chứng'), 1)
             self.assertIn(r'\begin{itemize}', tex)
@@ -223,6 +228,57 @@ class NativeBoundary(unittest.TestCase):
             tex = renderer.block(dict(single))
             self.assertRegex(tex, r'minipage\}\{\\linewidth\}.*Đầu ra.*o_out\.txt\.col')
             self.assertEqual((out / 'tex' / 'o_out.txt').read_text(encoding='utf-8'), 'one line only')
+
+    def test_missing_image_placeholder_label_is_localized(self):
+        from render.latex import LABELS
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        self.assertIn('image not available; reference only', LABELS['en']['image_unavailable'])
+        self.assertNotIn('image not available; reference only', LABELS['vi']['image_unavailable'])
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            diagram = {'id': 'd', 'type': 'diagram', 'provenance': 'source',
+                       'kind': 'reference', 'caption': 'Ảnh minh họa'}
+            vi = Renderer([], out / 'vi', out / 'vi', cfg, 'vi')
+            tex_vi = vi.block(dict(diagram))
+            self.assertIn(LABELS['vi']['image_unavailable'], tex_vi)
+            self.assertNotIn('image not available; reference only', tex_vi)
+            en = Renderer([], out / 'en', out / 'en', cfg, 'en')
+            tex_en = en.block(dict(diagram))
+            self.assertIn('image not available; reference only', tex_en)
+
+    def test_summary_titles_never_become_headings_or_bookmarks(self):
+        from pipeline import schema, stages
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        fixture = ROOT / 'tests' / 'fixtures' / 'vi_gpio_v8_live'
+        md = (fixture / 'lesson' / 'lesson.md').read_text(encoding='utf-8')
+        blocks = schema.parse_blocks((fixture / 'attempt0.raw.txt').read_text(encoding='utf-8'))
+        self.assertTrue(any(b.get('role') == 'summary' and b.get('title', '').startswith('Tóm tắt:')
+                            for b in blocks))
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            (out / 'meta.json').write_text('{"lesson":"lesson.md"}', encoding='utf-8')
+            renderer = Renderer(blocks, fixture / 'lesson', out, cfg, 'vi', lambda _m: None,
+                                source_outline=stages.source_outline(md))
+            pdf = renderer.build('Bài 1: Điều khiển LED bằng GPIO')
+            full = subprocess.run(['pdftotext', '-layout', str(pdf), '-'], capture_output=True,
+                                  text=True, check=True).stdout
+            self.assertIn('Tóm tắt nhanh', full)
+            self.assertNotIn('Tóm tắt:', full)
+            try:
+                from pypdf import PdfReader
+            except ImportError:
+                return
+            reader = PdfReader(str(pdf))
+            flat = []
+            def walk(items):
+                for item in items:
+                    if isinstance(item, list):
+                        walk(item)
+                    else:
+                        flat.append(str(item.title))
+            walk(reader.outline)
+            self.assertEqual(flat, [h['title'] for h in stages.source_outline(md)])
+            self.assertEqual(len(flat), 7)
 
     def test_top_level_heading_minimum_needspace(self):
         cfg = tomllib.loads((ROOT / 'config.toml').read_text())

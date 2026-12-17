@@ -29,7 +29,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "8")
+        self.assertEqual(stages.PROMPT_VERSION, "9")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
@@ -241,13 +241,12 @@ class ReplayV7LiveFixture(unittest.TestCase):
         self.assertTrue(any("'b114'" in w for w in lead_warnings))
         # Relative markdown table links become plain labels; reference markdown links remain
         # external hyperlinks with visible monospace URLs.
-        from render.latex import inline
+        from render.latex import inline, render_text
         self.assertNotIn("[src/main.c](", inline("[src/main.c](project/src/main.c)", breakable=True, show_urls=True))
         ref_cell = inline("[Tài liệu A](https://example.org/a.pdf)", breakable=True, show_urls=True)
         self.assertIn(r"\href{https://example.org/a.pdf}{Tài liệu A}", ref_cell)
         self.assertIn(r"\url{https://example.org/a.pdf}", ref_cell)
         # Collapsed inline numbered/bulleted sequences recover into real lists.
-        from render.latex import render_text
         numbered = render_text("1) Một. 2) Hai. 3) Ba.")
         self.assertIn(r"\begin{enumerate}", numbered)
         self.assertEqual(numbered.count(r"\item "), 3)
@@ -255,3 +254,59 @@ class ReplayV7LiveFixture(unittest.TestCase):
         self.assertIn(r"\begin{itemize}", bullets)
         self.assertIn("Mở đầu:", bullets)
         self.assertEqual(bullets.count(r"\item "), 3)
+        # 9.4's trailing non-item sentence stops the list and becomes its own paragraph.
+        b98 = next(b for b in blocks if b.get("id") == "b98")
+        rendered_94 = render_text(b98["text"])
+        self.assertIn(r"\begin{itemize}", rendered_94)
+        self.assertNotIn("Nếu còn thiếu", rendered_94.split(r"\end{itemize}")[0])
+        self.assertGreater(rendered_94.index("Nếu còn thiếu"), rendered_94.index(r"\end{itemize}"))
+
+
+class ReplayV8ViGpioFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fixture = ROOT / "tests" / "fixtures" / "vi_gpio_v8_live"
+        cls.cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        cls.lesson, = inputs.load(cls.fixture / "lesson" / "lesson.md", cls.cfg["input"])
+
+    def test_v8_vi_gpio_fixture_drops_all_short_chapter_summaries(self):
+        raw = (self.fixture / "attempt0.raw.txt").read_text(encoding="utf-8")
+        blocks = schema.parse_blocks(raw)
+        self.assertEqual(len(blocks), 22)
+        md = self.lesson.sources[self.lesson.path.name]
+        blocks = schema.sanitize_blocks(blocks, self.lesson.sources)
+        flow = self.cfg["flow"]
+        blocks, warnings = schema.normalize_lesson_blocks(
+            blocks, md, self.lesson.sources,
+            min_summary_words=flow["summary_min_source_words"],
+            summary_copy_overlap=flow["summary_copy_overlap"])
+        self.assertEqual([b["id"] for b in blocks if b.get("role") == "summary"], [])
+        self.assertEqual(len(blocks), 16)
+        self.assertEqual(len(warnings), 6)
+        self.assertTrue(all("summary block" in w and "dropped" in w for w in warnings))
+        self.assertTrue(any("sum-chaychuongtrinh" in w and "3-5 bullets" in w for w in warnings))
+        self.assertTrue(any("sum-khainiem" in w and "source words" in w for w in warnings))
+        self.assertEqual(schema.validate(blocks, self.fixture / "lesson", self.lesson.sources), [])
+        self.assertEqual(schema.check_heading_order(blocks, md), [])
+        self.assertEqual(len(stages.source_outline(md)), 7)
+
+    def test_bai02_chapter_summary_kept_when_chapter_has_enough_content(self):
+        fixture = ROOT / "tests" / "fixtures" / "c_to_elf_v7_live"
+        md = (fixture / "lesson" / "BAI_02_C_TO_ELF.md").read_text(encoding="utf-8")
+        chapter = "1. Chuẩn bị Terminal và thư mục"
+        summary = {"id": "bai02-sum", "type": "note", "provenance": "ai-generated",
+                   "role": "summary", "title": f"Tóm tắt: {chapter}",
+                   "text": "- Cần nắm công cụ và thư mục làm việc.\n"
+                           "- Quy trình chuẩn bị gồm nhiều bước thực hành.\n"
+                           "- Kết quả đúng phụ thuộc cấu hình ban đầu."}
+        blocks = [
+            {"id": "h", "type": "heading", "provenance": "source", "title": chapter, "level": 2},
+            summary,
+        ]
+        flow = self.cfg["flow"]
+        kept, warnings = schema.sanitize_summaries(
+            blocks, md, {"BAI_02_C_TO_ELF.md": md},
+            min_source_words=flow["summary_min_source_words"],
+            copy_overlap=flow["summary_copy_overlap"])
+        self.assertEqual([b["id"] for b in kept if b.get("role") == "summary"], ["bai02-sum"])
+        self.assertEqual(warnings, [])

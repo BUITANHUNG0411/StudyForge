@@ -1,0 +1,26 @@
+<<<BLOCKS
+{"blocks":[
+{"id":"h1","type":"heading","provenance":"source","title":"Bài 1: Điều khiển LED bằng GPIO","level":1},
+{"id":"h2-khainiem","type":"heading","provenance":"source","title":"Khái niệm","level":2},
+{"id":"sum-khainiem","type":"note","provenance":"ai-generated","role":"summary","title":"Tóm tắt: Khái niệm","text":"- GPIO là chân vào/ra đa dụng của vi điều khiển.\n- Mỗi chân có thể được cấu hình làm đầu vào hoặc đầu ra.\n- Mức cao (1) cấp điện áp 3,3 V.\n- Mức thấp (0) đưa chân về 0 V."},
+{"id":"p-khainiem","type":"theory","provenance":"source","text":"GPIO (General Purpose Input/Output) là chân vào/ra đa dụng của vi điều khiển. Mỗi chân có thể được cấu hình làm đầu vào hoặc đầu ra. Khi đặt mức cao (1), chân cấp điện áp 3,3 V; khi đặt mức thấp (0), chân về 0 V."},
+{"id":"h2-sodomach","type":"heading","provenance":"source","title":"Sơ đồ mạch","level":2},
+{"id":"sum-sodomach","type":"note","provenance":"ai-generated","role":"summary","title":"Tóm tắt: Sơ đồ mạch","text":"- Sơ đồ mạch thể hiện mạch LED.\n- Ảnh bảng mạch thực tế đi kèm minh họa phần cứng.\n- Chân GPIO17 nối qua điện trở 330 Ω tới LED.\n- Đầu còn lại của LED nối đất."},
+{"id":"img-led","type":"diagram","provenance":"source","kind":"embedded","asset_path":"assets/led-circuit.svg","caption":"Mạch LED"},
+{"id":"img-board","type":"diagram","provenance":"source","kind":"reference","caption":"Ảnh bảng mạch thực tế (tệp ảnh không khả dụng)"},
+{"id":"p-sodomach","type":"theory","provenance":"source","text":"Chân GPIO17 nối qua điện trở 330 Ω tới LED, đầu còn lại của LED nối đất."},
+{"id":"h2-manguon","type":"heading","provenance":"source","title":"Mã nguồn","level":2},
+{"id":"sum-manguon","type":"note","provenance":"ai-generated","role":"summary","title":"Tóm tắt: Mã nguồn","text":"- Dùng thư viện RPi.GPIO.\n- Cấu hình chế độ chân bằng GPIO.setmode(GPIO.BCM).\n- Đặt chân 17 làm đầu ra bằng GPIO.setup.\n- Bật đèn LED bằng GPIO.output với GPIO.HIGH."},
+{"id":"code-python","type":"code","provenance":"source","lang":"python","source_file":"lesson.md","text":"import RPi.GPIO as GPIO\n\n# Cấu hình chân 17 làm đầu ra\nGPIO.setmode(GPIO.BCM)\nGPIO.setup(17, GPIO.OUT)\nGPIO.output(17, GPIO.HIGH)  # bật đèn LED"},
+{"id":"h2-chaychuongtrinh","type":"heading","provenance":"source","title":"Chạy chương trình","level":2},
+{"id":"sum-chaychuongtrinh","type":"note","provenance":"ai-generated","role":"summary","title":"Tóm tắt: Chạy chương trình","text":"- Chạy chương trình bằng lệnh python3 led.py.\n- Lesson không cung cấp kết quả đầu ra của lệnh."},
+{"id":"term-run","type":"terminal","provenance":"source","shell":"bash","input":"python3 led.py","output":"","output_state":"unknown"},
+{"id":"h2-thanhghi","type":"heading","provenance":"source","title":"Thanh ghi","level":2},
+{"id":"sum-thanhghi","type":"note","provenance":"ai-generated","role":"summary","title":"Tóm tắt: Thanh ghi","text":"- GPFSEL1 ở địa chỉ 0x04 dùng chọn chức năng chân 10–19.\n- GPSET0 ở địa chỉ 0x1C dùng đặt chân lên mức cao.\n- GPCLR0 ở địa chỉ 0x28 dùng đưa chân về mức thấp."},
+{"id":"table-thanhghi","type":"table","provenance":"source","header":["Thanh ghi","Địa chỉ","Chức năng"],"rows":[["GPFSEL1","0x04","Chọn chức năng chân 10–19"],["GPSET0","0x1C","Đặt chân lên mức cao"],["GPCLR0","0x28","Đưa chân về mức thấp"]]},
+{"id":"h2-sodotrinhtu","type":"heading","provenance":"source","title":"Sơ đồ trình tự","level":2},
+{"id":"sum-sodotrinhtu","type":"note","provenance":"ai-generated","role":"summary","title":"Tóm tắt: Sơ đồ trình tự","text":"- Chương trình gọi setup để thư viện ghi vào GPFSEL1, đặt chân 17 làm đầu ra.\n- Sau đó output ghi vào GPSET0 để chân lên mức cao.\n- Chân lên mức cao làm đèn sáng.\n- Lesson không có hình minh họa cho quy trình này."},
+{"id":"p-sodotrinhtu","type":"theory","provenance":"source","text":"Chương trình gọi `setup`, thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra, sau đó `output` ghi vào GPSET0 để chân lên mức cao và đèn sáng. Không có hình minh họa cho quy trình này."},
+{"id":"tikz-sodotrinhtu","type":"diagram","provenance":"ai-generated","kind":"tikz","caption":"Sơ đồ trình tự (tái tạo minh họa từ mô tả trong bài)","tikz":"\\begin{tikzpicture}[node distance=6mm, every node/.style={font=\\small}, box/.style={draw, rounded corners, align=center, inner sep=4pt}, arr/.style={->, >=stealth}]\n\\node[box] (a) {Chương trình gọi \\texttt{setup}};\n\\node[box, below=of a] (b) {Thư viện ghi vào GPFSEL1};\n\\node[box, below=of b] (c) {Chân 17 được đặt làm đầu ra};\n\\node[box, below=of c] (d) {Chương trình gọi \\texttt{output}};\n\\node[box, below=of d] (e) {Ghi vào GPSET0};\n\\node[box, below=of e] (f) {Chân lên mức cao};\n\\node[box, below=of f] (g) {Đèn sáng};\n\\draw[arr] (a) -- (b);\n\\draw[arr] (b) -- (c);\n\\draw[arr] (c) -- (d);\n\\draw[arr] (d) -- (e);\n\\draw[arr] (e) -- (f);\n\\draw[arr] (f) -- (g);\n\\end{tikzpicture}"}
+]}
+BLOCKS>>>

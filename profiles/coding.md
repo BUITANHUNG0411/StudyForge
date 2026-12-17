@@ -94,7 +94,9 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   its heading: `type: "note"`, `role: "summary"`, provenance `ai-generated`,
   3–5 short bullet lines restating what the chapter teaches; every number, hex
   value, register, file name and code identifier must already appear in the
-  source lesson.
+  source lesson. Bullets state knowledge only—never meta statements about the
+  lesson/document, figures/images, attached or missing assets, or illustration
+  availability.
 - Preserve Markdown links `[text](url)`; relative lesson/repo paths stay plain
   text, external http(s) URLs become hyperlinks; every source URL must appear in
   the output. A sentence ending with `:` or `ví dụ` must be immediately followed

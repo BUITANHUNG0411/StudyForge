@@ -76,7 +76,9 @@ output and its in-app reader. Rendering mechanics live in
   foreground colours on every line.
 - Localize visible chrome labels to Vietnamese when the document is Vietnamese
   (cover label, Contents, Input/Output, illustrative output, Continued, Note,
-  Supplementary explanation, Diagram placeholder, Needs verification, No output,
+  Supplementary explanation, Quick summary, Diagram placeholder, missing-image
+  placeholder reason `hình ảnh không khả dụng; chỉ để tham khảo` /
+  `image not available; reference only`, Needs verification, No output,
   language names). Localize the provenance marker too (Vietnamese
   `Do AI tạo, chưa kiểm chứng`; English `AI-generated, unverified`) while
   keeping unverified content unmistakable.
@@ -151,14 +153,19 @@ output and its in-app reader. Rendering mechanics live in
   model-generated LaTeX.
 - **Summaries and lists:** a `note` with `role: "summary"` renders as one compact
   non-breaking teal concept box titled `Tóm tắt nhanh`/`Quick summary` with one
-  localized AI marker (it must not split across pages). Theory/note Markdown
-  lists render as real `itemize`/`enumerate`; collapsed `• …` / `1) …` inline
-  sequences are recovered deterministically. When terminal output has fewer than
-  two lines, its output label and lines stay together in one unbreakable group.
+  localized AI marker (it must not split across pages). The summary's own title
+  never renders as a heading, TOC entry, bookmark or running header. Theory/note
+  Markdown lists render as real `itemize`/`enumerate`; collapsed `• …` / `1) …`
+  inline sequences are recovered deterministically, and a trailing non-item
+  sentence after the list becomes its own paragraph. When terminal output has
+  fewer than two lines, its output label and lines stay together in one
+  unbreakable group. Missing-image reference placeholders localize their reason
+  line through `LABELS` (`vi`: `hình ảnh không khả dụng; chỉ để tham khảo`,
+  `en`: `image not available; reference only`).
 
 ## Teaching/editorial quality (prompt-linked)
 
-The runtime prompt (`PROMPT_VERSION = "8"`, `CLAUDE.md` universal rules,
+The runtime prompt (`PROMPT_VERSION = "9"`, `CLAUDE.md` universal rules,
 `profiles/coding.md`, `schema.SCHEMA_TEXT` and the deterministic editorial
 guidance layer) keeps lab-style lessons nearly complete and teaches clearly
 with no redundant repetition and no unnecessary syntax narration. It preserves
@@ -166,10 +173,17 @@ source structure, facts, commands, outputs, code verbatim, tables, warnings,
 exercises, references, complete heading hierarchy and provenance; it has no
 hard prose-ratio budget and no rigid step template. Each top-level `##` chapter
 starts with exactly one `role: "summary"` note (`ai-generated`, 3–5 bullet lines
-restating only source facts) rendered as a compact non-breaking teal
-`Tóm tắt nhanh`/`Quick summary` box with one localized marker. Lists stay one
-item per line and render as real list environments (collapsed sequences are
-recovered); Markdown links preserve relative paths as plain text, external URLs
+restating only source facts; bullets state knowledge only and never mention the
+lesson/document, figures/images or attached/missing assets) rendered as a
+compact non-breaking teal `Tóm tắt nhanh`/`Quick summary` box with one
+localized marker; the summary's own title is never a heading. The validator
+keeps summaries only when the chapter has at least
+`[flow].summary_min_source_words` source words or two subsections, drops meta
+bullets and bullets near-copying a source sentence at
+`[flow].summary_copy_overlap`, and drops summaries with fewer than three
+remaining bullets. Lists stay one item per line and render as real list
+environments (collapsed sequences are recovered, with trailing non-item
+sentences rendered as paragraphs after the list); Markdown links preserve relative paths as plain text, external URLs
 as clickable links with visible monospace URLs in tables/references, and every
 source URL must appear in output (a missing set warns and appends a deterministic
 source reference table); a theory/note sentence ending in `:` or `ví dụ` must be

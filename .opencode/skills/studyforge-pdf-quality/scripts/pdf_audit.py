@@ -496,20 +496,28 @@ def check_markdown_links(pages, blocks, source, raw_pages=None):
             "urls_missing": len(missing), "problems": problems[:20]}
 
 
-def check_summary_boxes(pages, blocks, lang):
-    """Report chapter summary boxes; verify each rendered summary block appears."""
+def check_summary_boxes(pages, blocks, lang, summary=None):
+    """Report chapter summary boxes; verify each rendered summary block appears.
+    Extracted titles may be indented; kept/dropped counts use blocks plus
+    summary.json warnings."""
     labels = LABELS.get(lang or "vi", LABELS["en"])
     title = norm(labels["summary"])
     full = "\n".join(pages)
-    rendered = len(re.findall(r"(?m)^" + re.escape(title) + r"(?:\s*·|\s*$)", full))
+    rendered = len(re.findall(r"(?m)^\s*" + re.escape(title) + r"(?:\s*·|\s*$)", full))
+    warnings = summary.get("warnings", []) if isinstance(summary, dict) else (summary or [])
+    drop_reasons = [w for w in warnings if isinstance(w, str)
+                    and re.match(r"^summary block .+ dropped:", w)]
+    base = {"ok": True, "report_only": True, "summary_boxes": rendered,
+            "summary_dropped": len(drop_reasons),
+            "summary_drop_reasons": drop_reasons[:20]}
     if blocks is None:
-        return {"ok": True, "report_only": True, "summary_boxes": rendered, "skipped": "requires --blocks"}
+        return dict(base, summary_kept=None, skipped="requires --blocks")
     summaries = [b for b in blocks if isinstance(b, dict) and b.get("type") == "note"
                  and b.get("role") == "summary"]
     problems = [] if rendered >= len(summaries) else [{
         "expected_boxes": len(summaries), "rendered_boxes": rendered}]
-    return {"ok": not problems, "report_only": True, "summary_blocks": len(summaries),
-            "summary_boxes": rendered, "problems": problems}
+    return dict(base, ok=not problems, summary_kept=len(summaries),
+                summary_blocks=len(summaries), problems=problems)
 
 
 def _line_has_collapsed_markers(line):
@@ -813,11 +821,21 @@ def main(argv=None):
     parser.add_argument("pdf")
     parser.add_argument("--blocks")
     parser.add_argument("--source")
+    parser.add_argument("--summary", help="summary.json path (default: sibling of --blocks or PDF)")
     parser.add_argument("--lang", choices=("vi", "en"))
     parser.add_argument("--config", default=str(ROOT / "config.toml"))
     args = parser.parse_args(argv)
     pdf = Path(args.pdf)
     blocks = load_json(args.blocks)
+    summary_path = Path(args.summary) if args.summary else None
+    if summary_path is None:
+        candidates = [Path(args.blocks).with_name("summary.json") if args.blocks else None,
+                      pdf.with_name("summary.json")]
+        summary_path = next((p for p in candidates if p is not None and p.is_file()), None)
+    try:
+        summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path and summary_path.is_file() else None
+    except (OSError, ValueError):
+        summary = None
     cfg = tomllib.loads(Path(args.config).read_text(encoding="utf-8"))
     n_pages = pdf_pages(pdf)
     pages = page_texts(pdf, n_pages)
@@ -844,7 +862,7 @@ def main(argv=None):
         "dangling_os_prose": check_dangling_os_prose(pages, blocks, args.source),
         "dangling_lead_ins": check_dangling_lead_ins(pages, blocks, args.source),
         "markdown_links": check_markdown_links(pages, blocks, args.source, raw_pages),
-        "summary_boxes": check_summary_boxes(pages, blocks, lang),
+        "summary_boxes": check_summary_boxes(pages, blocks, lang, summary),
         "collapsed_lists": check_collapsed_lists(pages, blocks),
         "length": check_length(pdf, args.source, blocks, cfg),
         "contrast": check_contrast(pdf, cfg, pages, n_pages),

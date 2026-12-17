@@ -18,20 +18,19 @@
   requested/actual model, pipeline requests, auxiliary requests (`unknown` when
   unreported), tokens, elapsed time and reported cost are displayed. Fields
   absent from OpenCode events remain `unknown` and are never simulated.
-- **PDF v8 live teaching-quality / dangling-lead-in / summary acceptance:**
-  Direction A (`PROMPT_VERSION = "8"`) drops the hard prose budget and rigid
-  step template, keeps lab-style lessons nearly complete and adds per-chapter
-  `Tóm tắt nhanh` summary notes, real list rendering/recovery, Markdown link
-  and visible source-URL handling, and lead-in adjacency warnings/checks. The
-  captured prompt-v7 live run (committed under
-  `tests/fixtures/c_to_elf_v7_live/`) and its offline replay
-  (`out/replay-c-to-elf-v8/`, 43 pages, 409,970 bytes) verify the deterministic
-  fixes offline; the remaining audit failure `dangling_lead_ins` is the
-  expected captured-v7 fixture gap (5.2 `b50`, A.3 `b114`), and that fixture has
-  no AI summary boxes because it predates prompt v8. The renderer does not
-  rewrite prose; an authorized live generation must verify prompt v8 produces
-  valid chapter summaries, removes dangling lead-ins, and keeps lab content
-  complete.
+- **PDF prompt v9 follow-up / live prompt-v9 acceptance:** prompt v9 adds the
+  knowledge-only summary bullet rule on top of v8 and the deterministic
+  summary usefulness filters (`[flow].summary_min_source_words`,
+  `[flow].summary_copy_overlap`, meta/near-copy bullet drops), summary-title
+  heading suppression, recovered-list tail paragraphs, localized missing-image
+  placeholder labels, and indented summary-box audit counts. Offline replays of
+  the captured prompt-v7 C-to-ELF fixture and prompt-v8 vi-gpio live fixture
+  (`out/replay-c-to-elf-v9/`, `out/replay-vi-gpio-v9/`) verify the deterministic
+  behavior; C-to-ELF still has only the expected captured-v7 `dangling_lead_ins`
+  fixture gap, and vi-gpio keeps 0/drops 6 summaries because its chapters are
+  below the configured content threshold. No live prompt-v9 generation was
+  requested or run; a separately authorized live run would be needed to recheck
+  generated prompt-v9 responses.
 - **Future product mode — condensed “Ôn tập” (review) edition:** add a
   separate opt-in mode later that produces a condensed review PDF from a
   lesson; Direction A's default faithful handbook + chapter summaries must not
