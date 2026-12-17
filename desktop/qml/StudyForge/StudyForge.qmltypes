@@ -1,0 +1,70 @@
+import QtQuick.tooling 1.2
+
+Module {
+    Component {
+        name: "Controller"
+        prototype: "QObject"
+        accessSemantics: "reference"
+        exports: ["StudyForge/Controller 1.0"]
+        exportMetaObjectRevisions: [256]
+        Enum {
+            name: "Lifecycle"
+            values: {
+                "Idle": 0,
+                "Doctor": 1,
+                "Stage1": 2,
+                "Stage2": 3,
+                "Render": 4,
+                "Done": 5,
+                "Failed": 6,
+                "Cancelled": 7
+            }
+        }
+        Property { name: "dark"; type: "bool"; isReadonly: true; read: "dark"; notify: "darkChanged" }
+        Property { name: "busy"; type: "bool"; isReadonly: true; read: "busy"; notify: "busyChanged" }
+        Property { name: "lessonPath"; type: "QString"; isReadonly: true; read: "lessonPath"; notify: "lessonPathChanged" }
+        Property { name: "state"; type: "int"; isReadonly: true; read: "state"; notify: "stateChanged" }
+        Property { name: "stateName"; type: "QString"; isReadonly: true; read: "stateName"; notify: "stateChanged" }
+        Property { name: "prompt"; type: "QString"; isReadonly: true; read: "prompt"; notify: "promptChanged" }
+        Property { name: "statusText"; type: "QString"; isReadonly: true; read: "statusText"; notify: "statusChanged" }
+        Property { name: "errorText"; type: "QString"; isReadonly: true; read: "errorText"; notify: "errorChanged" }
+        Property { name: "errorKind"; type: "QString"; isReadonly: true; read: "errorKind"; notify: "errorChanged" }
+        Property { name: "logPath"; type: "QString"; isReadonly: true; read: "logPath"; notify: "logPathChanged" }
+        Property { name: "outputRoot"; type: "QString"; isReadonly: true; read: "outputRoot"; notify: "outputRootChanged" }
+        Property { name: "outputDir"; type: "QString"; isReadonly: true; read: "outputDir"; notify: "outputDirChanged" }
+        Property { name: "pdfSource"; type: "QString"; isReadonly: true; read: "pdfSource"; notify: "pdfSourceChanged" }
+        Property { name: "history"; type: "QVariantList"; isReadonly: true; read: "history"; notify: "historyChanged" }
+        Property { name: "model"; type: "QString"; isReadonly: true; read: "model"; notify: "usageChanged" }
+        Property { name: "requests"; type: "int"; isReadonly: true; read: "requests"; notify: "usageChanged" }
+        Property { name: "contextWindow"; type: "int"; isReadonly: true; read: "contextWindow"; notify: "usageChanged" }
+        Property { name: "fixRounds"; type: "int"; isReadonly: true; read: "fixRounds"; notify: "usageChanged" }
+        Property { name: "warnings"; type: "QVariantList"; isReadonly: true; read: "warnings"; notify: "warningsChanged" }
+        Signal { name: "darkChanged" }
+        Signal { name: "busyChanged" }
+        Signal { name: "lessonPathChanged" }
+        Signal { name: "stateChanged" }
+        Signal { name: "promptChanged" }
+        Signal { name: "statusChanged" }
+        Signal { name: "errorChanged" }
+        Signal { name: "logPathChanged" }
+        Signal { name: "outputRootChanged" }
+        Signal { name: "outputDirChanged" }
+        Signal { name: "pdfSourceChanged" }
+        Signal { name: "historyChanged" }
+        Signal { name: "usageChanged" }
+        Signal { name: "warningsChanged" }
+        Signal { name: "closeReady" }
+        Method { name: "toggleTheme"; type: "void" }
+        Method { name: "setOutputRoot"; type: "void"; Parameter { name: "path"; type: "string" } }
+        Method { name: "setPath"; type: "void"; Parameter { name: "path"; type: "string" } }
+        Method { name: "copyPrompt"; type: "void" }
+        Method { name: "run"; type: "void" }
+        Method { name: "retry"; type: "void" }
+        Method { name: "start"; type: "void"; Parameter { name: "path"; type: "string" } }
+        Method { name: "cancel"; type: "void" }
+        Method { name: "requestClose"; type: "void" }
+        Method { name: "openPdf"; type: "void" }
+        Method { name: "openFolder"; type: "void" }
+        Method { name: "openHistory"; type: "void"; Parameter { name: "index"; type: "int" } }
+    }
+}

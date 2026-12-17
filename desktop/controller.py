@@ -1,0 +1,619 @@
+"""Python/QML boundary for the StudyForge desktop shell.
+
+Everything Qt lives here; the pipeline stays Qt-free. The pipeline runs on one
+QThread worker and reaches the GUI only through queued signals.
+"""
+import json
+import os
+import threading
+import tomllib
+from datetime import datetime
+from enum import IntEnum
+from pathlib import Path
+
+from PySide6.QtCore import (
+    Property, QEnum, QObject, QSettings, QThread, QUrl, Signal, Slot,
+)
+from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtQml import QmlElement
+
+from pipeline import cancellation, doctor, run
+from pipeline.stages import redact
+
+QML_IMPORT_NAME = "StudyForge"
+QML_IMPORT_MAJOR_VERSION = 1
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _read_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _default_model():
+    try:
+        cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        return cfg.get("backend", {}).get("model", "")
+    except (OSError, ValueError):
+        return ""
+
+
+def _default_output_root():
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return str(Path(base) / "StudyForge" / "out")
+
+
+def _scan_history(output_root):
+    """List persisted runs under output_root. No database, no symlink following."""
+    root = Path(output_root)
+    items = []
+    if not root.is_dir():
+        return items
+    try:
+        lesson_dirs = [entry for entry in os.scandir(root) if entry.is_dir(follow_symlinks=False)]
+    except OSError:
+        return items
+    for lesson_dir in lesson_dirs:
+        try:
+            runs = [entry for entry in os.scandir(lesson_dir.path)
+                    if entry.is_dir(follow_symlinks=False)]
+        except OSError:
+            continue
+        for entry in runs:
+            run_dir = Path(entry.path)
+            pdf = run_dir / "lesson.pdf"
+            if pdf.is_symlink() or not pdf.is_file():
+                continue
+            meta = _read_json(run_dir / "meta.json")
+            summary = _read_json(run_dir / "summary.json")
+            title = str(meta.get("lesson") or lesson_dir.name)
+            if title.lower().endswith(".md"):
+                title = title[:-3]
+            try:
+                when = datetime.fromtimestamp(pdf.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+            except OSError:
+                when = ""
+            items.append({
+                "title": title,
+                "when": when,
+                "path": pdf.resolve().as_uri(),
+                "pdfPath": str(pdf.resolve()),
+                "outputDir": str(run_dir.resolve()),
+                "logPath": str((run_dir / "logs" / "run.log").resolve()),
+                "model": summary.get("model", ""),
+                "requests": summary.get("ai_requests", -1),
+                "contextWindow": summary.get("context_window", 0),
+                "fixRounds": summary.get("fix_rounds", 0),
+                "warnings": summary.get("warnings", []),
+                "_mtime": pdf.stat().st_mtime,
+            })
+    items.sort(key=lambda item: item["_mtime"], reverse=True)
+    for item in items:
+        item.pop("_mtime", None)
+    return items[:100]
+
+
+class HistoryLoader(QThread):
+    loaded = Signal(int, object)
+
+    def __init__(self, output_root, generation, parent=None):
+        super().__init__(parent)
+        self.output_root = str(output_root)
+        self.generation = generation
+
+    def run(self):
+        self.loaded.emit(self.generation, _scan_history(self.output_root))
+
+
+class PreflightFailed(RuntimeError):
+    pass
+
+
+class Worker(QThread):
+    event = Signal(object)
+    finishedRun = Signal(object)
+
+    def __init__(self, path, output_root):
+        super().__init__()
+        self.path = str(path)
+        self.output_root = str(output_root)
+        self.cancelled = threading.Event()
+        self.error_event = None
+        self.stage = "input"
+
+    def _emit(self, event):
+        if self.cancelled.is_set():
+            return
+        event = dict(event)
+        kind = event.get("kind")
+        if kind == "stage":
+            self.stage = event.get("stage", self.stage)
+        if kind == "done":
+            out = event.get("output_dir")
+            if out:
+                event["summary"] = _read_json(Path(out) / "summary.json")
+        if kind == "error":
+            self.error_event = event
+        self.event.emit(event)
+
+    def run(self):
+        outcome = {"kind": "error", "stage": self.stage, "message": "Run failed"}
+        try:
+            cancellation.install(self.cancelled)
+            for check in doctor.checks():
+                cancellation.check()
+                self.event.emit(dict(kind="doctor", label=check.label, ok=check.ok,
+                                     required=check.required, detail=check.detail))
+                if check.required and not check.ok:
+                    raise PreflightFailed(f"Preflight failed: {check.label}: {check.detail}")
+            result = run.main(self.path, self._emit, output_root=self.output_root)
+            paths = result if isinstance(result, (list, tuple)) else [result]
+            outcome = {"kind": "done", "pdf_paths": [str(path) for path in paths]}
+        except Exception as exc:
+            if self.cancelled.is_set() or str(exc) == "Run cancelled":
+                outcome = {"kind": "cancelled"}
+            elif isinstance(exc, PreflightFailed):
+                message = redact(str(exc))
+                event = dict(kind="error", stage="doctor", message=message,
+                             output_dir=None, log_path=None)
+                self.error_event = event
+                self.event.emit(event)
+                outcome = dict(event)
+            else:
+                message = redact(str(exc))
+                if self.error_event:
+                    outcome = dict(self.error_event)
+                    outcome["kind"] = "error"
+                    outcome["message"] = outcome.get("message") or message
+                else:
+                    outcome = {"kind": "error", "stage": self.stage,
+                               "message": message, "output_dir": None, "log_path": None}
+                    self.event.emit(dict(outcome))
+        finally:
+            self.finishedRun.emit(outcome)
+
+
+def _error_kind(stage, message):
+    if stage == "doctor":
+        return "doctor"
+    if stage == "input":
+        return "input"
+    if stage == "render":
+        return "render"
+    if stage in ("stage1", "stage2"):
+        lowered = (message or "").lower()
+        if "review gate" in lowered or "parse error" in lowered or "validation" in lowered:
+            return "validation"
+        return "generation"
+    return "generation"
+
+
+@QmlElement
+class Controller(QObject):
+    class Lifecycle(IntEnum):
+        Idle = 0
+        Doctor = 1
+        Stage1 = 2
+        Stage2 = 3
+        Render = 4
+        Done = 5
+        Failed = 6
+        Cancelled = 7
+
+    QEnum(Lifecycle)
+
+    darkChanged = Signal()
+    busyChanged = Signal()
+    lessonPathChanged = Signal()
+    stateChanged = Signal()
+    promptChanged = Signal()
+    statusChanged = Signal()
+    errorChanged = Signal()
+    logPathChanged = Signal()
+    outputRootChanged = Signal()
+    outputDirChanged = Signal()
+    pdfSourceChanged = Signal()
+    historyChanged = Signal()
+    usageChanged = Signal()
+    warningsChanged = Signal()
+
+    def __init__(self, parent=None, settings=None):
+        super().__init__(parent)
+        self._settings = settings if settings is not None else QSettings("StudyForge", "StudyForge")
+        self._worker = None
+        self._loaders = []
+        self._history_generation = 0
+        self._pending_close = False
+        default_root = _default_output_root()
+        self._dark = self._settings.value("ui/dark", False, type=bool)
+        self._output_root = self._settings.value("ui/outputRoot", default_root, type=str) or default_root
+        self._lesson_path = ""
+        self._state = Controller.Lifecycle.Idle
+        self._prompt = ""
+        self._status = "Choose a Markdown lesson or folder."
+        self._error = ""
+        self._error_kind = ""
+        self._log_path = ""
+        self._output_dir = ""
+        self._pdf_source = ""
+        self._pdf_path = ""
+        self._history = []
+        self._model = _default_model()
+        self._requests = -1
+        self._context_window = 0
+        self._fix_rounds = 0
+        self._warnings = []
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self.shutdown)
+        self.reload_history()
+
+    # ---- properties ----
+    dark = Property(bool, lambda self: self._dark, notify=darkChanged)
+    busy = Property(bool, lambda self: self._worker is not None, notify=busyChanged)
+    lessonPath = Property(str, lambda self: self._lesson_path, notify=lessonPathChanged)
+    state = Property(int, lambda self: int(self._state), notify=stateChanged)
+    stateName = Property(str, lambda self: self._state.name, notify=stateChanged)
+    prompt = Property(str, lambda self: self._prompt, notify=promptChanged)
+    statusText = Property(str, lambda self: self._status, notify=statusChanged)
+    errorText = Property(str, lambda self: self._error, notify=errorChanged)
+    errorKind = Property(str, lambda self: self._error_kind, notify=errorChanged)
+    logPath = Property(str, lambda self: self._log_path, notify=logPathChanged)
+    outputRoot = Property(str, lambda self: self._output_root, notify=outputRootChanged)
+    outputDir = Property(str, lambda self: self._output_dir, notify=outputDirChanged)
+    pdfSource = Property(str, lambda self: self._pdf_source, notify=pdfSourceChanged)
+    history = Property("QVariantList", lambda self: self._history, notify=historyChanged)
+    model = Property(str, lambda self: self._model, notify=usageChanged)
+    requests = Property(int, lambda self: self._requests, notify=usageChanged)
+    contextWindow = Property(int, lambda self: self._context_window, notify=usageChanged)
+    fixRounds = Property(int, lambda self: self._fix_rounds, notify=usageChanged)
+    warnings = Property("QVariantList", lambda self: self._warnings, notify=warningsChanged)
+
+    # ---- helpers ----
+    def _set_state(self, state):
+        if self._state != state:
+            self._state = state
+            self.stateChanged.emit()
+
+    def _set_status(self, line):
+        if line:
+            self._status = (self._status + "\n" + line).strip()
+            self.statusChanged.emit()
+
+    def _append_warning(self, message):
+        self._warnings = [*self._warnings, message]
+        self.warningsChanged.emit()
+
+    def _usage(self, summary):
+        if not isinstance(summary, dict) or not summary:
+            return
+        self._model = summary.get("model") or self._model
+        requests = summary.get("ai_requests")
+        self._requests = int(requests) if isinstance(requests, int) else -1
+        ctx = summary.get("context_window")
+        self._context_window = int(ctx) if isinstance(ctx, int) else 0
+        rounds = summary.get("fix_rounds")
+        self._fix_rounds = int(rounds) if isinstance(rounds, int) else 0
+        self.usageChanged.emit()
+
+    def _within_root(self, path):
+        try:
+            root = Path(self._output_root).resolve()
+            return Path(path).resolve().is_relative_to(root)
+        except (OSError, ValueError):
+            return False
+
+    def _normalize_local(self, raw):
+        url = QUrl(str(raw))
+        if url.isLocalFile():
+            return url.toLocalFile()
+        if url.scheme():
+            return None
+        text = str(raw)
+        if not text.strip():
+            return ""
+        return text
+
+    # ---- history ----
+    def reload_history(self):
+        self._history_generation += 1
+        generation = self._history_generation
+        loader = HistoryLoader(self._output_root, generation, self)
+        self._loaders.append(loader)
+        loader.loaded.connect(self._history_loaded)
+        loader.finished.connect(lambda: self._loader_done(loader))
+        loader.start()
+
+    def _loader_done(self, loader):
+        if loader in self._loaders:
+            self._loaders.remove(loader)
+        loader.deleteLater()
+
+    @Slot(int, object)
+    def _history_loaded(self, generation, items):
+        if generation != self._history_generation:
+            return
+        self._history = items
+        self.historyChanged.emit()
+
+    # ---- settings ----
+    @Slot()
+    def toggleTheme(self):
+        self._dark = not self._dark
+        self._settings.setValue("ui/dark", self._dark)
+        self.darkChanged.emit()
+
+    @Slot(str)
+    def setOutputRoot(self, path):
+        path = self._normalize_local(path)
+        if path is None or not path:
+            self._set_status("Select a local output folder.")
+            return
+        target = Path(path).expanduser()
+        if target.exists() and not target.is_dir():
+            self._set_status("The output location must be a folder.")
+            return
+        self._output_root = str(target.absolute())
+        self._settings.setValue("ui/outputRoot", self._output_root)
+        self.outputRootChanged.emit()
+        self.reload_history()
+
+    # ---- prompt inspector ----
+    @Slot(str)
+    def setPath(self, path):
+        if self._worker is not None:
+            return
+        url = QUrl(str(path))
+        value = url.toLocalFile() if url.isLocalFile() else str(path)
+        if value != self._lesson_path:
+            self._lesson_path = value
+            self.lessonPathChanged.emit()
+
+    @Slot()
+    def copyPrompt(self):
+        if self._prompt:
+            QGuiApplication.clipboard().setText(self._prompt)
+
+    # ---- run lifecycle ----
+    @Slot()
+    def run(self):
+        self.start(self._lesson_path)
+
+    @Slot()
+    def retry(self):
+        self.start(self._lesson_path)
+
+    @Slot(str)
+    def start(self, path):
+        if self._worker is not None:
+            return
+        local = self._normalize_local(path)
+        if local is None:
+            self._fail_input("Select a local file or folder.")
+            return
+        if not local.strip():
+            self._fail_input("Choose a Markdown lesson or folder.")
+            return
+        candidate = Path(local).expanduser()
+        if not candidate.exists():
+            self._fail_input("The selected path does not exist.")
+            return
+        if candidate.is_file() and candidate.suffix.lower() != ".md":
+            self._fail_input("Select a Markdown (.md) lesson or a folder.")
+            return
+        if ".." in Path(local).parts:
+            self._fail_input("Select a lesson without parent components.")
+            return
+        self._lesson_path = str(candidate.absolute())
+        self.lessonPathChanged.emit()
+        self._prompt = ""
+        self._status = "Checking prerequisites…"
+        self._error = ""
+        self._error_kind = ""
+        self._log_path = ""
+        self._output_dir = ""
+        self._pdf_source = ""
+        self._pdf_path = ""
+        self._warnings = []
+        self._model = _default_model()
+        self._requests = -1
+        self._context_window = 0
+        self._fix_rounds = 0
+        self._set_state(Controller.Lifecycle.Doctor)
+        self.promptChanged.emit()
+        self.statusChanged.emit()
+        self.errorChanged.emit()
+        self.logPathChanged.emit()
+        self.outputDirChanged.emit()
+        self.pdfSourceChanged.emit()
+        self.warningsChanged.emit()
+        self.usageChanged.emit()
+        worker = Worker(candidate.absolute(), self._output_root)
+        self._worker = worker
+        worker.event.connect(self._consume)
+        worker.finishedRun.connect(self._outcome)
+        worker.finished.connect(self._cleanup)
+        self.busyChanged.emit()
+        worker.start()
+
+    def _fail_input(self, message):
+        self._prompt = ""
+        self._pdf_source = ""
+        self._pdf_path = ""
+        self._error = message
+        self._error_kind = "input"
+        self._status = message
+        self._set_state(Controller.Lifecycle.Failed)
+        self.promptChanged.emit()
+        self.pdfSourceChanged.emit()
+        self.errorChanged.emit()
+        self.statusChanged.emit()
+
+    @Slot(object)
+    def _consume(self, event):
+        kind = event.get("kind")
+        if kind == "doctor":
+            mark = "OK" if event.get("ok") else ("MISSING" if event.get("required") else "warn")
+            self._set_status(f"[{mark}] {event.get('label')}: {event.get('detail')}")
+        elif kind == "stage":
+            stage = event.get("stage")
+            mapping = {
+                "input": (Controller.Lifecycle.Doctor, "Loading lesson…"),
+                "stage1": (Controller.Lifecycle.Stage1, "Assembling checked master prompt…"),
+                "stage2": (Controller.Lifecycle.Stage2, "Generating lesson blocks…"),
+                "render": (Controller.Lifecycle.Render, "Rendering PDF with XeLaTeX…"),
+            }
+            if stage in mapping:
+                state, label = mapping[stage]
+                self._set_state(state)
+                self._set_status(label)
+        elif kind == "master_prompt":
+            self._prompt = event.get("text", "")
+            self.promptChanged.emit()
+            self._set_status("Checked master prompt ready.")
+        elif kind == "review_round":
+            self._set_status(f"AI request {int(event.get('attempt', 0)) + 1}")
+        elif kind == "warning":
+            message = str(event.get("message", ""))
+            self._append_warning(message)
+            self._set_status("Warning: " + message)
+        elif kind == "error":
+            self._record_error(event)
+        elif kind == "done":
+            pdf = event.get("pdf_path")
+            out = event.get("output_dir")
+            if pdf:
+                pdf_path = Path(pdf).resolve()
+                self._pdf_path = str(pdf_path)
+                self._pdf_source = pdf_path.as_uri()
+                self.pdfSourceChanged.emit()
+            if out:
+                self._output_dir = str(out)
+                self.outputDirChanged.emit()
+            if event.get("log_path"):
+                self._log_path = str(event.get("log_path"))
+                self.logPathChanged.emit()
+            self._usage(event.get("summary"))
+            self._set_status(f"PDF ready: {pdf}")
+
+    def _record_error(self, event):
+        stage = event.get("stage", "")
+        message = redact(str(event.get("message", "")))
+        first = message.splitlines()[0] if message else "Run failed"
+        self._error = first
+        self._error_kind = _error_kind(stage, message)
+        if event.get("log_path"):
+            self._log_path = str(event.get("log_path"))
+            self.logPathChanged.emit()
+        if event.get("output_dir"):
+            self._output_dir = str(event.get("output_dir"))
+            self.outputDirChanged.emit()
+        self.errorChanged.emit()
+        self._set_status("Error: " + first)
+
+    @Slot(object)
+    def _outcome(self, outcome):
+        kind = outcome.get("kind")
+        if kind == "done":
+            self._set_state(Controller.Lifecycle.Done)
+            self._set_status("Finished. The PDF is ready to read.")
+            self.reload_history()
+        elif kind == "cancelled":
+            self._error = "Run cancelled."
+            self._error_kind = "cancelled"
+            self.errorChanged.emit()
+            self._set_status("Run cancelled. You can start again.")
+            self._set_state(Controller.Lifecycle.Cancelled)
+        else:
+            if not self._error:
+                self._record_error(outcome)
+            elif not self._error_kind:
+                self._error_kind = _error_kind(outcome.get("stage", ""), outcome.get("message", ""))
+                self.errorChanged.emit()
+            self._set_state(Controller.Lifecycle.Failed)
+
+    @Slot()
+    def _cleanup(self):
+        worker = self._worker
+        self._worker = None
+        if worker is not None:
+            worker.deleteLater()
+        self.busyChanged.emit()
+        if self._pending_close and self._worker is None:
+            self._pending_close = False
+            self.closeReady.emit()
+
+    closeReady = Signal()
+
+    @Slot()
+    def requestClose(self):
+        """Cancel an active run and finish closing after cleanup."""
+        if self._worker is not None:
+            self._pending_close = True
+            self._worker.cancelled.set()
+            return False
+        return True
+
+    @Slot()
+    def cancel(self):
+        if self._worker is not None:
+            self._worker.cancelled.set()
+            self._set_status("Cancelling…")
+
+    # ---- external actions (only validated local outputs) ----
+    def _valid_pdf(self):
+        path = self._pdf_path
+        return bool(path) and Path(path).is_file() and self._within_root(path)
+
+    @Slot()
+    def openPdf(self):
+        if self._valid_pdf():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(self._pdf_path))
+
+    @Slot()
+    def openFolder(self):
+        target = self._output_dir or self._output_root
+        if target and Path(target).is_dir() and (self._within_root(target) or Path(target).resolve() == Path(self._output_root).resolve()):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(target))
+
+    @Slot(int)
+    def openHistory(self, index):
+        if self._worker is not None or not (0 <= index < len(self._history)):
+            return
+        item = self._history[index]
+        pdf_path = Path(item.get("pdfPath", ""))
+        if not pdf_path.is_file() or not self._within_root(pdf_path):
+            self._set_status("That PDF is no longer available.")
+            return
+        self._pdf_path = str(pdf_path)
+        self._pdf_source = pdf_path.resolve().as_uri()
+        self._output_dir = item.get("outputDir", "")
+        self._log_path = item.get("logPath", "") if Path(item.get("logPath", "")).is_file() else ""
+        self._prompt = ""
+        self._error = ""
+        self._error_kind = ""
+        self._warnings = list(item.get("warnings", []))
+        self._model = item.get("model") or _default_model()
+        self._requests = item.get("requests", -1)
+        self._context_window = item.get("contextWindow", 0)
+        self._fix_rounds = item.get("fixRounds", 0)
+        self.pdfSourceChanged.emit()
+        self.outputDirChanged.emit()
+        self.logPathChanged.emit()
+        self.promptChanged.emit()
+        self.errorChanged.emit()
+        self.warningsChanged.emit()
+        self.usageChanged.emit()
+        self._set_state(Controller.Lifecycle.Done)
+        self._set_status("Opened: " + str(item.get("title", "lesson")))
+
+    @Slot()
+    def shutdown(self):
+        if self._worker is not None:
+            self._worker.cancelled.set()
+            self._worker.wait(5000)
+        for loader in list(self._loaders):
+            loader.wait(2000)

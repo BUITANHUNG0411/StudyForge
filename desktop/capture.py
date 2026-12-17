@@ -1,0 +1,158 @@
+"""Capture production desktop screenshots offscreen with recorded provider output.
+
+Run: .venv/bin/python desktop/capture.py  -> docs/screenshots/desktop/*.png
+No live provider: the recorded golden block list drives the real renderer.
+"""
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+from PySide6.QtCore import QSettings, QUrl, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow  # noqa: F401
+from PySide6.QtTest import QTest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+OUT = ROOT / "docs" / "screenshots" / "desktop"
+OUT.mkdir(parents=True, exist_ok=True)
+
+
+def wait_until(predicate, timeout=15000):
+    deadline = time.monotonic() + timeout / 1000
+    while time.monotonic() < deadline:
+        QGuiApplication.processEvents()
+        if predicate():
+            return
+        QTest.qWait(20)
+    raise RuntimeError("condition timed out")
+
+
+def grab(window, name):
+    QGuiApplication.processEvents()
+    QTest.qWait(150)
+    image = window.grabWindow()
+    path = OUT / name
+    image.save(str(path))
+    print(f"captured {path.relative_to(ROOT)} {image.width()}x{image.height()}")
+
+
+def main():
+    temp = tempfile.TemporaryDirectory()
+    QSettings.setDefaultFormat(QSettings.IniFormat)
+    QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, temp.name)
+    QSettings.setPath(QSettings.NativeFormat, QSettings.UserScope, temp.name)
+    app = QGuiApplication(sys.argv)
+    app.setOrganizationName("StudyForgeCapture")
+    app.setApplicationName("StudyForgeCapture")
+    from desktop.__main__ import create_engine
+    from backends import opencode
+    from pipeline import run
+
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    root = Path(temp.name) / "out"
+    root.mkdir()
+    controller.setOutputRoot(str(root))
+    QTest.qWait(250)
+    grab(window, "01-light-empty.png")
+
+    settings = window.findChild(object, "settingsSheet")
+    settings.open()
+    QTest.qWait(150)
+    grab(window, "02-light-settings.png")
+    settings.close()
+    QTest.qWait(100)
+
+    # Recorded provider through the real pipeline and renderer.
+    blocks = (ROOT / "samples" / "vi-gpio" / "blocks.golden.json").read_text()
+    def reply(prompt, **kwargs):
+        opencode._requests += 1
+        return dict(text="<<<BLOCKS\n" + blocks + "\nBLOCKS>>>",
+                    session_id="fixture-stage2", context_window=1000000,
+                    model="opencode-go/deepseek-v4.1-flash")
+
+    original = run.main
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("pipeline.stages.backend.run", side_effect=reply), \
+            patch("desktop.controller.run.main",
+                  side_effect=lambda path, callback, output_root=None: original(
+                      path, callback, output_root=output_root)):
+        controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+        wait_until(lambda: not controller.property("busy"), 30000)
+
+    reader = window.findChild(object, "pdfReader")
+    wait_until(lambda: reader.property("visible") is True, 10000)
+    wait_until(lambda: len(controller.property("history")) >= 1, 5000)
+    QTest.qWait(250)
+    grab(window, "03-light-reading.png")
+
+    controller.toggleTheme()
+    QTest.qWait(250)
+    grab(window, "04-dark-reading.png")
+
+    window.resize(820, 680)
+    QTest.qWait(300)
+    grab(window, "05-dark-reading-narrow.png")
+    window.resize(1180, 760)
+    QTest.qWait(250)
+    controller.toggleTheme()
+    QTest.qWait(200)
+
+    window.setProperty("promptOpen", True)
+    QTest.qWait(400)
+    grab(window, "06-light-prompt.png")
+    window.setProperty("promptOpen", False)
+
+    # Honest working state, held at Stage 2 for the capture.
+    gate = threading.Event()
+    def working(path, callback, output_root=None):
+        callback(dict(kind="master_prompt", text=(ROOT / "samples" / "vi-gpio" / "blocks.golden.json").read_text()))
+        callback(dict(kind="stage", stage="stage2", message=""))
+        gate.wait(5)
+        pdf = next(iter((Path(output_root or root).glob("**/lesson.pdf"))))
+        callback(dict(kind="done", pdf_path=pdf, output_dir=pdf.parent))
+        return [pdf]
+
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=working):
+        controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+        wait_until(lambda: controller.property("stateName") == "Stage2", 5000)
+        QTest.qWait(200)
+        grab(window, "07-light-progress.png")
+        controller.cancel()
+        wait_until(lambda: not controller.property("busy"), 5000)
+
+    # Failure state in dark theme.
+    def failing(path, callback, output_root=None):
+        callback(dict(kind="master_prompt", text="Checked master prompt stays available after failure."))
+        event = dict(kind="error", stage="stage2",
+                     message="Review gate failed after 0 fix rounds. Last attempt kept in run directory.\nfirst error detail",
+                     log_path=root / "logs" / "run.log", output_dir=root)
+        callback(event)
+        raise RuntimeError(event["message"])
+
+    controller.toggleTheme()
+    QTest.qWait(150)
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=failing):
+        controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+        wait_until(lambda: not controller.property("busy"), 5000)
+    QTest.qWait(250)
+    grab(window, "08-dark-failed.png")
+
+    controller.shutdown()
+    window.close()
+    temp.cleanup()
+
+
+if __name__ == "__main__":
+    main()

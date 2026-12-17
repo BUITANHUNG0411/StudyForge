@@ -1,120 +1,389 @@
-"""Exercise the actual Qt event loop with deterministic pipeline boundaries."""
+"""Desktop shell tests: real Qt event loop, isolated settings and mocked provider."""
+import json
 import os
-os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from pathlib import Path
+import tempfile
 import unittest
+import threading
+import time
+from pathlib import Path
 from unittest.mock import patch
-from PySide6.QtCore import QUrl, QObject, QMetaObject, Q_ARG
+
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+os.environ.setdefault('QT_QUICK_BACKEND', 'software')
+
+from PySide6.QtCore import QPointF, QSettings, QUrl, Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
-from desktop.__main__ import Controller
+from PySide6.QtQuick import QQuickWindow  # noqa: F401  (loads the QQuickWindow binding)
+
+_SETTINGS_DIR = tempfile.mkdtemp(prefix='studyforge-settings-')
+QSettings.setDefaultFormat(QSettings.IniFormat)
+QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, _SETTINGS_DIR)
+
+from desktop.controller import Controller
+from desktop.__main__ import create_engine
+from pipeline import cancellation
 from pipeline.doctor import Check
 
 APP = QGuiApplication.instance() or QGuiApplication([])
 
 
-class Desktop(unittest.TestCase):
-    def wait(self, controller):
-        for _ in range(500):
+def make_settings():
+    temp = tempfile.TemporaryDirectory()
+    path = Path(temp.name) / 'settings.ini'
+    return temp, QSettings(str(path), QSettings.IniFormat)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.temp, self.settings = make_settings()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / 'out'
+        self.root.mkdir()
+        self.controllers = []
+
+    def tearDown(self):
+        for controller in self.controllers:
+            controller.shutdown()
+            QTest.qWait(10)
+
+    def make_controller(self, root=True):
+        controller = Controller(settings=self.settings)
+        self.controllers.append(controller)
+        if root:
+            controller.setOutputRoot(str(self.root))
+        return controller
+
+    def wait(self, controller, timeout=8.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
             APP.processEvents()
             if not controller.busy:
                 return
             QTest.qWait(10)
         self.fail('worker did not finish')
 
-    def test_qml_load(self):
-        controller = Controller()
-        engine = QQmlApplicationEngine()
-        engine.rootContext().setContextProperty('controller', controller)
-        engine.load(QUrl.fromLocalFile(str(Path('desktop/Main.qml').resolve())))
-        self.assertTrue(engine.rootObjects())
-        QTest.qWait(50)
-        self.assertFalse(engine.rootObjects()[0].grabWindow().isNull())
-        engine.rootObjects()[0].close()
+    def wait_until(self, predicate, timeout=5.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            APP.processEvents()
+            if predicate():
+                return
+            QTest.qWait(10)
+        self.fail('condition did not become true')
 
-    def test_success_repeat_and_clipboard(self):
-        controller = Controller()
-        def generate(path, callback):
+    def make_engine(self):
+        engine = create_engine()
+        self.assertTrue(engine.rootObjects())
+        window = engine.rootObjects()[0]
+        controller = window.findChild(object, 'controller')
+        self.assertIsNotNone(controller)
+        self.controllers.append(controller)
+        return engine, window, controller
+
+
+class DesktopShell(Base):
+    def test_qml_load_theme_and_prompt_toggle(self):
+        engine, window, controller = self.make_engine()
+        QTest.qWait(80)
+        self.assertFalse(window.grabWindow().isNull())
+        self.assertFalse(controller.dark)
+        controller.toggleTheme()
+        self.assertTrue(controller.dark)
+        QTest.qWait(80)
+        image = window.grabWindow()
+        self.assertFalse(image.isNull())
+        prompt = window.findChild(object, 'promptArea')
+        self.assertIsNotNone(prompt)
+        self.assertTrue(prompt.property('readOnly'))
+        self.assertFalse(window.property('promptOpen'))
+        # Ctrl+P toggles the prompt inspector; Ctrl+D switches theme back.
+        QTest.keyClick(window, Qt.Key_P, Qt.ControlModifier)
+        QTest.qWait(30)
+        self.assertTrue(window.property('promptOpen'))
+        QTest.keyClick(window, Qt.Key_D, Qt.ControlModifier)
+        QTest.qWait(30)
+        self.assertFalse(controller.dark)
+        window.close()
+
+    def test_success_repeat_clipboard_and_usage(self):
+        controller = self.make_controller()
+        pdf = self.root / 'lesson' / 'run1' / 'lesson.pdf'
+        pdf.parent.mkdir(parents=True)
+        pdf.write_bytes(b'%PDF-1.4')
+        (pdf.parent / 'summary.json').write_text(json.dumps({
+            'model': 'opencode-go/deepseek-v4.1-flash', 'ai_requests': 1,
+            'context_window': 128000, 'fix_rounds': 0, 'warnings': []}))
+
+        def generate(path, callback, output_root=None):
             callback(dict(kind='master_prompt', text='Tiếng Việt'))
-            callback(dict(kind='done', pdf_path=Path('/tmp/test.pdf'), output_dir=Path('/tmp')))
-        with patch('desktop.__main__.doctor.checks', return_value=[]), patch('desktop.__main__.run.main', side_effect=generate) as generate_mock:
+            callback(dict(kind='done', pdf_path=pdf, output_dir=pdf.parent))
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=generate) as generate_mock:
             for _ in range(2):
                 controller.start('samples/vi-gpio/lesson.md')
-                controller.start('samples/vi-gpio/lesson.md')
+                controller.start('samples/vi-gpio/lesson.md')  # ignored while busy
                 self.wait(controller)
-                self.assertTrue(controller.pdf.endswith('test.pdf'))
+                self.assertEqual(controller.stateName, 'Done')
+                self.assertEqual(controller.pdfSource, pdf.resolve().as_uri())
+                self.assertEqual(controller.requests, 1)
+                self.assertEqual(controller.contextWindow, 128000)
+                self.assertEqual(controller.model, 'opencode-go/deepseek-v4.1-flash')
             self.assertEqual(generate_mock.call_count, 2)
-        controller.copy_prompt()
+        controller.copyPrompt()
         self.assertEqual(APP.clipboard().text(), 'Tiếng Việt')
+        self.wait_until(lambda: len(controller.history) >= 1)
+        self.assertEqual(controller.history[0]['title'], 'lesson')
 
     def test_failed_doctor_skips_generation(self):
-        controller = Controller()
-        with patch('desktop.__main__.doctor.checks', return_value=[Check('fixture', False, True, 'missing')]), patch('desktop.__main__.run.main') as generate:
+        controller = self.make_controller()
+        with patch('desktop.controller.doctor.checks',
+                   return_value=[Check('fixture', False, True, 'missing')]), \
+                patch('desktop.controller.run.main') as generate:
             controller.start('samples/vi-gpio/lesson.md')
             self.wait(controller)
             generate.assert_not_called()
-        self.assertIn('Preflight failed', controller.status)
-        self.assertEqual(controller.pdf, '')
+        self.assertEqual(controller.stateName, 'Failed')
+        self.assertEqual(controller.errorKind, 'doctor')
+        self.assertIn('Preflight failed', controller.errorText)
+        self.assertEqual(controller.pdfSource, '')
 
     def test_cancel_and_failure_recovery(self):
-        from pipeline import cancellation
-        import time
-        controller = Controller()
-        def generate(path, callback):
+        controller = self.make_controller()
+
+        def generate(path, callback, output_root=None):
             while True:
                 cancellation.check()
                 time.sleep(0.01)
-        with patch('desktop.__main__.doctor.checks', return_value=[]), patch('desktop.__main__.run.main', side_effect=generate):
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=generate):
             controller.start('samples/vi-gpio/lesson.md')
+            self.wait_until(lambda: 'Cancel' in controller.statusText or controller.busy)
             QTest.qWait(30)
             controller.cancel()
             self.wait(controller)
-        self.assertIn('cancelled', controller.status)
-        self.assertEqual(controller.pdf, '')
+        self.assertEqual(controller.stateName, 'Cancelled')
+        self.assertEqual(controller.errorKind, 'cancelled')
+        self.assertEqual(controller.pdfSource, '')
 
-    def test_remote_path_rejected(self):
-        controller = Controller()
-        controller.start('https://example.com/lesson.md')
-        self.assertFalse(controller.busy)
-        self.assertIn('local', controller.status)
+    def test_remote_and_invalid_paths_rejected(self):
+        controller = self.make_controller()
+        with patch('desktop.controller.run.main') as generate:
+            controller.start('https://example.com/lesson.md')
+            self.assertEqual(controller.stateName, 'Failed')
+            self.assertEqual(controller.errorKind, 'input')
+            self.assertIn('local', controller.errorText.lower())
+            missing = str(self.root / 'missing.md')
+            controller.start(missing)
+            self.assertIn('does not exist', controller.errorText)
+            other = self.root / 'note.txt'
+            other.write_text('x')
+            controller.start(str(other))
+            self.assertIn('Markdown', controller.errorText)
+            generate.assert_not_called()
 
-    def test_recorded_provider_to_real_pdf(self):
-        import json
-        import tempfile
-        from pipeline import run
-        controller = Controller()
-        blocks = Path('samples/vi-gpio/blocks.golden.json').read_text()
-        # Stage 1 is deterministic now; the provider is called once, for Stage 2.
-        replies = [dict(text='<<<BLOCKS\n' + blocks + '\nBLOCKS>>>', session_id='fixture-stage2', context_window=32000, model='opencode-go/deepseek-v4.1-flash')]
-        engine = QQmlApplicationEngine()
-        engine.rootContext().setContextProperty('controller', controller)
-        engine.load(QUrl.fromLocalFile(str(Path('desktop/Main.qml').resolve())))
-        window = engine.rootObjects()[0]
-        original = run.main
-        with tempfile.TemporaryDirectory() as directory, patch('desktop.__main__.doctor.checks', return_value=[]), \
-                patch('pipeline.stages.backend.run', side_effect=replies), \
-                patch('desktop.__main__.run.main', side_effect=lambda path, callback: original(path, callback, output_root=directory)):
+    def test_lifecycle_events_prompt_reset_and_validation_error(self):
+        controller = self.make_controller()
+        states = []
+        controller.stateChanged.connect(lambda: states.append(controller.stateName))
+        gate = threading.Event()
+        seen_prompt = []
+
+        def generate(path, callback, output_root=None):
+            callback(dict(kind='stage', stage='input', message=''))
+            callback(dict(kind='stage', stage='stage1', message=''))
+            callback(dict(kind='master_prompt', text='checked prompt'))
+            callback(dict(kind='stage', stage='stage2', message=''))
+            gate.wait(2)
+            seen_prompt.append(controller.prompt)
+            callback(dict(kind='stage', stage='render', message=''))
+            return [pdf]
+
+        pdf = self.root / 'lesson' / 'r' / 'lesson.pdf'
+        pdf.parent.mkdir(parents=True)
+        pdf.write_bytes(b'%PDF-1.4')
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=generate):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait_until(lambda: controller.stateName == 'Stage2')
+            gate.set()
+            self.wait(controller)
+        self.assertEqual(seen_prompt, ["checked prompt"])
+        self.assertEqual(controller.stateName, 'Done')
+        for expected in ('Doctor', 'Stage1', 'Stage2', 'Render', 'Done'):
+            self.assertIn(expected, states)
+        self.assertLess(states.index('Doctor'), states.index('Stage1'))
+        self.assertLess(states.index('Stage1'), states.index('Stage2'))
+        self.assertLess(states.index('Stage2'), states.index('Render'))
+        self.assertLess(states.index('Render'), states.index('Done'))
+
+        # Validation failure keeps the prompt and first cause; a new Run clears stale content.
+        def fail(path, callback, output_root=None):
+            callback(dict(kind='master_prompt', text='first prompt'))
+            callback(dict(kind='error', stage='stage2', d='',
+                          message='Review gate failed: bad block\nsecond line',
+                          log_path=self.root / 'log.txt', output_dir=self.root))
+            raise RuntimeError('Review gate failed: bad block\nsecond line')
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fail):
             controller.start('samples/vi-gpio/lesson.md')
             self.wait(controller)
-            self.assertTrue(controller.pdf, controller.status)
-            pdf = Path(QUrl(controller.pdf).toLocalFile())
+        self.assertEqual(controller.stateName, 'Failed')
+        self.assertEqual(controller.errorKind, 'validation')
+        self.assertEqual(controller.errorText, 'Review gate failed: bad block')
+        self.assertEqual(controller.prompt, 'first prompt')
+        self.assertEqual(controller.logPath, str(self.root / 'log.txt'))
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=generate):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.assertEqual(controller.prompt, '')
+            self.assertEqual(controller.errorText, '')
+            self.assertEqual(controller.pdfSource, '')
+            self.wait(controller)
+
+    def test_close_while_busy_cancels_then_signals_ready(self):
+        controller = self.make_controller()
+        ready = []
+
+        def generate(path, callback, output_root=None):
+            while True:
+                cancellation.check()
+                time.sleep(0.01)
+
+        controller.closeReady.connect(lambda: ready.append(True))
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=generate):
+            controller.start('samples/vi-gpio/lesson.md')
+            QTest.qWait(30)
+            controller.requestClose()
+            self.wait(controller)
+        self.assertEqual(ready, [True])
+        self.assertEqual(controller.stateName, 'Cancelled')
+
+    def test_settings_persist_and_history_reopens(self):
+        controller = self.make_controller()
+        controller.toggleTheme()
+        run_dir = self.root / 'bài-hoc' / '20260101-120000-abc'
+        run_dir.mkdir(parents=True)
+        pdf = run_dir / 'lesson.pdf'
+        pdf.write_bytes(b'%PDF-1.4')
+        (run_dir / 'meta.json').write_text(json.dumps({'lesson': 'bài.md'}))
+        (run_dir / 'summary.json').write_text(json.dumps({
+            'model': 'm', 'ai_requests': 1, 'context_window': 32000,
+            'fix_rounds': 0, 'warnings': []}))
+        controller.setOutputRoot(str(self.root))
+        self.wait_until(lambda: len(controller.history) == 1)
+        item = controller.history[0]
+        self.assertEqual(item['title'], 'bài')
+        controller.openHistory(0)
+        self.assertEqual(controller.stateName, 'Done')
+        self.assertEqual(controller.pdfSource, pdf.resolve().as_uri())
+        self.assertEqual(controller.requests, 1)
+        with patch('desktop.controller.QDesktopServices.openUrl', return_value=True) as opened:
+            controller.openPdf()
+            controller.openFolder()
+            self.assertEqual(opened.call_count, 2)
+            self.assertTrue(all(call.args[0].isLocalFile() for call in opened.call_args_list))
+        controller.shutdown()
+        second = self.make_controller(root=False)
+        self.assertTrue(second.dark)
+        self.assertEqual(second.outputRoot, str(self.root))
+        self.wait_until(lambda: len(second.history) == 1)
+        pdf.unlink()
+        second.openHistory(0)
+        self.assertIn('no longer available', second.statusText)
+
+    def test_recorded_provider_to_real_pdf_and_reader(self):
+        from pipeline import run
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        blocks = Path('samples/vi-gpio/blocks.golden.json').read_text()
+        def reply(prompt, **kwargs):
+            from backends import opencode
+            opencode._requests += 1
+            return dict(text='<<<BLOCKS\n' + blocks + '\nBLOCKS>>>',
+                        session_id='fixture-stage2', context_window=32000,
+                        model='opencode-go/deepseek-v4.1-flash')
+        original = run.main
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('pipeline.stages.backend.run', side_effect=reply), \
+                patch('desktop.controller.run.main',
+                      side_effect=lambda path, callback, output_root=None: original(path, callback, output_root=output_root)):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait(controller, timeout=30)
+            self.assertEqual(controller.stateName, 'Done', controller.statusText)
+            self.assertTrue(controller.pdfSource)
+            pdf = Path(QUrl(controller.pdfSource).toLocalFile())
             self.assertTrue(pdf.is_file())
-            QTest.qWait(300)
-            reader = window.findChild(QObject, 'pdfReader')
+            self.assertEqual(controller.requests, 1)
+            self.assertGreaterEqual(controller.contextWindow, 32000)
+            reader = window.findChild(object, 'pdfReader')
             self.assertIsNotNone(reader)
+            self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+            QTest.qWait(150)
             self.assertGreater(reader.property('renderScale'), 0.1)
-            self.assertLess(reader.property('renderScale'), 4)
-            QMetaObject.invokeMethod(reader, 'goToPage', Q_ARG('QVariant', 1))
+            self.assertLess(reader.property('renderScale'), 5)
+            scale = reader.property('renderScale')
+            QTest.keyClick(window, Qt.Key_Equal, Qt.ControlModifier)
+            QTest.qWait(80)
+            self.assertGreater(reader.property('renderScale'), scale)
+            QTest.keyClick(window, Qt.Key_Minus, Qt.ControlModifier)
+            QTest.qWait(80)
+            self.assertAlmostEqual(reader.property('renderScale'), scale, places=2)
+            QMeta = __import__('PySide6.QtCore', fromlist=['QMetaObject']).QMetaObject
+            Q_ARG = __import__('PySide6.QtCore', fromlist=['Q_ARG']).Q_ARG
+            QMeta.invokeMethod(reader, 'goToPage', Q_ARG('QVariant', 1))
             QTest.qWait(100)
             self.assertEqual(reader.property('currentPage'), 1)
-            with patch('desktop.__main__.QDesktopServices.openUrl', return_value=True) as opened:
-                controller.open_pdf()
-                controller.open_folder()
+            window.resize(820, 680)
+            QTest.qWait(250)
+            self.assertLess(reader.property('renderScale'), scale)
+            self.assertGreater(reader.property('renderScale'), 0.2)
+            window.resize(1180, 760)
+            QTest.qWait(250)
+            # Prompt inspector renders the checked prompt in a read-only view.
+            window.setProperty('promptOpen', True)
+            QTest.qWait(200)
+            prompt_area = window.findChild(object, 'promptArea')
+            self.assertEqual(prompt_area.property('text'), controller.prompt)
+            self.assertTrue(prompt_area.property('readOnly'))
+            self.wait_until(lambda: len(controller.history) == 1)
+            history = window.findChild(object, 'historyList')
+            self.assertIsNotNone(history)
+            # Open the history entry through the actual delegate click path.
+            content = history.property('contentItem')
+            items = [child for child in content.children() if hasattr(child, 'mapToScene') and child.property('width') > 0]
+            self.assertTrue(items)
+            delegate = items[0]
+            point = delegate.mapToScene(QPointF(delegate.property('width') / 2, delegate.property('height') / 2))
+            controller.setPath('samples/vi-gpio/lesson.md')
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+            QTest.qWait(150)
+            self.assertEqual(controller.stateName, 'Done')
+            with patch('desktop.controller.QDesktopServices.openUrl', return_value=True) as opened:
+                controller.openPdf()
+                controller.openFolder()
                 self.assertEqual(opened.call_count, 2)
                 self.assertTrue(all(call.args[0].isLocalFile() for call in opened.call_args_list))
-            engine.rootObjects()[0].close()
-            manifest = json.loads((pdf.parent/'manifest.latex.json').read_text())
-            self.assertEqual([b['id'] for b in json.loads(blocks)['blocks']], [b['id'] for b in manifest])
+            manifest = json.loads((pdf.parent / 'manifest.latex.json').read_text())
+            self.assertEqual([b['id'] for b in json.loads(blocks)['blocks']],
+                             [b['id'] for b in manifest])
             self.assertTrue(all(b['badged'] for b in manifest if b['provenance'] != 'source'))
+            window.close()
+
+    def test_corrupt_pdf_reports_load_error(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        run_dir = self.root / 'lesson' / 'bad'
+        run_dir.mkdir(parents=True)
+        pdf = run_dir / 'lesson.pdf'
+        pdf.write_bytes(b'not a pdf at all')
+        controller.reload_history()
+        self.wait_until(lambda: len(controller.history) == 1)
+        controller.openHistory(0)
+        doc = window.findChild(object, 'pdfDocument')
+        self.wait_until(lambda: bool(doc.property('error')), timeout=5)
+        window.close()

@@ -27,7 +27,9 @@ The app displays the generated `lesson.pdf` in-app (QtPdf). The reading view IS 
 - **Input + Run control:** path field, Browse, drop target, Run.
 - **Panel 1, master prompt:** appears as soon as Stage 1 produces it. Read-only, copyable.
 - **Panel 2, progress:** current lifecycle state, warnings (e.g. missing assets), errors, and the run's model id / request count / token usage when available. On success it shows the generated PDF inline (QtPdf) with "Open PDF" and "Open output folder" buttons and the output paths.
-- **History (optional):** persisted runs under the output root can be listed to reopen a past PDF; no separate database.
+- **History:** persisted runs under the output root are scanned in a background thread and listed to reopen a past PDF; no separate database.
+- **Settings:** minimal persistent `QSettings` for theme and output root. The desktop default output root is `$XDG_DATA_HOME/StudyForge/out`; the CLI default remains `out/`.
+- **Typed boundary:** Python exposes a single `@QmlElement` `Controller` in QML module `StudyForge` with an explicit lifecycle enum (`Idle, Doctor, Stage1, Stage2, Render, Done, Failed, Cancelled`). QML components live one per file under `desktop/qml/StudyForge/` and use only the `Theme` token singleton.
 
 ## Flow
 
