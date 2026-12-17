@@ -30,16 +30,25 @@ child_cpu_seconds = 120
 child_log_bytes = 2000000
 
 [render.colors]
-# StudyForge PDF Design System V3 — Minimal Engineering Handbook (docs/rules/pdf-design.md).
+# StudyForge PDF Design System V4 — balanced engineering handbook (docs/rules/pdf-design.md).
+paper = "#FFFFFF"
 heading = "#1E293B"
 text = "#1E293B"
 muted = "#64748B"
 blue = "#2563EB"
 teal = "#0F766E"
 amber = "#92400E"
+amber_light = "#FBBF24"
 red = "#DC2626"
-border = "#E2E8F0"
-code_bg = "#F8FAFC"
+border = "#CBD5E1"
+code_bg = "#E8EEF6"
+code_header = "#D5DFEC"
+terminal_bg = "#17212E"
+terminal_header = "#253244"
+terminal_cmd = "#F1F5F9"
+terminal_out = "#CBD5E1"
+concept_bg = "#E7F2F0"
+table_border = "#94A3B8"
 light = "#F1F5F9"
 
 [fonts]

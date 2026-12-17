@@ -78,5 +78,18 @@ Module {
         Method { name: "openLocalPdf"; type: "void"; Parameter { name: "path"; type: "string" } }
         Method { name: "copyText"; type: "void"; Parameter { name: "text"; type: "string" } }
         Method { name: "openHistory"; type: "void"; Parameter { name: "index"; type: "int" } }
+        Method {
+            name: "setting"
+            type: "string"
+            Parameter { name: "key"; type: "string" }
+            Parameter { name: "default"; type: "string" }
+        }
+        Method {
+            name: "setSetting"
+            type: "void"
+            Parameter { name: "key"; type: "string" }
+            Parameter { name: "value"; type: "string" }
+        }
+        Method { name: "clearLayout"; type: "void" }
     }
 }

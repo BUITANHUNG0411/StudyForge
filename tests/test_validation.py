@@ -57,16 +57,29 @@ class HeadingSchema(unittest.TestCase):
     def test_source_outline_ignores_code_fences_and_keeps_depth(self):
         md = "# T\n## A\n```sh\n# not a heading\n```\n#### Deep\n### B\n"
         self.assertEqual(stages.source_outline(md), [
-            {"title": "T", "level": 1}, {"title": "A", "level": 2},
-            {"title": "Deep", "level": 4}, {"title": "B", "level": 3},
+            {"index": 0, "key": "h0", "title": "T", "level": 1, "parent": None},
+            {"index": 1, "key": "h1", "title": "A", "level": 2, "parent": 0},
+            {"index": 2, "key": "h2", "title": "Deep", "level": 4, "parent": 1},
+            {"index": 3, "key": "h3", "title": "B", "level": 3, "parent": 1},
         ])
 
-    def test_v4_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "4")
+    def test_source_outline_keeps_duplicate_headings_distinct(self):
+        md = "# Doc\n## A\n### A\n## A\n### A\n"
+        outline = stages.source_outline(md)
+        self.assertEqual(len(outline), 5)
+        self.assertEqual(len({h["key"] for h in outline}), 5)
+        self.assertEqual([h["parent"] for h in outline], [None, 0, 1, 0, 3])
+        self.assertEqual([h["index"] for h in outline], [0, 1, 2, 3, 4])
+
+    def test_v5_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "5")
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
+        self.assertIn("carefully edited", stages.TEACHING_PREAMBLE)
+        self.assertIn("Never fabricate a missing terminal result", stages.TEACHING_PREAMBLE)
         self.assertIn("heading", schema.SCHEMA_TEXT)
         self.assertIn('"level"', schema.SCHEMA_TEXT)
         self.assertIn("never invent headings", schema.SCHEMA_TEXT)
+        self.assertIn("Never fabricate a missing result", schema.SCHEMA_TEXT)
 
 class Retry(unittest.TestCase):
     def run_gate(self, replies):

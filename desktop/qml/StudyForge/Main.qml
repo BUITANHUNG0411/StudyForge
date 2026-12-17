@@ -21,6 +21,44 @@ ApplicationWindow {
     property bool promptOpen: false
     property bool outlineOpen: false
     property bool pendingClose: false
+    property real railWidth: 300
+    property real outlineWidth: 244
+    property real promptHeight: 200
+    property bool layoutReady: false
+
+    Timer { id: layoutTimer; interval: 250; onTriggered: win.saveLayout() }
+
+    function loadLayout() {
+        var rw = Number(sf.setting("railWidth", "300"))
+        var ow = Number(sf.setting("outlineWidth", "244"))
+        var ph = Number(sf.setting("promptHeight", "200"))
+        if (isFinite(rw) && rw >= 220 && rw <= 480) railWidth = rw
+        if (isFinite(ow) && ow >= 180 && ow <= 420) outlineWidth = ow
+        if (isFinite(ph) && ph >= 140 && ph <= 520) promptHeight = ph
+        layoutReady = true
+    }
+
+    function saveLayout() {
+        if (!layoutReady) return
+        sf.setSetting("railWidth", String(Math.round(railWidth)))
+        sf.setSetting("outlineWidth", String(Math.round(outlineWidth)))
+        sf.setSetting("promptHeight", String(Math.round(promptHeight)))
+    }
+
+    function resetWorkspace() {
+        sf.clearLayout()
+        railWidth = 300
+        outlineWidth = 244
+        promptHeight = 200
+        railOpen = true
+        outlineOpen = false
+        promptOpen = false
+        if (rail) rail.resetLayout()
+        layoutReady = true
+        layoutTimer.stop()
+    }
+
+    Component.onCompleted: loadLayout()
 
     Controller {
         id: sf
@@ -67,6 +105,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Return"; enabled: !sf.busy; onActivated: sf.state === Controller.Failed || sf.state === Controller.Cancelled ? sf.retry() : sf.run() }
     Shortcut { sequence: "Esc"; enabled: sf.busy; onActivated: sf.cancel() }
     Shortcut { sequence: "Ctrl+D"; onActivated: sf.toggleTheme() }
+    Shortcut { sequence: "Ctrl+Shift+R"; onActivated: win.resetWorkspace() }
     Shortcut { sequence: "Ctrl+P"; onActivated: win.promptOpen = !win.promptOpen }
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: reader.visible; onActivated: win.outlineOpen = !win.outlineOpen }
     Shortcut { sequence: "Ctrl+="; enabled: reader.visible; onActivated: reader.zoom(1.15) }
@@ -222,29 +261,51 @@ ApplicationWindow {
             }
         }
 
-        // ---------- main split: rail | reading area ----------
+        // ---------- main split: rail | reading workspace ----------
         SplitView {
+            id: mainSplit
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Horizontal
-
-            SideRail {
-                app: sf
-                visible: win.railOpen && !win.narrow
-                SplitView.preferredWidth: 300
-                SplitView.minimumWidth: 220
-                SplitView.maximumWidth: 420
+            handle: SplitterHandle {
+                objectName: "mainSplitHandle"
+                verticalSplit: false
+                active: win.railOpen && !win.narrow
             }
 
-            ColumnLayout {
+            SideRail {
+                id: rail
+                app: sf
+                persistLayout: true
+                visible: win.railOpen && !win.narrow
+                SplitView.preferredWidth: win.railWidth
+                SplitView.minimumWidth: 220
+                SplitView.maximumWidth: 480
+                onWidthChanged: {
+                    if (visible && win.layoutReady && width >= 220) {
+                        win.railWidth = width
+                        layoutTimer.restart()
+                    }
+                }
+            }
+
+            SplitView {
+                id: workspaceSplit
                 SplitView.fillWidth: true
                 SplitView.minimumWidth: 320
-                spacing: Theme.s3
+                SplitView.minimumHeight: 280
+                orientation: Qt.Vertical
+                handle: SplitterHandle {
+                    objectName: "promptSplitHandle"
+                    verticalSplit: true
+                    active: win.promptOpen
+                }
 
                 // ----- dominant reading card -----
                 Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    SplitView.fillWidth: true
+                    SplitView.fillHeight: true
+                    SplitView.minimumHeight: 260
                     radius: Theme.rLg
                     color: Theme.surface
                     border.width: 1
@@ -291,23 +352,36 @@ ApplicationWindow {
                             AppButton { text: "Open output folder"; onClicked: sf.openFolder() }
                         }
 
-                        RowLayout {
+                        SplitView {
+                            id: readerSplit
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            spacing: Theme.s2
+                            orientation: Qt.Horizontal
+                            handle: SplitterHandle {
+                                objectName: "outlineSplitHandle"
+                                verticalSplit: false
+                                active: win.outlineOpen && reader.visible
+                            }
 
                             Rectangle {
                                 id: outlinePanel
                                 objectName: "outlinePanel"
                                 visible: win.outlineOpen && reader.visible
-                                Layout.preferredWidth: 232
-                                Layout.maximumWidth: 280
-                                Layout.fillHeight: true
+                                SplitView.preferredWidth: win.outlineWidth
+                                SplitView.minimumWidth: 180
+                                SplitView.maximumWidth: 420
+                                SplitView.fillHeight: true
                                 radius: Theme.rMd
                                 color: Theme.surfaceAlt
                                 border.width: 1
                                 border.color: Theme.border
                                 clip: true
+                                onWidthChanged: {
+                                    if (visible && win.layoutReady && width >= 180) {
+                                        win.outlineWidth = width
+                                        layoutTimer.restart()
+                                    }
+                                }
                                 ColumnLayout {
                                     anchors.fill: parent
                                     anchors.margins: Theme.s2
@@ -343,24 +417,27 @@ ApplicationWindow {
                                             required property string title
                                             required property int page
                                             required property int level
-                                            implicitHeight: 32
+                                            readonly property bool current: reader.currentPage === outlineRow.page
+                                            implicitHeight: 34
                                             width: outlineTree.width
                                             padding: 0
                                             hoverEnabled: true
                                             Accessible.name: title + ", page " + (page + 1)
                                             background: Rectangle {
                                                 radius: Theme.rSm
-                                                color: outlineRow.hovered ? Theme.surfaceSunken : "transparent"
+                                                color: outlineRow.current ? Theme.surface
+                                                     : outlineRow.hovered ? Theme.surfaceSunken : "transparent"
                                                 border.width: outlineRow.visualFocus ? 2 : 0
                                                 border.color: Theme.accent
                                             }
                                             contentItem: Text {
                                                 text: outlineRow.title
-                                                color: Theme.textColor
+                                                color: outlineRow.current ? Theme.accent : Theme.textColor
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: Theme.fsLabel
+                                                font.bold: outlineRow.level === 0 || outlineRow.current
                                                 elide: Text.ElideRight
-                                                leftPadding: Theme.s1 + outlineRow.level * Theme.s3
+                                                leftPadding: Theme.s2 + outlineRow.level * Theme.s3
                                                 verticalAlignment: Text.AlignVCenter
                                             }
                                             onClicked: reader.goToPage(outlineRow.page)
@@ -379,8 +456,8 @@ ApplicationWindow {
                             }
 
                             ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
+                                SplitView.fillWidth: true
+                                SplitView.minimumWidth: 280
                                 spacing: Theme.s2
 
                             Item {
@@ -404,7 +481,16 @@ ApplicationWindow {
                                     function zoom(f) {
                                         renderScale = Math.max(0.2, Math.min(5, renderScale * f))
                                     }
-                                    onWidthChanged: if (doc.status === PdfDocument.Ready) fitWidth()
+                                    onWidthChanged: {
+                                        if (doc.status === PdfDocument.Ready && width > 0) {
+                                            const page = currentPage
+                                            fitWidth()
+                                            Qt.callLater(function() {
+                                                if (reader.currentPage !== page)
+                                                    reader.goToPage(page)
+                                            })
+                                        }
+                                    }
                                 }
 
                                 // ----- empty / working / loading / error overlay -----
@@ -552,16 +638,28 @@ ApplicationWindow {
                     }
                 }
 
-                // ----- collapsible prompt inspector -----
+                // ----- collapsible, resizable prompt inspector -----
                 Rectangle {
-                    Layout.fillWidth: true
+                    id: promptPanel
+                    objectName: "promptPanel"
+                    SplitView.fillWidth: true
+                    SplitView.preferredHeight: win.promptOpen ? win.promptHeight
+                        : promptHeader.implicitHeight + Theme.s4 * 2
+                    SplitView.minimumHeight: win.promptOpen ? 140
+                        : promptHeader.implicitHeight + Theme.s4 * 2
+                    SplitView.maximumHeight: win.promptOpen ? Math.max(240, win.height * 0.55)
+                        : promptHeader.implicitHeight + Theme.s4 * 2
                     radius: Theme.rLg
                     color: Theme.surface
                     border.width: 1
                     border.color: Theme.border
-                    implicitHeight: win.promptOpen ? 190 : promptHeader.implicitHeight + Theme.s4 * 2
                     clip: true
-                    Behavior on implicitHeight { NumberAnimation { duration: 120 } }
+                    onHeightChanged: {
+                        if (win.promptOpen && visible && height >= 140) {
+                            win.promptHeight = height
+                            layoutTimer.restart()
+                        }
+                    }
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: Theme.s4
@@ -668,7 +766,7 @@ ApplicationWindow {
         edge: Qt.LeftEdge
         padding: Theme.s4
         background: Rectangle { color: Theme.surfaceSunken }
-        contentItem: SideRail { app: sf }
+        contentItem: SideRail { app: sf; persistLayout: false }
     }
     onWidthChanged: if (!narrow) narrowRail.close()
 
@@ -744,11 +842,19 @@ ApplicationWindow {
                 font.pixelSize: Theme.fsLabel
                 wrapMode: Text.Wrap
             }
-            AppButton {
-                text: "Close"
-                variant: "primary"
-                Layout.alignment: Qt.AlignRight
-                onClicked: settings.close()
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.s2
+                AppButton {
+                    text: "Reset workspace layout"
+                    onClicked: { win.resetWorkspace(); settings.close() }
+                }
+                Item { Layout.fillWidth: true }
+                AppButton {
+                    text: "Close"
+                    variant: "primary"
+                    onClicked: settings.close()
+                }
             }
         }
     }

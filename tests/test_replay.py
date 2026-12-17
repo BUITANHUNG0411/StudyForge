@@ -28,7 +28,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "4")
+        self.assertEqual(stages.PROMPT_VERSION, "5")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
@@ -74,7 +74,7 @@ class ReplayCToElf(unittest.TestCase):
             self.assertIn("Mục lục", second)
             self.assertIn("→", full)
             self.assertIn("(tiếp theo)", full)
-            self.assertGreaterEqual(full.count("AI-generated, unverified"), 35)
+            self.assertGreaterEqual(full.count("AI-generated, chưa kiểm chứng"), 35)
             for url in ("https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html",
                         "https://www.st.com/resource/en/programming_manual/cd00228163.pdf"):
                 self.assertIn(url.replace("https://", "").split("/")[0], full)
@@ -83,19 +83,33 @@ class ReplayCToElf(unittest.TestCase):
             except ImportError:
                 PdfReader = None
             if PdfReader is not None:
+                from render.latex import plain_title
                 reader = PdfReader(str(pdf))
-                titles = []
-                def flatten(items):
+                flat = []
+                def flatten(items, depth=0):
                     for item in items:
                         if isinstance(item, list):
-                            flatten(item)
+                            flatten(item, depth + 1)
                         else:
-                            titles.append(str(item.title))
+                            flat.append((depth, str(item.title), reader.get_destination_page_number(item) + 1))
                 flatten(reader.outline)
-                self.assertEqual(len(titles), 60)
-                self.assertEqual(len(set(titles)), 60)
-                self.assertEqual(titles[0], "Bài 02. Từ mã C đến ELF và BIN")
+                # The original Markdown tree (68 headings) drives body/TOC/bookmarks,
+                # restoring the 8 omitted parent headings and their hierarchy.
+                self.assertEqual(len(flat), 68)
+                expected = outline
+                self.assertEqual([t for _, t, _ in flat],
+                                 [plain_title(h["title"]) for h in expected])
+                self.assertEqual([d for d, _, _ in flat],
+                                 [h["level"] - 1 for h in expected])
+                self.assertTrue(all(pg >= 4 for _, _, pg in flat))
+                for parent in ("1. Chuẩn bị Terminal và thư mục", "3. Preprocess: xử lý header và macro",
+                               "4. Compile: chuyển C thành assembly", "5. Assemble: tạo object từ assembly",
+                               "6. Startup và linker script", "7. Link: tạo ELF và MAP từ ba object",
+                               "8. Tạo và đọc BIN", "9. Tổng hợp trước khi sang phần mở rộng"):
+                    self.assertIn(parent, [t for _, t, _ in flat])
+                named = reader.named_destinations
                 internal, external = 0, set()
+                internal_dest_pages = set()
                 for page in reader.pages:
                     for annot in page.get("/Annots") or []:
                         obj = annot.get_object()
@@ -105,6 +119,11 @@ class ReplayCToElf(unittest.TestCase):
                                 external.add(str(action["/URI"]))
                             else:
                                 internal += 1
-                self.assertGreaterEqual(internal, 60)
+                                dest = action.get("/D") if action else obj.get("/Dest")
+                                if dest is not None and str(dest) in named:
+                                    internal_dest_pages.add(reader.get_destination_page_number(named[str(dest)]) + 1)
+                self.assertGreaterEqual(internal, 68)
+                # Every bookmark destination page is reachable by a clickable internal link.
+                self.assertTrue({pg for _, _, pg in flat}.issubset(internal_dest_pages))
                 self.assertEqual(len(external), 9)
                 self.assertIn("https://www.st.com/resource/en/programming_manual/cd00228163.pdf", external)

@@ -7,9 +7,12 @@ from render.process import run
 MARK = "AI-generated, unverified"
 
 DEFAULT_COLORS = {
-    "heading": "#1E293B", "text": "#1E293B", "muted": "#64748B", "blue": "#2563EB",
-    "teal": "#0F766E", "amber": "#92400E", "red": "#DC2626", "border": "#E2E8F0",
-    "code_bg": "#F8FAFC", "light": "#F1F5F9",
+    "paper": "#FFFFFF", "heading": "#1E293B", "text": "#1E293B", "muted": "#64748B",
+    "blue": "#2563EB", "teal": "#0F766E", "amber": "#92400E", "amber_light": "#FBBF24",
+    "red": "#DC2626", "border": "#CBD5E1", "code_bg": "#E8EEF6", "code_header": "#D5DFEC",
+    "terminal_bg": "#17212E", "terminal_header": "#253244", "terminal_cmd": "#F1F5F9",
+    "terminal_out": "#CBD5E1", "concept_bg": "#E7F2F0", "table_border": "#94A3B8",
+    "light": "#F1F5F9",
 }
 
 LABELS = {
@@ -26,6 +29,9 @@ LABELS = {
         "supplement": "Giải thích bổ sung",
         "placeholder": "Sơ đồ thay thế",
         "language": "Ngôn ngữ",
+        "terminal": "Terminal",
+        "marker": "AI-generated, chưa kiểm chứng",
+        "illustrative": "Ví dụ minh họa, chưa chạy",
     },
     "en": {
         "doc_type": "Technical Study Document",
@@ -40,6 +46,9 @@ LABELS = {
         "supplement": "Supplementary explanation",
         "placeholder": "Diagram placeholder",
         "language": "Language",
+        "terminal": "Terminal",
+        "marker": "AI-generated, unverified",
+        "illustrative": "Illustrative, not executed",
     },
 }
 
@@ -59,24 +68,38 @@ def esc_text(s):
 
 
 def esc_breakable(s):
-    """Escape text and add zero-width break opportunities after technical separators,
-    before CamelCase boundaries and inside long identifiers/hex literals."""
+    """Escape text and add break opportunities only inside long technical tokens,
+    avoiding awkward breaks in short identifiers while keeping long ones contained."""
     out = []
+    # Token spans define whether separator/CamelCase breaks are warranted.
+    spans = []
+    for m in re.finditer(r"\S+", s):
+        spans.append((m.start(), m.end()))
+    def token_len_at(pos):
+        for a, b in spans:
+            if a <= pos < b:
+                return b - a
+        return 0
     for idx, c in enumerate(s):
         out.append(_TEXT_SYMBOLS.get(c, esc(c)))
-        if c in "_./:-,;()=":
+        if c.isspace():
+            continue
+        tlen = token_len_at(idx)
+        if c == "/":
             out.append(r"\allowbreak{}")
-        elif idx > 0 and c.isupper() and s[idx - 1].islower():
+        elif c in "_.,:;()=" and tlen >= 16 and not (c in ";.," and (idx + 1 == len(s) or s[idx + 1].isspace())):
             out.append(r"\allowbreak{}")
-        elif idx > 0 and idx % 6 == 0 and c.isalnum() and s[idx - 1].isalnum():
-            # Only add an interior break for long uninterrupted alphanumeric runs.
+        elif idx > 0 and c.isupper() and s[idx - 1].islower() and tlen >= 18:
+            out.append(r"\allowbreak{}")
+        elif idx > 0 and c.isalnum() and s[idx - 1].isalnum():
             start = idx
-            while start > 0 and (s[start - 1].isalnum() or s[start - 1] in "_-."):
+            while start > 0 and not s[start - 1].isspace():
                 start -= 1
             end = idx
-            while end < len(s) and (s[end].isalnum() or s[end] in "_-."):
+            while end < len(s) and not s[end].isspace():
                 end += 1
-            if end - start >= 12:
+            run = s[start:end]
+            if len(run) >= 24 and not any(ch in run for ch in "_./-:") and (idx - start) % 10 == 0:
                 out.append(r"\allowbreak{}")
     return "".join(out)
 
@@ -91,6 +114,10 @@ def _strip_markdown(s):
 
 def plain_title(s):
     return _strip_markdown(s).strip()
+
+
+def _heading_key(s):
+    return " ".join(plain_title(str(s)).split())
 
 
 def _url_latex(url):
@@ -326,8 +353,10 @@ class Renderer:
         self.tex_dir = self.out / "tex"; self.tex_dir.mkdir(parents=True, exist_ok=True)
         self.manifest, self.warnings = [], []
         self.labels = LABELS.get(lang, LABELS["en"])
+        self.mark = self.labels["marker"]
         self._heading_counter = 0
         self._last_heading = None
+        self._current_level = 0
         meta = {}
         meta_path = self.out / "meta.json"
         try:
@@ -341,13 +370,8 @@ class Renderer:
         self.fontpre = ""
         self._colors = self._palette()
         self._source_levels = {}
-        for item in source_outline or []:
-            if not isinstance(item, dict):
-                continue
-            title = " ".join(plain_title(str(item.get("title", ""))).split())
-            level = item.get("level")
-            if title and isinstance(level, int) and not isinstance(level, bool) and 1 <= level <= 6:
-                self._source_levels.setdefault(title, level)
+        self._source_outline, self._plan_before, self._matched_blocks, self._source_keys = self._build_outline_plan(
+            blocks, source_outline)
 
     def _palette(self):
         given = self.cfg.get("render", {}).get("colors", {}) if isinstance(self.cfg, dict) else {}
@@ -359,35 +383,90 @@ class Renderer:
             out[key] = value[1:].upper()
         return out
 
+    def _build_outline_plan(self, blocks, source_outline):
+        """Reconcile blocks with the canonical Markdown outline. Existing blocks may
+        lack level/heading metadata; duplicate titles are matched by occurrence in
+        source order. Missing parent headings are inserted before the next matched
+        section, and all headings emit body/TOC/bookmark from the same plan."""
+        headings, stack = [], []
+        for pos, item in enumerate(source_outline or []):
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title", "")).strip()
+            level = item.get("level")
+            if not title or not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 6:
+                continue
+            parent = item.get("parent")
+            if not isinstance(parent, int) or isinstance(parent, bool) or parent >= pos:
+                parent = stack[-1] if stack else None
+            while stack and headings[stack[-1]]["level"] >= level:
+                stack.pop()
+            node = {"index": pos, "key": f"h{pos}", "title": title, "level": level, "parent": parent}
+            headings.append(node)
+            stack.append(len(headings) - 1)
+        keys = [_heading_key(h["title"]) for h in headings]
+        for h, key in zip(headings, keys):
+            self._source_levels.setdefault(key, h["level"])
+        matched, block_heading, cursor = {}, {}, 0
+        for bi, block in enumerate(blocks):
+            if not isinstance(block, dict):
+                continue
+            title = block.get("title")
+            if not isinstance(title, str) or not title.strip():
+                continue
+            key = _heading_key(title)
+            j = cursor
+            while j < len(headings) and keys[j] != key:
+                j += 1
+            if j < len(headings):
+                matched[j] = bi
+                block_heading[bi] = headings[j]
+                cursor = j + 1
+        plan = {}
+        if matched:
+            for j, h in enumerate(headings):
+                if j in matched:
+                    plan.setdefault(matched[j], []).append((j, h))
+            for j, h in enumerate(headings):
+                if j in matched:
+                    continue
+                target = next((matched[k] for k in sorted(matched) if k > j), len(blocks))
+                plan.setdefault(target, []).append((j, h))
+            for target in plan:
+                plan[target].sort(key=lambda pair: pair[0])
+        return headings, {k: [h for _, h in v] for k, v in plan.items()}, block_heading, set(keys)
+
     def badge(self, b):
         if b["provenance"] == "source":
             return ""
-        return r"\textcolor{sfamber}{\sffamily\footnotesize " + MARK + "}"
+        return self.marker()
 
     def marker(self, dark=False):
-        return r"\textcolor{sfamber}{\sffamily\footnotesize " + MARK + "}"
+        color = "sfamberlight" if dark else "sfamber"
+        return r"\textcolor{" + color + r"}{\sffamily\footnotesize " + esc_text(self.mark) + "}"
 
-    def _verbatim_command(self, name, text, lang=None):
+    def _verbatim_command(self, name, text, lang=None, color=None):
         text = text.replace("\r\n", "\n")
         fname = name
         (self.tex_dir / fname).write_text(text, encoding="utf-8")
         hl = highlight_text(text, lang) if lang else None
+        formatcom = (rf"formatcom=\color{{{color}}}," if color else "")
         if hl is None:
-            return rf"\VerbatimInput[breaklines=true,breakanywhere=true,fontsize=\small]{{{fname}}}" + "\n"
+            return rf"\VerbatimInput[{formatcom}breaklines=true,breakanywhere=true,fontsize=\small]{{{fname}}}" + "\n"
         hl_name = fname + ".hl"
         (self.tex_dir / hl_name).write_text(hl, encoding="utf-8")
-        return (rf"\VerbatimInput[commandchars=\\\{{\}},breaklines=true,breakanywhere=true,fontsize=\small]{{{hl_name}}}"
+        return (rf"\VerbatimInput[{formatcom}commandchars=\\\{{\}},breaklines=true,breakanywhere=true,fontsize=\small]{{{hl_name}}}"
                 + "\n")
 
-    def listing(self, name, text, lang=None):
+    def listing(self, name, text, lang=None, color=None):
         """Preserve source in a .txt artifact and emit safe literal Verbatim (highlighted when supported)."""
-        return self._verbatim_command(name, text, lang)
+        return self._verbatim_command(name, text, lang, color)
 
     def placeholder(self, b, why):
         warning = f"{b['id']}: diagram degraded to placeholder ({why})"
         self.warnings.append(warning)
         self.log("WARNING: " + warning)
-        title = self.labels["placeholder"]
+        title = esc_text(self.labels["placeholder"])
         if b.get("provenance", "source") != "source":
             title += r" \textperiodcentered\ " + self.marker()
         caption = inline(b.get("caption", ""), breakable=True)
@@ -422,11 +501,11 @@ class Renderer:
                 if r.returncode != 0 or not dst.exists(): return self.placeholder(b, "SVG conversion failed")
             else:
                 dst = src
-            marker = (r"{\sffamily\footnotesize " + self.marker() + "}") if b.get("provenance", "source") != "source" else ""
+            marker = (self.marker()) if b.get("provenance", "source") != "source" else ""
             return (r"\begin{figure}[H]\centering" + "\n"
-                    + r"\includegraphics[width=0.92\linewidth,height=0.40\textheight,keepaspectratio]{" + dst.name + "}" + "\n"
-                    + r"\caption*{" + inline(b["caption"], breakable=True) + "}" + "\n"
-                    + (marker + "\n" if marker else "")
+                    + r"\fcolorbox{sfborder}{sfpaper}{\includegraphics[width=0.95\linewidth,height=0.46\textheight,keepaspectratio]{" + dst.name + "}}" + "\n"
+                    + r"\caption*{\textcolor{sfheading}{" + inline(b["caption"], breakable=True) + "}}" + "\n"
+                    + (marker + r"\par" + "\n" if marker else "")
                     + r"\end{figure}" + "\n")
         # tikz: compile in isolation so one bad diagram cannot fail the build
         d = self.tex_dir / ("tikz_" + b["id"]); d.mkdir(exist_ok=True)
@@ -448,11 +527,13 @@ class Renderer:
                 (d / f"attempt{attempt}.log").write_text(str(exc), encoding="utf-8")
         else:
             return self.placeholder(b, "TikZ failed after two compile attempts")
-        marker = (r"{\sffamily\footnotesize " + self.marker() + "}") if b.get("provenance", "source") != "source" else ""
+        marker = (self.marker()) if b.get("provenance", "source") != "source" else ""
         return (r"\begin{figure}[H]\centering" + "\n"
-                + r"\includegraphics[width=0.92\linewidth,height=0.40\textheight,keepaspectratio]{tikz_" + b["id"] + r"/d.pdf}" + "\n"
-                + r"\caption*{" + inline(b["caption"], breakable=True) + "}" + "\n"
-                + (marker + "\n" if marker else "") + r"\end{figure}" + "\n")
+                + r"\includegraphics[width=0.95\linewidth,height=0.46\textheight,keepaspectratio]{tikz_" + b["id"] + r"/d.pdf}" + "\n"
+                + r"\caption*{\textcolor{sfheading}{" + inline(b["caption"], breakable=True) + "}}" + "\n"
+                + (marker + r"\par" + "\n" if marker else "") + r"\end{figure}" + "\n")
+
+    _TOC_BY_LEVEL = {1: "chapter", 2: "section", 3: "subsection", 4: "subsubsection", 5: "paragraph", 6: "subparagraph"}
 
     def _heading_level(self, title, block=None):
         plain = plain_title(title)
@@ -464,44 +545,57 @@ class Renderer:
             if isinstance(candidate, int) and not isinstance(candidate, bool) and 1 <= candidate <= 6:
                 level = candidate
         if level is None:
-            level = self._source_levels.get(" ".join(plain.split()))
+            level = self._source_levels.get(_heading_key(plain))
         if level is not None:
-            if level <= 2:
-                return 1
-            if level == 3:
-                return 2
-            return 3
-        # Backward-compatible heuristic for older block lists without source levels.
+            return level
         if re.match(r"^(?:\d+\.\d+\.\d+|[A-Z]\.\d+\.\d+)\.?\s", plain):
-            return 3
+            return 4
         if re.match(r"^(?:\d+\.\d+|[A-Z]\.\d+)\.?\s", plain):
-            return 2
-        return 1
+            return 3
+        return 2
+
+    def _emit_heading(self, title, source_level, need_lines=4):
+        plain = plain_title(title)
+        if plain and self.doc_title and _heading_key(plain) == _heading_key(self.doc_title):
+            return ""
+        source_level = max(1, min(6, int(source_level)))
+        self._heading_counter += 1
+        self._current_level = source_level
+        formatted = inline(title, breakable=True)
+        plain_esc = esc(plain)
+        toc = self._TOC_BY_LEVEL[source_level]
+        need = max(2, min(18, int(need_lines)))
+        header_plain = plain if len(plain) <= 56 else plain[:53].rstrip() + "..."
+        mark = (r"\markright{" + esc(header_plain) + "}" + "\n") if source_level <= 2 else ""
+        pre = (r"\par\Needspace{" + str(need) + r"\baselineskip}\vspace{"
+               + {1: "1.1", 2: "1.0", 3: "0.9", 4: "0.8"}.get(source_level, "0.7") + "em}\n"
+               + r"\phantomsection" + "\n"
+               + r"\addcontentsline{toc}{" + toc + "}{" + formatted + "}\n" + mark)
+        if source_level == 1:
+            body = (r"{\color{sfheading}\sffamily\bfseries\fontsize{16}{20}\selectfont " + formatted + r"\par}" + "\n"
+                    + r"\nopagebreak\noindent{\color{sfblue}\rule{1.15cm}{1.2pt}}\par\nopagebreak\vspace{0.48em}\nopagebreak" + "\n")
+        elif source_level == 2:
+            body = (r"{\color{sfheading}\sffamily\bfseries\fontsize{14}{18}\selectfont " + formatted + r"\par}" + "\n"
+                    + r"\nopagebreak\vspace{0.4em}\nopagebreak" + "\n")
+        elif source_level == 3:
+            body = (r"{\color{sfheading}\sffamily\bfseries\fontsize{12.5}{16}\selectfont " + formatted + r"\par}" + "\n"
+                    + r"\nopagebreak\vspace{0.34em}\nopagebreak" + "\n")
+        elif source_level == 4:
+            body = (r"{\color{sfheading}\sffamily\bfseries\fontsize{11.4}{14}\selectfont " + formatted + r"\par}" + "\n"
+                    + r"\nopagebreak\vspace{0.28em}\nopagebreak" + "\n")
+        else:
+            body = (r"{\color{sfheading}\sffamily\bfseries\fontsize{10.8}{14}\selectfont " + formatted + r"\par}" + "\n"
+                    + r"\nopagebreak\vspace{0.22em}\nopagebreak" + "\n")
+        return pre + body
 
     def _heading(self, title, block=None):
         level = self._heading_level(title, block)
         if level == 0:
             return ""
-        self._heading_counter += 1
-        formatted = inline(title, breakable=True)
-        plain = esc(plain_title(title))
-        if level == 1:
-            return (r"\par\vspace{1.05em}" + "\n" + r"\phantomsection" + "\n"
-                    + r"\addcontentsline{toc}{section}{" + formatted + "}" + "\n"
-                    + r"\markright{" + plain + "}" + "\n"
-                    + r"{\color{sfheading}\sffamily\bfseries\fontsize{15}{19}\selectfont " + formatted + r"\par}" + "\n"
-                    + r"\nopagebreak\noindent{\color{sfblue}\rule{1.05cm}{1.1pt}}\par\nopagebreak\vspace{0.5em}\nopagebreak" + "\n")
-        if level == 2:
-            return (r"\par\vspace{0.9em}" + "\n" + r"\phantomsection" + "\n"
-                    + r"\addcontentsline{toc}{subsection}{" + formatted + "}" + "\n"
-                    + r"\markright{" + plain + "}" + "\n"
-                    + r"{\color{sfheading}\sffamily\bfseries\fontsize{12.5}{16}\selectfont " + formatted + r"\par}" + "\n"
-                    + r"\nopagebreak\vspace{0.38em}\nopagebreak" + "\n")
-        return (r"\par\vspace{0.75em}" + "\n" + r"\phantomsection" + "\n"
-                + r"\addcontentsline{toc}{subsubsection}{" + formatted + "}" + "\n"
-                + r"\markright{" + plain + "}" + "\n"
-                + r"{\color{sfheading}\sffamily\bfseries\fontsize{11}{14}\selectfont " + formatted + r"\par}" + "\n"
-                + r"\nopagebreak\vspace{0.28em}\nopagebreak" + "\n")
+        return self._emit_heading(title, level, 4)
+
+    def _canonical_heading(self, h, need_lines=4):
+        return self._emit_heading(h["title"], h["level"], need_lines)
 
     def _table(self, b):
         header = [str(h) for h in b["header"]]
@@ -509,19 +603,19 @@ class Renderer:
         n = len(header)
         if n == 0:
             return ""
-        maxlens = []
+        maxlens, avglens = [], []
         for i in range(n):
             values = [plain_title(header[i])] + [plain_title(r[i]) for r in rows if i < len(r)]
             maxlens.append(max([len(v) for v in values] + [4]))
-        weights = [max(8, min(76, l)) for l in maxlens]
+            avglens.append(max([len(v) for v in values] + [4]))
+        weights = [max(9, min(64, int(0.65 * ml + 0.35 * al))) for ml, al in zip(maxlens, avglens)]
         fracs = [w / sum(weights) for w in weights]
-        min_frac = 0.12 if n >= 6 else (0.14 if n == 5 else (0.11 if n == 4 else (0.18 if n == 2 else 0.15)))
-        fracs = [max(min_frac, min(0.82 if n == 2 else 0.55, f)) for f in fracs]
+        min_frac = 0.12 if n >= 6 else (0.14 if n == 5 else (0.12 if n == 4 else (0.27 if n == 2 else 0.15)))
+        fracs = [max(min_frac, min(0.78 if n == 2 else 0.55, f)) for f in fracs]
         scale = sum(fracs)
         fracs = [f / scale for f in fracs]
-        # xcolor[table] is used; each p column subtracts its own padding and rule share.
         specs = "|" + "|".join(
-            r">{\RaggedRight\arraybackslash}p{\dimexpr " + f"{f:.4f}" + r"\linewidth-8.6pt\relax}"
+            r">{\RaggedRight\arraybackslash}p{\dimexpr " + f"{f:.4f}" + r"\linewidth-8.8pt\relax}"
             for f in fracs) + "|"
         def cell(s, head=False):
             body = inline(s, breakable=True)
@@ -529,31 +623,40 @@ class Renderer:
                 return r"\textcolor{sfheading}{\sffamily\bfseries " + body + "}"
             return body
         def header_row():
-            return (r"\rowcolor{sflight} " + " & ".join(cell(h, True) for h in header) + r" \\ \hline")
+            return (r"\rowcolor{sfcodeheader} " + " & ".join(cell(h, True) for h in header) + r" \\ \hline")
         table_font = r"\footnotesize" if n >= 5 else r"\small"
-        lines = [r"{" + table_font + r"\renewcommand{\arraystretch}{1.28}\setlength{\tabcolsep}{4pt}\arrayrulecolor{sfborder}",
-                 r"\begin{longtable}{" + specs + "}",
-                 r"\hline", header_row(), r"\endfirsthead",
-                 r"\hline", header_row(), r"\endhead",
-                 r"\hline", r"\endfoot",
-                 r"\hline", r"\endlastfoot"]
+        common = (r"{" + table_font + r"\renewcommand{\arraystretch}{1.3}\setlength{\tabcolsep}{4pt}"
+                  + r"\arrayrulecolor{sftableborder}\setlength{\arrayrulewidth}{0.5pt}")
+        body_lines = []
         for idx, row in enumerate(rows):
-            bg = r"\rowcolor{sfcodebg}" if idx % 2 == 1 else r"\rowcolor{white}"
+            bg = r"\rowcolor{sflight}" if idx % 2 == 1 else r"\rowcolor{white}"
             cells = [inline(row[i], breakable=True) if i < len(row) else "" for i in range(n)]
-            lines.append(bg + "{} " + " & ".join(cells) + r" \\ \hline")
-        lines.append(r"\end{longtable}}")
+            body_lines.append(bg + "{} " + " & ".join(cells) + r" \\ \hline")
+        short = len(rows) <= 10
+        if short:
+            lines = [common, r"\noindent\begin{minipage}{\linewidth}", r"\begin{tabular}{" + specs + "}",
+                     r"\hline", header_row()] + body_lines + [r"\end{tabular}", r"\end{minipage}\par}"]
+        else:
+            lines = [common, r"\begin{longtable}{" + specs + "}",
+                     r"\hline", header_row(), r"\endfirsthead",
+                     r"\hline", header_row(), r"\endhead",
+                     r"\hline", r"\endfoot",
+                     r"\hline", r"\endlastfoot"] + body_lines + [r"\end{longtable}}"]
         s = "\n".join(lines) + "\n"
         if b["provenance"] != "source":
-            s += r"\noindent{\sffamily\footnotesize " + self.marker() + r"}\par\smallskip" + "\n"
+            s += r"\noindent" + self.marker() + r"\par\smallskip" + "\n"
         return s
 
-    def block(self, b):
+    def block(self, b, suppress_title=False):
         t, s = b["type"], ""
         title = b.get("title")
-        if title:
-            level = self._heading_level(title, b)
-            if level != 0 and title != self._last_heading:
-                s += self._heading(title, b)
+        if title and not suppress_title:
+            key = _heading_key(title)
+            if key not in self._source_keys and title != self._last_heading:
+                level = b.get("level")
+                if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 6:
+                    level = min(6, (self._current_level or 1) + 1)
+                s += self._emit_heading(title, level, 4)
                 self._last_heading = title
         if t == "heading":
             pass
@@ -561,9 +664,11 @@ class Renderer:
             body = render_text(b["text"])
             if b["provenance"] != "source":
                 title_text = self.labels["supplement"] if t == "theory" else self.labels["note"]
-                s += r"\begin{sfconceptbox}{" + esc_text(title_text) + r" \textperiodcentered\ " + self.marker() + "}\n" + body + "\n" + r"\end{sfconceptbox}" + "\n"
+                s += (r"\begin{sfconceptbox}{" + esc_text(title_text) + r" \textperiodcentered\ " + self.marker()
+                      + "}\n" + body + "\n" + r"\end{sfconceptbox}" + "\n")
             elif t == "note":
-                s += r"\begin{sfnotebox}{" + esc_text(self.labels["note"]) + "}\n" + body + "\n" + r"\end{sfnotebox}" + "\n"
+                s += (r"\begin{sfnotebox}{" + esc_text(self.labels["note"]) + "}\n" + body + "\n"
+                      + r"\end{sfnotebox}" + "\n")
             else:
                 s += body + "\n\n"
         elif t == "code":
@@ -580,37 +685,51 @@ class Renderer:
             lines = len(str(b.get("text", "")).splitlines())
             env = "sfcodebox" if lines > 18 else "sfcodeboxu"
             s += r"\begin{" + env + "}{" + header + "}\n"
-            s += self.listing(f"{b['id']}.txt", b["text"], lang)
+            s += self.listing(f"{b['id']}.txt", b["text"], lang, "sftext")
             s += r"\end{" + env + "}" + "\n"
         elif t == "terminal":
             shell = str(b.get("shell", ""))
             total_lines = len(str(b.get("input", "")).splitlines()) + len(str(b.get("output", "")).splitlines())
             env = "sfterminalbox" if total_lines > 12 else "sfterminalboxu"
-            s += r"\begin{" + env + "}{" + esc_text(shell) + "}\n"
-            input_label = esc_text(self.labels["input"]) + " (" + esc_text(shell) + ")"
+            generated = b["provenance"] != "source"
+            header = esc_text(shell) if shell.strip() else esc_text(self.labels["terminal"])
+            if generated:
+                header += r"\hfill " + self.marker(dark=True)
+            s += r"\begin{" + env + "}{" + header + "}\n"
+            input_label = esc_text(self.labels["input"])
             if shell.lower() in {"powershell", "pwsh", "cmd", "bat", "batch"}:
                 input_label += r" \textperiodcentered\ " + esc_text(self.labels["needs_verification"])
-            s += r"\sflabel{sfblue}{" + input_label + "}\n"
-            s += self.listing(f"{b['id']}_in.txt", b["input"])
-            s += r"\par\vspace{2.5pt}\noindent{\color{sfborder}\rule{\linewidth}{0.35pt}}\par\vspace{2.5pt}" + "\n"
-            generated = b["provenance"] != "source"
-            out_label = esc_text(self.labels["output"])
-            if generated:
-                s += (r"\par\noindent{\sffamily\footnotesize\bfseries\color{sfteal}" + out_label
-                      + r"}\hfill{\sffamily\footnotesize\color{sfamber}" + MARK + r"}\par\nopagebreak\vspace{1pt}" + "\n")
-            else:
-                s += r"\sflabel{sfteal}{" + out_label + "}\n"
+            s += r"\sflabel{sfterminalcmd}{" + input_label + "}\n"
+            s += self.listing(f"{b['id']}_in.txt", b["input"], color="sfterminalcmd")
+            s += r"\par\vspace{2.5pt}\noindent{\color{sfterminalout!35}\rule{\linewidth}{0.35pt}}\par\vspace{2.5pt}" + "\n"
+            out_label = esc_text(self.labels["illustrative"] if generated else self.labels["output"])
+            s += r"\sflabel{sfterminalout}{" + out_label + "}\n"
             if b["output"].strip():
-                s += self.listing(f"{b['id']}_out.txt", b["output"])
+                s += self.listing(f"{b['id']}_out.txt", b["output"], color="sfterminalout")
             else:
-                s += r"{\sffamily\small\color{sfmuted}" + esc_text(self.labels["no_output"]) + "}\n"
+                s += r"{\sffamily\small\color{sfterminalout}" + esc_text(self.labels["no_output"]) + "}\n"
             s += r"\end{" + env + "}" + "\n"
         elif t == "table":
             s += self._table(b)
         elif t == "diagram":
             s += self.diagram(b)
-        self.manifest.append({"id": b["id"], "type": t, "provenance": b["provenance"], "badged": MARK in s})
+        self.manifest.append({"id": b["id"], "type": t, "provenance": b["provenance"], "badged": self.mark in s})
         return s + "\n"
+
+    def _block_need_lines(self, b):
+        t = b.get("type")
+        if t == "table":
+            rows = len(b.get("rows") or []) if isinstance(b.get("rows"), list) else 4
+            return min(18, int(rows * 1.35) + 3) if rows <= 10 else 4
+        if t == "code":
+            lines = len(str(b.get("text", "")).splitlines())
+            return min(18, lines + 2) if lines <= 18 else 4
+        if t == "terminal":
+            lines = len(str(b.get("input", "")).splitlines()) + len(str(b.get("output", "")).splitlines())
+            return min(18, lines + 3) if lines <= 12 else 4
+        if t == "diagram":
+            return 11
+        return 4
 
     def build(self, title):
         self.doc_title = title
@@ -629,9 +748,18 @@ class Renderer:
         sanspre = rf"\setsansfont{{{sname}}}{sopt}" + "\n" + rf"\newfontfamily\symfont{{{symname}}}{symopt}"
         body_parts = [self._doc_entry(title)]
         for index, original in enumerate(self.blocks):
+            heads = self._plan_before.get(index, [])
+            if heads:
+                need = self._block_need_lines(original)
+                for pos, heading in enumerate(heads):
+                    body_parts.append(self._canonical_heading(heading, need if pos == 0 else 3))
             b = dict(original, id=f"block{index:04d}")
-            body_parts.append(self.block(b))
+            title_key = _heading_key(original.get("title")) if isinstance(original.get("title"), str) else ""
+            suppress = index in self._matched_blocks or (title_key and title_key in self._source_keys)
+            body_parts.append(self.block(b, suppress_title=suppress))
             self.manifest[-1]["id"] = original["id"]
+        for pos, heading in enumerate(self._plan_before.get(len(self.blocks), [])):
+            body_parts.append(self._canonical_heading(heading, 3 if pos else 5))
         body = "".join(body_parts)
         if any(m["provenance"] != "source" and not m["badged"] for m in self.manifest):
             raise ValueError("missing provenance marker")
@@ -640,11 +768,18 @@ class Renderer:
         labels = self.labels
         colors = "".join(rf"\definecolor{{sf{k.replace('_', '')}}}{{HTML}}{{{v}}}" for k, v in self._colors.items())
         source_line = ""
+        source_box = ""
         if self.source_file:
             source_line = (r"{\sffamily\small\color{sfmuted}" + esc_text(labels["source_file"]) + r":\quad"
                            + r"{\ttfamily\color{sfheading}" + esc_breakable(self.source_file) + r"}}\par")
+            source_box = (r"\noindent\begin{tcolorbox}[colback=sfcodebg,colframe=sfcodebg,boxrule=0pt,arc=2pt,"
+                          r"left=8pt,right=8pt,top=5pt,bottom=5pt,width=\linewidth]" + "\n" + source_line
+                          + "\n" + r"\end{tcolorbox}")
+        short_title = plain_title(title)
+        if len(short_title) > 52:
+            short_title = short_title[:49].rstrip() + "..."
         pre = r"""\documentclass[11pt,a4paper,oneside]{report}
-\usepackage[margin=2.15cm,top=2.35cm,bottom=2.2cm,headheight=24pt,headsep=0.42cm,footskip=0.95cm]{geometry}
+\usepackage[margin=2.1cm,top=2.35cm,bottom=2.2cm,headheight=24pt,headsep=0.42cm,footskip=0.95cm]{geometry}
 \usepackage{fontspec}\usepackage{polyglossia}\setmainlanguage{@@LANG@@}
 \setmainfont{@@TNAME@@}@@TOPT@@
 \setmonofont{@@MNAME@@}@@MOPT@@
@@ -652,37 +787,37 @@ class Renderer:
 \usepackage[table]{xcolor}\usepackage{graphicx}\usepackage{longtable}\usepackage{array}\usepackage{ragged2e}
 \usepackage{fvextra}\usepackage{tcolorbox}\tcbuselibrary{breakable}
 \usepackage{tikz}\usepackage{float}\usepackage{caption}\usepackage{titletoc}\usepackage{titlesec}
-\usepackage{hyperref}\usepackage{xurl}
+\usepackage{hyperref}\usepackage{xurl}\usepackage{needspace}
 @@COLORS@@
 \newcommand{\SFtok}[2]{\textcolor{#1}{#2}}
 \hypersetup{colorlinks=true,linkcolor=sfblue,urlcolor=sfblue,citecolor=sfblue,
-  bookmarksdepth=3,bookmarksopen=true,pdftitle={@@PDFTITLE@@},pdfcreator={StudyForge}}
+  bookmarksdepth=5,bookmarksopen=true,pdftitle={@@PDFTITLE@@},pdfcreator={StudyForge}}
 \renewcommand{\contentsname}{@@CONTENTS@@}
-\renewcommand{\baselinestretch}{1.08}
+\renewcommand{\baselinestretch}{1.1}
 \setlength{\parindent}{0pt}\setlength{\parskip}{0.54em}\tolerance=2000\setlength{\emergencystretch}{3em}
 \clubpenalty=1000\widowpenalty=1000\displaywidowpenalty=1000\raggedbottom
-\captionsetup{font={small},textfont={color=sfmuted},justification=centering,skip=5pt,labelformat=empty}
+\captionsetup{font={small},textfont={color=sfheading},justification=centering,skip=6pt,labelformat=empty}
 \fvset{fontsize=\small,breaklines=true,breakanywhere=true,numbers=none}
 \newcommand{\sflabel}[2]{\par\noindent{\sffamily\footnotesize\bfseries\color{#1}#2}\par\nopagebreak\vspace{0.5pt}}
-\tcbset{sfcodebase/.style={colback=sfcodebg,colframe=sfborder,coltitle=sfheading,colbacktitle=sfcodebg,
+\tcbset{sfcodebase/.style={colback=sfcodebg,colframe=sftableborder,coltitle=sfheading,colbacktitle=sfcodeheader,
   fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.55em,
-  boxrule=0.5pt,arc=1.5pt,left=5pt,right=5pt,top=2pt,bottom=4pt,fontupper=\small},
-  sftermbase/.style={colback=sfcodebg,colframe=sfborder,coltitle=sfheading,colbacktitle=sfcodebg,
+  boxrule=0.5pt,arc=1.5pt,left=6pt,right=6pt,top=2pt,bottom=4pt,fontupper=\small\color{sftext}},
+  sftermbase/.style={colback=sfterminalbg,colframe=sfterminalheader,coltitle=sfterminalcmd,colbacktitle=sfterminalheader,
   fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.55em,
-  boxrule=0.55pt,arc=1.5pt,left=5pt,right=5pt,top=3pt,bottom=4pt,fontupper=\small}}
+  boxrule=0.55pt,arc=1.5pt,left=6pt,right=6pt,top=3pt,bottom=4pt,fontupper=\small\color{sfterminalcmd}}}
 \newtcolorbox{sfcodebox}[1]{breakable,sfcodebase,title={#1},
   title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}}}
 \newtcolorbox{sfcodeboxu}[1]{sfcodebase,title={#1}}
 \newtcolorbox{sfterminalbox}[1]{breakable,sftermbase,title={#1},
-  title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}}}
+  title after break={#1\ \textcolor{sfterminalout}{\normalfont\footnotesize (@@CONTINUED@@)}}}
 \newtcolorbox{sfterminalboxu}[1]{sftermbase,title={#1}}
-\newtcolorbox{sfnotebox}[1]{breakable,colback=sfteal!3,colframe=sfteal!40,coltitle=sfheading,
-  colbacktitle=sfteal!3,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
+\newtcolorbox{sfnotebox}[1]{breakable,colback=sfconceptbg,colframe=sfteal,coltitle=sfteal,
+  colbacktitle=sfconceptbg,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
   title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}},
   titlerule=0pt,before skip=0.35em,after skip=0.55em,boxrule=0.55pt,arc=1.5pt,
   left=7pt,right=7pt,top=3pt,bottom=4pt,fontupper=\small}
-\newtcolorbox{sfconceptbox}[1]{breakable,colback=sfamber!3,colframe=sfamber!35,coltitle=sfheading,
-  colbacktitle=sfamber!3,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
+\newtcolorbox{sfconceptbox}[1]{breakable,colback=sfconceptbg,colframe=sfamber,coltitle=sfamber,
+  colbacktitle=sfconceptbg,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
   title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}},
   titlerule=0pt,before skip=0.35em,after skip=0.55em,boxrule=0.55pt,arc=1.5pt,
   left=7pt,right=7pt,top=3pt,bottom=4pt,fontupper=\small}
@@ -694,19 +829,21 @@ class Renderer:
 \usepackage{fancyhdr}
 \pagestyle{fancy}
 \fancyhf{}
-\renewcommand{\headrulewidth}{0.35pt}
+\renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\headrule}{\hbox to\headwidth{\color{sfborder}\leaders\hrule height \headrulewidth\hfill}}
 \fancyhead[L]{\sffamily\footnotesize\color{sfmuted}\sfdocshort}
 \fancyhead[R]{\sffamily\footnotesize\color{sfmuted}\rightmark}
 \fancyfoot[C]{\sffamily\small\color{sfmuted}\thepage}
 \fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\sffamily\small\color{sfmuted}\thepage}\renewcommand{\headrulewidth}{0pt}}
-\setcounter{tocdepth}{3}
+\setcounter{tocdepth}{5}
 \titleformat{\chapter}[hang]{\sffamily\bfseries\color{sfheading}}{}{0pt}{\fontsize{20}{25}\selectfont}
 \titlespacing*{\chapter}{0pt}{0pt}{16pt}
 \titlecontents{chapter}[0pt]{\vspace{3pt}\sffamily\bfseries\color{sfheading}}{}{}{\hfill\color{sfmuted}\thecontentspage}[\vspace{2pt}]
 \titlecontents{section}[0pt]{\sffamily\bfseries\color{sfheading}}{}{}{\titlerule*[0.55pc]{.}\color{sfmuted}\thecontentspage}
 \titlecontents{subsection}[1.2em]{\small\sffamily\color{sfheading}}{}{}{\titlerule*[0.5pc]{.}\color{sfmuted}\thecontentspage}
-\titlecontents{subsubsection}[2.5em]{\small\sffamily\color{sfmuted}}{}{}{\titlerule*[0.45pc]{.}\color{sfmuted}\thecontentspage}
+\titlecontents{subsubsection}[2.6em]{\small\sffamily\color{sfmuted}}{}{}{\titlerule*[0.45pc]{.}\color{sfmuted}\thecontentspage}
+\titlecontents{paragraph}[3.8em]{\footnotesize\sffamily\color{sfmuted}}{}{}{\titlerule*[0.4pc]{.}\color{sfmuted}\thecontentspage}
+\titlecontents{subparagraph}[5.0em]{\footnotesize\sffamily\color{sfmuted}}{}{}{\titlerule*[0.35pc]{.}\color{sfmuted}\thecontentspage}
 \newcommand{\sfdocshort}{@@SHORT@@}
 \renewcommand{\chaptermark}[1]{}
 \begin{document}
@@ -714,24 +851,30 @@ class Renderer:
 \begin{titlepage}
 \thispagestyle{empty}
 \color{sfheading}
-\vspace*{0.35cm}
-\noindent{\color{sfborder}\rule{\linewidth}{0.8pt}}\par
-\vspace{0.35cm}
+\begin{tikzpicture}[remember picture,overlay]
+\fill[sfblue] (current page.north west) rectangle ([xshift=0.36cm]current page.south west);
+\end{tikzpicture}
+\hspace*{0.45cm}%
+\begin{minipage}[t][0.9\textheight][t]{0.92\linewidth}
+\vspace*{0.15cm}
 \noindent{\sffamily\footnotesize\bfseries\color{sfmuted}\MakeUppercase{@@DOCTYPE@@}}\par
-\vspace{0.32cm}
-\noindent{\color{sfborder}\rule{\linewidth}{0.4pt}}\par
-\vfill
-\noindent{\color{sfblue}\rule{1.4cm}{1.6pt}}\par
-\vspace{0.55cm}
-{\sffamily\bfseries\fontsize{27}{35}\selectfont\color{sfheading}@@TITLE@@\par}
-\vspace{0.8cm}
-@@SOURCE@@
-\vfill
-\noindent{\color{sfborder}\rule{\linewidth}{0.4pt}}\par
 \vspace{0.25cm}
-\noindent{\sffamily\footnotesize\color{sfmuted}StudyForge}\par
-\vspace{0.18cm}
-\noindent{\color{sfborder}\rule{\linewidth}{0.8pt}}\par
+\noindent{\color{sfborder}\rule{\linewidth}{0.6pt}}\par
+\vfill
+\noindent{\sffamily\bfseries\fontsize{28}{36}\selectfont\color{sfheading}@@TITLE@@\par}
+\vspace{0.45cm}
+\noindent{\color{sfblue}\rule{3.2cm}{2.4pt}}\par
+\vspace{0.65cm}
+@@SOURCEBOX@@
+\vfill
+\noindent{\color{sfborder}\rule{\linewidth}{0.6pt}}\par
+\vspace{0.25cm}
+\noindent{\sffamily\bfseries\color{sfheading}StudyForge}\par
+\vspace{0.1cm}
+\noindent{\sffamily\footnotesize\color{sfmuted}@@DOCTYPE@@\par}
+\vspace{0.22cm}
+\noindent{\color{sfborder}\rule{\linewidth}{0.6pt}}\par
+\end{minipage}
 \end{titlepage}
 \pagenumbering{roman}
 \tableofcontents
@@ -744,9 +887,9 @@ class Renderer:
         replacements = {
             "@@LANG@@": lang, "@@TNAME@@": tname, "@@TOPT@@": topt, "@@MNAME@@": mname, "@@MOPT@@": mopt,
             "@@SANS@@": sanspre, "@@COLORS@@": colors, "@@PDFTITLE@@": plain, "@@CONTENTS@@": esc_text(labels["contents"]),
-            "@@CONTINUED@@": esc_text(labels["continued"]), "@@SHORT@@": esc(plain_title(title)),
+            "@@CONTINUED@@": esc_text(labels["continued"]), "@@SHORT@@": esc(short_title),
             "@@DOCTYPE@@": esc_text(labels["doc_type"]), "@@TITLE@@": inline(title, breakable=True),
-            "@@SOURCE@@": source_line,
+            "@@SOURCE@@": source_line, "@@SOURCEBOX@@": source_box,
         }
         for key, value in replacements.items():
             pre = pre.replace(key, value)

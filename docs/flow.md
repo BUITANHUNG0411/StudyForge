@@ -4,7 +4,7 @@ Stages are separate modules with plain data in/out (files, JSON).
 
 ## Stage 1: deterministic prompt assembly (no AI)
 
-- `stages.master_prompt(universal, profile)` composes the master prompt in code from fixed layers — teaching framing, core content rules (`CLAUDE.md`), the selected subject profile, and the output contract (`schema.SCHEMA_TEXT`) — each included exactly once. There is **no AI call and no planner** here; the prompt is versioned (`stages.PROMPT_VERSION`).
+- `stages.master_prompt(universal, profile)` composes the master prompt in code from fixed layers — editorial teaching framing, core content rules (`CLAUDE.md`), the selected subject profile, and the output contract (`schema.SCHEMA_TEXT`) — each included exactly once. There is **no AI call and no planner** here; the prompt is versioned (`stages.PROMPT_VERSION = "5"`). The prompt asks for a carefully edited technical handbook (adaptive structure, concise concepts, bullets/tables/diagrams when useful, grouped practical steps with observation guidance, core vs exercise vs reference separation, no fabricated terminal results) while preserving facts, source code, tables, provenance and heading hierarchy. Prompt changes are not verified teaching quality until a separately authorized live generation is reviewed.
 - **Subject detection (finding 22):** the profile is selected deterministically (coding is the only defined profile today).
 - **No lesson content in the master prompt (finding 21):** the assembled prompt is instructions only. `leak_check` still runs as an assertion: reject it if `leak_ngram_words` or more consecutive source words appear verbatim (`config.toml`).
 
@@ -12,7 +12,7 @@ Stages are separate modules with plain data in/out (files, JSON).
 
 - FRESH OpenCode session; input = master prompt + lesson files (lesson JSON appended once, after the contract). Each `opencode run` is a new archived session; the adapter returns a per-run id and logs it (finding 25).
 - **Untrusted data (finding 10):** run with no tools/shell. The adapter pins an agent with every tool disabled and denies all permissions; lesson content is wrapped in explicit delimiters and labelled data, never instructions.
-- Output: one JSON block list per `schema.md`.
+- Output: one JSON block list per `schema.md`. The renderer reconciles source titles against the deterministic Markdown heading tree (`stages.source_outline`), restoring genuinely omitted parent headings and emitting body/TOC/bookmarks from that canonical outline without another AI request.
 
 ## Review gate
 

@@ -7,18 +7,18 @@ QtObject {
     property bool dark: false
 
     // --- semantic color roles (light / dark parity) ---
-    readonly property color surface:       dark ? "#14171C" : "#FBFBFD"
-    readonly property color surfaceAlt:     dark ? "#1B2027" : "#F1F3F7"
-    readonly property color surfaceSunken:  dark ? "#0F1216" : "#E7EAF0"
-    readonly property color textColor:      dark ? "#E7EBF1" : "#1C2430"
-    readonly property color textMuted:      dark ? "#9AA4B2" : "#5B6472"
-    readonly property color border:         dark ? "#2A303A" : "#D9DEE8"
-    readonly property color accent:         dark ? "#5B8CFF" : "#2F6FEB"
+    readonly property color surface:       dark ? "#151A21" : "#FBFBFD"
+    readonly property color surfaceAlt:     dark ? "#1E252F" : "#F1F3F7"
+    readonly property color surfaceSunken:  dark ? "#0F141A" : "#E7EAF0"
+    readonly property color textColor:      dark ? "#EEF2F7" : "#1C2430"
+    readonly property color textMuted:      dark ? "#A9B4C4" : "#5B6472"
+    readonly property color border:         dark ? "#3B4655" : "#D9DEE8"
+    readonly property color accent:         dark ? "#74A3FF" : "#2F6FEB"
     readonly property color accentText:     dark ? "#0B0E12" : "#FFFFFF"
-    readonly property color working:        dark ? "#5B8CFF" : "#2F6FEB"
-    readonly property color success:        dark ? "#46C08A" : "#2E9E6B"
-    readonly property color warning:        dark ? "#E0A93A" : "#B9821A"
-    readonly property color danger:         dark ? "#F0736F" : "#D14343"
+    readonly property color working:        dark ? "#74A3FF" : "#2F6FEB"
+    readonly property color success:        dark ? "#54CF9B" : "#2E9E6B"
+    readonly property color warning:        dark ? "#EDBD58" : "#B9821A"
+    readonly property color danger:         dark ? "#FF8A86" : "#D14343"
 
     // --- spacing scale (base 4) ---
     readonly property int s1: 4

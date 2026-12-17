@@ -514,6 +514,105 @@ class DesktopShell(Base):
             self.assertTrue(all(b['badged'] for b in manifest if b['provenance'] != 'source'))
             window.close()
 
+
+    def test_native_splitters_drag_persist_collapse_reset_and_keep_page(self):
+        from PySide6.QtCore import QMetaObject, Q_ARG
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        from PySide6.QtCore import QMarginsF
+        from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
+        sample = self.root.parent / 'multi-page.pdf'
+        writer = QPdfWriter(str(sample))
+        writer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait,
+                                         QMarginsF(10, 10, 10, 10)))
+        painter = QPainter(writer)
+        for page in range(3):
+            painter.drawText(100, 100, f'Page {page + 1}')
+            if page < 2:
+                writer.newPage()
+        painter.end()
+        controller.openLocalPdf(str(sample.resolve()))
+        reader = window.findChild(object, 'pdfReader')
+        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+        doc = window.findChild(object, 'pdfDocument')
+        self.wait_until(lambda: doc.property('pageCount') == 3, timeout=10)
+        QTest.qWait(150)
+        window.setProperty('outlineOpen', True)
+        QTest.qWait(250)
+        self.assertTrue(window.findChild(object, 'outlinePanel').property('visible'))
+
+        def drag(name, dx, dy):
+            handle = window.findChild(object, name)
+            self.assertIsNotNone(handle)
+            self.assertTrue(handle.property('visible'))
+            point = handle.mapToScene(QPointF(handle.property('width') / 2,
+                                             handle.property('height') / 2))
+            QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+            QTest.qWait(30)
+            QTest.mouseMove(window, point.toPoint() + __import__('PySide6.QtCore', fromlist=['QPoint']).QPoint(dx, dy), 30)
+            QTest.qWait(30)
+            QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier,
+                               point.toPoint() + __import__('PySide6.QtCore', fromlist=['QPoint']).QPoint(dx, dy))
+            QTest.qWait(350)
+
+        rail_before = window.property('railWidth')
+        drag('mainSplitHandle', 60, 0)
+        self.assertGreater(window.property('railWidth'), rail_before)
+        self.assertEqual(controller.setting('railWidth', ''), str(round(window.property('railWidth'))))
+
+        outline_before = window.property('outlineWidth')
+        drag('outlineSplitHandle', -50, 0)
+        self.assertLess(window.property('outlineWidth'), outline_before)
+        self.assertEqual(controller.setting('outlineWidth', ''), str(round(window.property('outlineWidth'))))
+
+        QMetaObject.invokeMethod(reader, 'goToPage', Q_ARG('QVariant', 1))
+        self.wait_until(lambda: reader.property('currentPage') == 1, timeout=3)
+        drag('mainSplitHandle', -30, 0)
+        QTest.qWait(120)
+        self.assertEqual(reader.property('currentPage'), 1)
+
+        window.setProperty('promptOpen', True)
+        QTest.qWait(220)
+        prompt_before = window.property('promptHeight')
+        drag('promptSplitHandle', 0, -60)
+        self.assertGreater(window.property('promptHeight'), prompt_before)
+        self.assertEqual(controller.setting('promptHeight', ''), str(round(window.property('promptHeight'))))
+        saved_prompt = window.property('promptHeight')
+        window.setProperty('promptOpen', False)
+        QTest.qWait(180)
+        collapsed_h = window.findChild(object, 'promptPanel').property('height')
+        self.assertLess(collapsed_h, 100)
+        window.setProperty('promptOpen', True)
+        QTest.qWait(180)
+        self.assertAlmostEqual(window.findChild(object, 'promptPanel').property('height'), saved_prompt, delta=4)
+
+        usage_before = window.findChild(object, 'usagePanel').property('height')
+        drag('railSplitHandle', 0, -50)
+        self.assertGreater(window.findChild(object, 'usagePanel').property('height'), usage_before)
+        self.assertEqual(controller.setting('usageHeight', ''),
+                         str(round(window.findChild(object, 'usagePanel').property('height'))))
+
+        # Persisted dimensions survive a fresh QML engine/window.
+        saved = (round(window.property('railWidth')), round(window.property('outlineWidth')),
+                 round(window.property('promptHeight')))
+        controller.shutdown()
+        window.close()
+        QTest.qWait(100)
+        engine2, window2, controller2 = self.make_engine()
+        QTest.qWait(250)
+        self.assertEqual((round(window2.property('railWidth')), round(window2.property('outlineWidth')),
+                          round(window2.property('promptHeight'))), saved)
+        self.assertEqual(controller2.setting('railWidth', ''), str(saved[0]))
+        QMetaObject.invokeMethod(window2, 'resetWorkspace')
+        QTest.qWait(250)
+        self.assertEqual(window2.property('railWidth'), 300)
+        self.assertEqual(window2.property('outlineWidth'), 244)
+        self.assertEqual(window2.property('promptHeight'), 200)
+        self.assertFalse(window2.property('outlineOpen'))
+        self.assertFalse(window2.property('promptOpen'))
+        self.assertEqual(controller2.setting('railWidth', '300'), '300')
+        window2.close()
+
     def test_corrupt_pdf_reports_load_error(self):
         engine, window, controller = self.make_engine()
         controller.setOutputRoot(str(self.root))

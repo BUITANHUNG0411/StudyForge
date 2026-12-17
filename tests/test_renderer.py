@@ -39,12 +39,53 @@ class NativeBoundary(unittest.TestCase):
             self.assertEqual(renderer.manifest[0]['id'], '../untrusted')
             self.assertTrue(renderer.manifest[0]['badged'])
             text = subprocess.run(['pdftotext', str(pdf), '-'], capture_output=True, text=True, check=True).stdout
-            self.assertIn('AI-generated, unverified', text)
+            self.assertIn('AI-generated, chưa kiểm chứng', text)
             self.assertIn('value = 1', text)
 
     def test_escaping(self):
         for character in '$%&#_{}':
             self.assertEqual(esc(character), '\\' + character)
+
+
+    def test_duplicate_headings_render_distinct_bookmarks_and_toc_links(self):
+        from pipeline import stages
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        md = "# Tài liệu\n## Mục\n### Mục\nNội dung một.\n## Mục\n### Mục\nNội dung hai.\n"
+        blocks = [
+            {"id": "b0", "type": "theory", "provenance": "source", "title": "Tài liệu", "text": "Mở đầu."},
+            {"id": "b1", "type": "theory", "provenance": "source", "title": "Mục", "text": "Một."},
+            {"id": "b2", "type": "theory", "provenance": "source", "title": "Mục", "text": "Hai."},
+            {"id": "b3", "type": "theory", "provenance": "source", "title": "Mục", "text": "Ba."},
+            {"id": "b4", "type": "theory", "provenance": "source", "title": "Mục", "text": "Bốn."},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer(blocks, out, out, cfg, 'vi', source_outline=stages.source_outline(md))
+            pdf = renderer.build('Tài liệu')
+            try:
+                from pypdf import PdfReader
+            except ImportError:
+                return
+            reader = PdfReader(str(pdf))
+            flat = []
+            def walk(items, depth=0):
+                for item in items:
+                    if isinstance(item, list):
+                        walk(item, depth + 1)
+                    else:
+                        flat.append((depth, str(item.title)))
+            walk(reader.outline)
+            self.assertEqual(flat, [(0, 'Tài liệu'), (1, 'Mục'), (2, 'Mục'), (1, 'Mục'), (2, 'Mục')])
+            named = reader.named_destinations
+            internal = 0
+            for page in reader.pages:
+                for annot in page.get('/Annots') or []:
+                    obj = annot.get_object()
+                    action = obj.get('/A')
+                    if obj.get('/Subtype') == '/Link' and action and action.get('/S') == '/GoTo':
+                        self.assertIn(str(action['/D']), named)
+                        internal += 1
+            self.assertGreaterEqual(internal, 4)
 
     def test_diagram_retry_fallback(self):
         cfg = tomllib.loads((ROOT / 'config.toml').read_text())

@@ -1,5 +1,147 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Acceptance rework V4 — canonical headings, editorial prompt, balanced PDF, resizable workspace (base 4ae3541)
+
+### Phase 1 — deterministic heading hierarchy
+
+- Root cause: block titles existed on captured C-to-ELF blocks but `level`/parent
+  headings did not; renderer inferred levels from numbering and deduplicated by
+  title, putting 3.x–9.x under chapter 2 and missing 8 parent headings. The stored
+  outline collapsed duplicate heading names.
+- `pipeline.stages.source_outline()` now returns the canonical Markdown heading
+  tree from `markdown-it-py`: fenced-code headings excluded, unique `index`/`key`
+  for duplicate titles, Markdown depth 1–6, and `parent` index.
+- `render.latex.Renderer` reconciles validated blocks with that outline: it matches
+  source titles by occurrence in order, accepts older blocks lacking
+  `level`/heading metadata, deterministically inserts genuine omitted parent
+  headings before the next matched section, and emits body headings, TOC entries
+  and PDF bookmarks from the same plan (depth mapped to chapter/section/
+  subsection/subsubsection/paragraph/subparagraph; `tocdepth=5`, `bookmarksdepth=5`).
+  No extra AI request, no invented headings, duplicate headings preserved.
+- Original Markdown fixture outline = 68 headings; replay PDF now has 68 unique
+  bookmarks with correct parent-child depths, all 8 omitted parents restored
+  (`1. Chuẩn bị…`, `3. Preprocess…`, `4. Compile…`, `5. Assemble…`, `6. Startup…`,
+  `7. Link…`, `8. Tạo và đọc BIN`, `9. Tổng hợp…`), and every bookmark destination
+  page is reachable by a clickable internal TOC `GoTo` link (68 internal links,
+  9 external links).
+
+### Phase 2 — editorial teaching prompt (runtime only)
+
+- `PROMPT_VERSION = "5"`; rewrote `TEACHING_PREAMBLE`, `CLAUDE.md` universal
+  content rules, `profiles/coding.md` and `schema.SCHEMA_TEXT` for a carefully
+  edited technical handbook: concise conceptual explanation, no redundant
+  paragraphs/syntax narration, bullets/tables/diagrams where useful, grouped
+  practical steps with observation guidance, core/exercise/reference separation,
+  adaptive structure, preserved facts/code/tables/headings/provenance, and no
+  fabricated missing terminal results (unavailable output labeled; illustrative
+  output `ai-generated` with marker and no invented versions/paths/timings/IDs).
+- Prompt assembly remains deterministic (framing + core rules + profile + contract
+  once each) and development-agent workflow rules stay in `docs/rules/`, separate
+  from runtime teaching instructions. No schema change was necessary.
+
+### Phase 3 — balanced PDF design (V4)
+
+- Palette in `config.toml` `[render.colors]`: Paper `#FFFFFF`, body `#1E293B`,
+  primary `#2563EB`, code `#E8EEF6`/header `#D5DFEC`, terminal
+  `#17212E`/header `#253244`/command `#F1F5F9`/output `#CBD5E1`, concept
+  `#E7F2F0`/`#0F766E`, table borders `#94A3B8`.
+- Renderer updates: balanced cover (actual metadata + blue side accent + source
+  card, single page), dark terminal containers with readable command/output
+  contrast and single shell header, blue-gray syntax-highlighted code containers,
+  concept boxes with amber supplementary distinction, localized provenance marker
+  (`AI-generated, chưa kiểm chứng` vi / `AI-generated, unverified` en), strong
+  bordered tables with short-table non-breaking minipages and longtable headers,
+  `\Needspace` orphan protection, top-level running headers, narrower-break logic
+  for identifiers/URLs, larger readable diagrams with light frame/captions, and
+  `needspace.sty` added to `pipeline.doctor` package/trial checks.
+- Renderer degraded-diagram behavior unchanged; manual manifest/provenance checks
+  retained; code `.txt` artifacts remain byte-identical.
+
+### Phase 4 — resizable desktop workspace
+
+- Kept PySide6/QML/QtPdf. Added reusable `SplitterHandle.qml` (visible grip line,
+  hover accent, `SplitH/V` cursor) and native `SplitView` for: sidebar↔workspace,
+  outline↔PDF reader, History↔Model & usage, reading↔Master Prompt.
+- Collapse/reopen controls preserved and restore remembered sizes; dimensions
+  persist via typed Controller slots (`setting`/`setSetting`/`clearLayout`) in
+  `QSettings`; Settings **Reset workspace layout** + `Ctrl+Shift+R` restore
+  defaults. Resizing refits the PDF but restores the current page; dark palette
+  contrast and outline row readability/current-page highlight improved.
+- Actual `QTest` mouse-drag test asserts all four splitters move real controls,
+  persist across a fresh QML engine/window, reset restores defaults, prompt
+  collapses/reopens to saved height, and reading page survives resize. Capture
+  script performs real drags for `docs/screenshots/desktop/10-light-resized-panels.png`
+  and `11-dark-resized-panels.png`.
+
+### Phase 5 — rules consolidated
+
+Updated existing files only: `docs/rules/pdf-design.md`, `ui-design-system.md`,
+`ui-architecture.md`, `ui-testing.md`, `docs/render.md`, `docs/ui.md`,
+`docs/ui-design.md`, `CLAUDE.md`, `profiles/coding.md`, `docs/schema.md`,
+`docs/flow.md`, `README.md` (no redundant rule files). Made canonical heading
+preservation, meaningful contrast, editorial quality, draggable panels, real
+drag tests and mandatory native-vision self-review permanent requirements.
+
+### Phase 6 — vision check, offline replay and visual review
+
+- Vision path verified offline: installed OpenCode v2.5.1 documents
+  `opencode run --file/-f`; `~/.cache/opencode/models.json` for provider
+  `opencode` model `deepseek-v4.1-flash` reports `attachment: true` and
+  `modalities.input: ["text","image"]`; current model session actually received
+  and analyzed PDF page PNGs/contact sheets and Qt screenshots via native image
+  reads. No nested AI session or live provider request was made.
+- Replayed captured recovered C-to-ELF blocks (+ original lesson fixture) through
+  real parse → validate → heading outline → renderer into
+  `out/replay-c-to-elf-v4/lesson.pdf` (47 pages, 414,369 bytes; 176 manifest
+  entries, 23 byte-identical code artifacts, 37 localized markers, 68 bookmarks,
+  68 internal links, 9 external links, 0 LaTeX errors/overfull/missing chars).
+  Previous `out/replay-c-to-elf{,-v2,-v3}/lesson.pdf` preserved unchanged.
+- Visual evidence: `docs/screenshots/v4/round0-before/` (V3 PDF contact +
+  representative pages and pre-change desktop screenshots), `round1/`, `round2/`,
+  `round3/` (contact sheets + representative full-resolution pages and updated
+  desktop screenshots). Three focused correction rounds:
+  1. Round 1 inspected initial V4: canonical hierarchy worked, dark terminals and
+     blue-gray code read clearly, heading 10 was not orphaned; defects found:
+     body running headers missing (`\pagestyle{plain}` cleared fancy fields),
+     cover content top-heavy/empty lower page, Model & usage last row clipped,
+     splitter grips too subtle, reader page reset to 0 on resize, awkward table
+     cell wrapping. Fixed cover vertical layout, headers, usage default height,
+     handle grips, page preservation.
+  2. Round 2 inspected fixed cover/headers/desktop: header restored, cover balanced
+     and single-page, usage rows all visible, grips visible, resized desktop in
+     light/dark/narrow inspected; remaining defect found: table comment cells
+     wrapped awkwardly and a breakable change introduced overfull inline-code
+     pairs in tables. Fixed two-column minimum share and token-aware breaks.
+  3. Round 3 rebuilt and inspected final contact sheet + cover/TOC/body/diagram/
+     table/heading-10/references pages and final desktop screenshots: 0 overfull,
+     clean table cells, correct hierarchy/headers/localized markers. Remaining
+     known limitation: teaching-quality improvements in prompt v5 cannot be
+     verified without a separately authorized live generation.
+
+### Verification commands/results (final)
+
+- `.venv/bin/python -m compileall -q pipeline backends render desktop`: passed.
+- `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml`: clean.
+- `.venv/bin/python -m pipeline.doctor`: 20/20 checks OK (includes
+  `needspace.sty` in `LaTeX renderer packages` and expanded trial compile).
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`:
+  **83 tests passed** (offline/mocked provider; includes real C-to-ELF replay
+  hierarchy/destination/code/marker checks, duplicate-heading render test,
+  real-renderer/recorded-provider desktop test, and actual mouse-drag splitter
+  persistence/reset/page-preservation test).
+- Pre-existing `AGENTS.md` modification preserved unchanged; production
+  QSettings not touched by tests/capture (isolated XDG trees).
+
+### Remaining limitations
+
+- Prompt v5 editorial teaching quality requires a separately authorized live
+  generation and review; offline replay only verifies renderer/structure.
+- Visual checks used offscreen Qt screenshots; physical KDE Wayland desktop
+  interactions (native dialogs, OS drag/drop, fractional scaling, live window
+  resize feel) remain unverified on physical hardware.
+- No live provider request, fallback model, nested AI session or delegated
+  reviewer ran.
+
 ## PDF Design System V3 — Minimal Engineering Handbook (base 3c4c412)
 
 ### Root causes fixed

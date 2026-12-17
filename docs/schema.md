@@ -4,7 +4,7 @@ Single source of truth. Define the schema ONCE in code (e.g. JSON Schema); the r
 
 ## Block
 
-Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Content is stored in flat per-type fields as listed below.
+Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Older recorded blocks without `level`/heading metadata remain valid: the renderer reconciles titles against the canonical Markdown outline supplied by the pipeline and restores omitted parent headings deterministically. Content is stored in flat per-type fields as listed below.
 
 | type | extra fields |
 |---|---|
@@ -25,7 +25,7 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 
 ## Provenance (finding 15)
 
-Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table. A test fails if any non-`source` block renders without its marker in the PDF. Marker text: "AI-generated, unverified".
+Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table. A test fails if any non-`source` block renders without its marker in the PDF. Canonical marker text is localized: "AI-generated, unverified" (English) / "AI-generated, chưa kiểm chứng" (Vietnamese); unverified content stays unmistakable.
 
 ## Verbatim code check (finding 16)
 
@@ -45,7 +45,7 @@ Semantic:
 - Every source heading hierarchy may be preserved with exact `title`/`level` metadata; a `heading` block represents a parent source heading that owns no direct body content. `heading` blocks must be `source` and carry no body; unknown/out-of-order source titles fail. The deterministic pipeline source outline supplies level lookup for older blocks without mutating them.
 - Output language matches the source (no translation).
 
-## Strict JSON envelope (prompt v4)
+## Strict JSON envelope (prompt v5)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,

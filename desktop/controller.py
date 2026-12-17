@@ -408,6 +408,22 @@ class Controller(QObject):
         self.outputRootChanged.emit()
         self.reload_history()
 
+    @Slot(str, str, result=str)
+    def setting(self, key, default=""):
+        value = self._settings.value("layout/" + str(key), default)
+        return str(value) if value is not None else str(default)
+
+    @Slot(str, str)
+    def setSetting(self, key, value):
+        self._settings.setValue("layout/" + str(key), str(value))
+
+    @Slot()
+    def clearLayout(self):
+        self._settings.beginGroup("layout")
+        self._settings.remove("")
+        self._settings.endGroup()
+        self._settings.sync()
+
     # ---- prompt inspector ----
     @Slot(str)
     def setPath(self, path):

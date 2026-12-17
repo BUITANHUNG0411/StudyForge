@@ -10,11 +10,12 @@ The desktop application is a document-focused learning workspace: import a lesso
 - One AI generation request per Run by default (no automatic retries or model fallback). The OpenCode adapter passes a deterministic session title and pins its title utility (`small_model`) to the configured model so no automatic title request can drift to another model. A validation failure shows the concrete validation errors, first cause, log path and a user-initiated **Retry (new request)**.
 - Preflight **doctor** check before generation; required failures stop the run clearly.
 - Honest lifecycle stages (`Doctor`, `Stage 1`, `Stage 2`, `Render`, `Done`, `Failed`, `Cancelled`) with cancellation and safe close-while-busy (cancel, wait for cleanup, then exit).
-- Checked master prompt inspector (collapsible, read-only, selectable, Unicode clipboard copy).
-- QtPdf reading workspace: page navigation, zoom, fit-width, resize refit, **Open PDF** and **Open output folder** (only validated local outputs).
-- Document history scanned from the output root (no separate database) and minimal persistent settings (`QSettings`: theme and output root).
+- Checked master prompt inspector (collapsible, vertically resizable, read-only, selectable, Unicode clipboard copy).
+- QtPdf reading workspace: page navigation, zoom, fit-width, resize refit preserving the current page, collapsible outline, **Open PDF** and **Open output folder** (only validated local outputs).
+- Native draggable `SplitView` panels (sidebar/reading, outline/PDF, History/Model & usage, reading/Master Prompt) with visible handles, resize cursors, collapse/reopen, persisted dimensions in `QSettings` and reset-layout action.
+- Document history scanned from the output root (no separate database) and minimal persistent settings (`QSettings`: theme, output root and workspace layout).
 - Light and dark themes with shared semantic design tokens, accessible labels, visible focus rings and keyboard shortcuts.
-- Modern Technical Textbook PDF output (design rules in `docs/rules/pdf-design.md`, tokens in `config.toml` `[render.colors]`): academic cover from actual metadata, detailed clickable table of contents and PDF bookmarks, running headers/page numbers, localized chrome, syntax-highlighted multipage code with continuation labels, adaptive bordered tables with repeated headers and alternating rows, distinct terminal input/output boxes, captioned diagrams kept with figures, wrapped clickable reference URLs and restrained provenance/note boxes.
+- Balanced Engineering Handbook PDF output (V4, rules in `docs/rules/pdf-design.md`, tokens in `config.toml` `[render.colors]`): balanced cover from actual metadata, deterministic Markdown heading tree driving body headings/TOC/PDF bookmarks (duplicate headings preserved, omitted parent headings restored), running headers/page numbers, localized chrome and provenance markers, blue-gray syntax-highlighted code containers, dark terminal containers with readable command/output contrast, adaptive strongly bordered tables kept together when short, captioned diagrams, wrapped clickable references and calm concept/note boxes.
 - Desktop reader refinements: collapsible PDF outline panel driven by PDF bookmarks, compact non-overlapping Model & usage panel with complete model identifier access, and “Open PDF…” for reading a chosen local PDF without invoking the generation backend.
 - Packaging: local user installer, desktop launcher, scalable icon and Fedora `noarch` RPM spec/build script.
 
@@ -23,7 +24,7 @@ The desktop application is a document-focused learning workspace: import a lesso
 Required local installs:
 
 - Python 3.11+.
-- TeX distribution with `xelatex`, `latexmk` and local packages `fontspec`, `polyglossia` (Vietnamese), `geometry`, `preview`, `tabularx`, `graphicx`, `xcolor`/`colortbl`, `longtable`, `array`, `ragged2e`, `fvextra`, `tcolorbox`, `float`, `caption`, `titletoc`, `titlesec`, `hyperref`, `xurl`, `tikz`/PGF. `pipeline.doctor` checks these packages with `kpsewhich` and the trial compile.
+- TeX distribution with `xelatex`, `latexmk` and local packages `fontspec`, `polyglossia` (Vietnamese), `geometry`, `preview`, `tabularx`, `graphicx`, `xcolor`/`colortbl`, `longtable`, `array`, `ragged2e`, `fvextra`, `tcolorbox`, `float`, `caption`, `titletoc`, `titlesec`, `hyperref`, `xurl`, `needspace`, `tikz`/PGF. `pipeline.doctor` checks these packages with `kpsewhich` and the trial compile.
 - Fonts: static Noto Serif, Noto Sans and Noto Sans Mono, or the configured DejaVu fallbacks. `doctor` checks a Vietnamese-capable text font and a mono font.
 - `rsvg-convert` (librsvg) or Inkscape for SVG assets.
 - `bubblewrap` (`bwrap`) and util-linux `prlimit` for the mandatory Linux render sandbox.
@@ -53,12 +54,12 @@ Folder inputs process Markdown lessons in deterministic filename order with a se
 1. Choose a `.md` file or a lesson folder with **File…**, **Folder…**, drag-and-drop, or type a local path.
 2. Press **Run** (or `Ctrl+Enter`). `doctor` runs first; required failures stop before any AI request.
 3. Watch the lifecycle strip; **Cancel** (or `Esc`) stops generation or rendering cooperatively. Closing while busy cancels and exits after cleanup.
-4. When Stage 1 is ready, expand **Master prompt (read-only)** (or `Ctrl+P`) to inspect/copy the exact checked prompt. It stays visible on later failure.
-5. On success the PDF fills the reading area. Use the toolbar or `Alt+Left`/`Alt+Right` for pages and `Ctrl+=`/`Ctrl+-` for zoom; **Open PDF** and **Open output folder** launch local paths only.
+4. When Stage 1 is ready, expand **Master prompt (read-only)** (or `Ctrl+P`) to inspect/copy the exact checked prompt. Drag its top splitter handle to resize; collapse/reopen restores the height. It stays visible on later failure.
+5. On success the PDF fills the reading area. Use the toolbar or `Alt+Left`/`Alt+Right` for pages and `Ctrl+=`/`Ctrl+-` for zoom; drag the sidebar, outline, History/usage or prompt splitters; **Open PDF** and **Open output folder** launch local paths only.
 6. History in the side rail lists generated PDFs under the current output root; click one to reopen it. On narrow windows (<900 px) the rail moves into a drawer.
-7. Settings holds the theme (`Ctrl+D` also toggles), configured model and output folder. The usage panel shows requested and actual model, pipeline request count, auxiliary request count (shown as `unknown` when OpenCode does not report it), input/output/reasoning tokens, elapsed time, correction rounds and reported cost. Partial `summary.json` metadata is written for failed and cancelled runs too; unreported values are shown as `unknown` rather than fabricated.
+7. Settings holds the theme (`Ctrl+D` also toggles), configured model, output folder and **Reset workspace layout** (`Ctrl+Shift+R`). The usage panel shows requested and actual model, pipeline request count, auxiliary request count (shown as `unknown` when OpenCode does not report it), input/output/reasoning tokens, elapsed time, correction rounds and reported cost. Partial `summary.json` metadata is written for failed and cancelled runs too; unreported values are shown as `unknown` rather than fabricated.
 
-Keyboard shortcuts: `Ctrl+Enter` run/retry, `Esc` cancel, `Ctrl+D` theme, `Ctrl+P` prompt inspector, `Ctrl+=`/`Ctrl+-` zoom, `Alt+Left`/`Alt+Right` page navigation.
+Keyboard shortcuts: `Ctrl+Enter` run/retry, `Esc` cancel, `Ctrl+D` theme, `Ctrl+P` prompt inspector, `Ctrl+Shift+O` outline, `Ctrl+Shift+R` reset layout, `Ctrl+=`/`Ctrl+-` zoom, `Alt+Left`/`Alt+Right` page navigation.
 
 ## Install and package (Fedora)
 
@@ -101,14 +102,14 @@ qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml
 .venv/bin/python desktop/capture.py   # screenshots -> docs/screenshots/desktop/
 ```
 
-Tests are offline/mocked-provider; renderer and desktop tests use the real TeX, fonts, `bwrap`, `prlimit` and Qt packages. The recorded-provider test drives the real pipeline and renderer through the desktop worker without a live AI request. Production screenshots are captured offscreen in light/dark themes at wide and narrow sizes with a recorded block list; see [docs/screenshots/desktop](docs/screenshots/desktop).
+Tests are offline/mocked-provider; renderer and desktop tests use the real TeX, fonts, `bwrap`, `prlimit` and Qt packages. The recorded-provider test drives the real pipeline and renderer through the desktop worker without a live AI request. Production screenshots are captured offscreen in light/dark themes at wide and narrow sizes with a recorded block list, including resized outline/prompt/rail panels after real splitter drags; see [docs/screenshots/desktop](docs/screenshots/desktop). PDF v4 review evidence lives under [docs/screenshots/v4](docs/screenshots/v4).
 
 ## Current pipeline behavior
 
-- Stage 1 is deterministic prompt assembly in Python (`PROMPT_VERSION = "4"`), with leak check and no AI call. The output contract requires strict literal JSON, forbids JavaScript expressions/`.map()`/functions/comments/trailing commas, includes a valid table block example, and preserves source heading hierarchy with optional `title`/`level` metadata and `heading` blocks. The renderer also receives a deterministic source outline for level lookup.
+- Stage 1 is deterministic prompt assembly in Python (`PROMPT_VERSION = "5"`), with leak check and no AI call. The prompt asks for a carefully edited technical handbook (adaptive structure, concise explanation, bullets/tables/diagrams, grouped practical steps with observation guidance, no fabricated terminal results) while preserving facts, code, tables, headings and provenance. The output contract requires strict literal JSON, forbids JavaScript expressions/`.map()`/functions/comments/trailing commas and includes a valid table block example. The renderer reconciles blocks with the deterministic Markdown heading tree (excluding fenced code, duplicate titles distinct), restoring omitted parent headings and driving body headings/TOC/bookmarks from the same outline.
 - Stage 2 sends the lesson and master prompt to a fresh, tool-free OpenCode session. Output is parsed into the ordered block schema (`theory`, `code`, `terminal`, `diagram`, `table`, `note`) with required provenance. The adapter extracts actual model/provider and token/cost usage from OpenCode JSON events when present; deterministic `--title` and sandbox `small_model` pinning avoid auxiliary title drift.
 - Validation checks schema, types, provenance, source heading order, language fidelity and verbatim source code/terminal input. One generation request by default; optional correction rounds exist only when `review_rounds > 0` is explicitly set in `config.toml`.
-- Rendering reads only the validated block list and builds XeLaTeX via `latexmk` inside the bubblewrap sandbox. Non-source blocks must show the "AI-generated, unverified" marker; unusable diagrams degrade to captioned placeholders.
+- Rendering reads the validated block list plus the deterministic source heading outline and builds XeLaTeX via `latexmk` inside the bubblewrap sandbox. Non-source blocks must show the localized unverified marker (`AI-generated, unverified` / `AI-generated, chưa kiểm chứng`); unusable diagrams degrade to captioned placeholders.
 - `out/` and `build/` are local artifacts; no generated content is committed. The captured failed C-to-ELF response, error logs, and separate offline-recovered replay artifact live under `tests/fixtures/c_to_elf/`; `tests/test_replay.py` validates the recovery and renders it through the real renderer.
 
 ## Documentation

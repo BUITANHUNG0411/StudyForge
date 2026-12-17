@@ -39,10 +39,10 @@ A single QML singleton is the source of these values; components reference roles
 - working `#2F6FEB` · success `#2E9E6B` · warning `#B9821A` · error `#D14343`
 
 ### Color — dark
-- surface `#14171C` · surfaceAlt `#1B2027` · surfaceSunken `#0F1216`
-- text `#E7EBF1` · textMuted `#9AA4B2` · border `#2A303A`
-- accent `#5B8CFF` · accentText `#0B0E12`
-- working `#5B8CFF` · success `#46C08A` · warning `#E0A93A` · error `#F0736F`
+- surface `#151A21` · surfaceAlt `#1E252F` · surfaceSunken `#0F141A`
+- text `#EEF2F7` · textMuted `#A9B4C4` · border `#3B4655`
+- accent `#74A3FF` · accentText `#0B0E12`
+- working `#74A3FF` · success `#54CF9B` · warning `#EDBD58` · error `#FF8A86`
 
 Both themes meet AA for text on their surfaces. Status is always paired with a label or icon, never color alone.
 
@@ -59,12 +59,12 @@ Both themes meet AA for text on their surfaces. Status is always paired with a l
 - Monochrome line icons ~20px, drawn in QML (Shape/Canvas) so there is no new asset dependency; they inherit `text`/`textMuted` and never carry meaning by themselves (always with a label or accessible name).
 
 ## Components and states
-- Atoms: AppButton (primary / ghost / danger), IconButton, TextField, StatusChip, ProgressBar, Panel (titled card), ListRow (history/usage), Sheet (settings/dialog).
+- Atoms: AppButton (primary / ghost / danger), IconButton, TextField, StatusChip, ProgressBar, Panel (titled card), ListRow (history/usage), Sheet (settings/dialog), SplitterHandle (visible native SplitView grip with resize cursor).
 - Interaction states: **hover** surfaceAlt; **active** slightly sunken; **focus** 2px accent ring, always visible; **disabled** 0.4 opacity, no pointer, not focusable.
 - Content states, no layout jump between them: **empty** (pre-input guidance), **loading/working** (stage + progress + Cancel), **success** (PDF + paths + usage), **cancellation** (clear, resumable), **error** (first cause + log path + user-initiated retry), **advisory** (degraded diagram note after gates pass).
 
 ## Responsive behavior
-- Wide (≥ 900 px): three regions — slim top import bar, collapsible left rail (History / Prompt inspector / Usage), dominant PDF reading area. A `SplitView` sets rail vs. reading width.
+- Wide (≥ 900 px): three regions — slim top import bar, collapsible left rail (History / resizable Model & usage split vertically), dominant PDF reading area with resizable outline, and a vertically resizable Master Prompt panel. Native `SplitView` handles persist dimensions in QSettings, support collapse/reopen and reset-layout, and preserve the reader's current page when resizing.
 - Narrow (< 900 px): the left rail collapses to a toggle; the PDF stays primary. No horizontal scrolling of chrome; controls wrap, never clip.
 
 ## User journey

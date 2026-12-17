@@ -4,14 +4,40 @@ Stack and structure rules for the desktop app. See `docs/ui.md` for the layout a
 
 ## Stack
 
-- PySide6 (Qt 6.8+), Qt Quick / QML with Qt Quick Controls, and QtPdf for reading. No Qt Widgets UI, no web stack. Add no new UI dependency without an identified requirement recorded in `engineering.md` terms.
-- QML lives in files, one component per file. Keep `main.py` to application setup, type registration and the controller; keep view logic in QML.
+- PySide6 (Qt 6.8+), Qt Quick / QML with Qt Quick Controls, and QtPdf for reading.
+  No Qt Widgets UI, no web stack. Add no new UI dependency without an identified
+  requirement recorded in `engineering.md` terms.
+- QML lives in files, one component per file. Keep `main.py` to application setup,
+  type registration and the controller; keep view logic in QML.
+- Use native Qt Quick components for layout and interaction: `SplitView` with a
+  reusable styled `SplitterHandle` for resizable panels, `QSettings` via the
+  typed Controller boundary for persistence, and QtPdf/Document/BookmarkModel for
+  the reader and outline.
 
 ## Typed Python/QML boundary
 
-- Expose Python to QML as registered types (`@QmlElement` / `QML_IMPORT_NAME`), not loose `setContextProperty` globals, so `qmllint` can type-check the boundary. A single app/controller facade is the entry point.
+- Expose Python to QML as registered types (`@QmlElement` / `QML_IMPORT_NAME`), not loose
+  `setContextProperty` globals, so `qmllint` can type-check the boundary. A single app/controller facade is the entry point.
 - Properties are typed with explicit `notify` signals; prefer per-property notify over one coarse signal as surfaces grow. Slots are typed. Pass structured data (models/value types), not opaque blobs, where QML reads it.
+- Layout persistence goes through typed controller slots (`setting`,
+  `setSetting`, `clearLayout`) backed by the existing `QSettings`; QML does not
+  access QSettings directly or hardcode storage paths.
 - Run `qmllint` on QML as part of offline checks (see `ui-testing.md`).
+
+## Resizable workspace
+
+- Outer `SplitView` resizes sidebar vs reading workspace horizontally; an inner
+  reading `SplitView` resizes outline vs PDF reader horizontally; the workspace
+  vertical `SplitView` resizes reading area vs Master Prompt; the side rail
+  vertical `SplitView` resizes History vs Model & usage.
+- Persist key dimensions (`railWidth`, `outlineWidth`, `promptHeight`,
+  `usageHeight`) with debounced writes after drag/size changes; load them at
+  startup with clamping to valid ranges. Collapse/reopen states remain explicit
+  window properties and restore the remembered size. Resizing the PDF reader
+  must preserve the current page (restore after refit when needed).
+- Provide a reset-layout action (Settings button and shortcut) that clears the
+  stored layout values and restores default widths/heights and collapsed panel
+  states.
 
 ## Lifecycle state
 

@@ -15,7 +15,7 @@ def font_ok(name):
     return bool(out.strip())
 
 TRIAL = r"""\documentclass{article}
-\usepackage{fontspec}\usepackage{polyglossia}\usepackage{tikz}\usepackage{fvextra}\usepackage{tabularx}\usepackage{graphicx}\usepackage[table]{xcolor}\usepackage{longtable}\usepackage{array}\usepackage{ragged2e}\usepackage{tcolorbox}\tcbuselibrary{breakable}\usepackage{float}\usepackage{caption}\usepackage{titletoc}\usepackage{titlesec}\usepackage{hyperref}\usepackage{xurl}\usepackage[active,tightpage]{preview}
+\usepackage{fontspec}\usepackage{polyglossia}\usepackage{tikz}\usepackage{fvextra}\usepackage{tabularx}\usepackage{graphicx}\usepackage[table]{xcolor}\usepackage{longtable}\usepackage{array}\usepackage{ragged2e}\usepackage{tcolorbox}\tcbuselibrary{breakable}\usepackage{float}\usepackage{caption}\usepackage{titletoc}\usepackage{titlesec}\usepackage{hyperref}\usepackage{xurl}\usepackage{needspace}\usepackage[active,tightpage]{preview}
 \setmainlanguage{vietnamese}
 \begin{document}Trial \begin{tikzpicture}\draw (0,0)--(1,1);\end{tikzpicture}
 \begin{Verbatim}
@@ -29,7 +29,7 @@ RENDER_PACKAGES = (
     "longtable.sty", "array.sty", "ragged2e.sty", "fvextra.sty", "tcolorbox.sty",
     "tikz.sty", "float.sty", "caption.sty", "titletoc.sty",
     "titlesec.sty", "hyperref.sty", "xurl.sty", "preview.sty", "tabularx.sty",
-    "colortbl.sty",
+    "colortbl.sty", "needspace.sty",
 )
 
 

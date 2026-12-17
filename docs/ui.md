@@ -1,6 +1,6 @@
 # Desktop UI (PySide6 + QML)
 
-Engineering rules for this app: [frontend](rules/frontend.md) (boundary, AI-usage, error recovery), [ui-architecture](rules/ui-architecture.md), [ui-design-system](rules/ui-design-system.md), [ui-testing](rules/ui-testing.md). Concrete tokens and the UX journey: [ui-design](ui-design.md).
+Engineering rules: [frontend](rules/frontend.md) (boundary, AI-usage, error recovery), [ui-architecture](rules/ui-architecture.md), [ui-design-system](rules/ui-design-system.md), [ui-testing](rules/ui-testing.md). Concrete tokens and the UX journey: [ui-design](ui-design.md).
 
 ## Purpose
 
@@ -25,10 +25,16 @@ The app displays the generated `lesson.pdf` in-app (QtPdf). The reading view IS 
 ## Layout
 
 - **Input + Run control:** path field, Browse, drop target, Run.
-- **Panel 1, master prompt:** appears as soon as Stage 1 produces it. Read-only, copyable.
-- **Panel 2, progress:** current lifecycle state, warnings (e.g. missing assets), errors, concrete validation errors, and the run's requested/actual model, pipeline vs auxiliary request counts, token usage, elapsed time, correction rounds and reported cost (unavailable values shown as `—`). On success it shows the generated PDF inline (QtPdf) with a collapsible outline panel populated from PDF bookmarks, page/zoom/fit controls, "Open PDF" and "Open output folder" buttons, and "Open PDF…" for reading a user-selected local PDF without calling the generation backend.
+- **Panel 1, master prompt:** appears as soon as Stage 1 produces it. Read-only, copyable, vertically resizable; can be collapsed and reopened without losing its height.
+- **Panel 2, progress:** current lifecycle state, warnings (e.g. missing assets), errors, concrete validation errors, and the run's requested/actual model, pipeline vs auxiliary request counts, token usage, elapsed time, correction rounds and reported cost (unavailable values shown as `—`). On success it shows the generated PDF inline (QtPdf) with a resizable collapsible outline panel populated from PDF bookmarks (clicking navigates; current entry highlighted), page/zoom/fit controls, "Open PDF" and "Open output folder" buttons, and "Open PDF…" for reading a user-selected local PDF without calling the generation backend.
+- **Resizable workspace:** native Qt Quick `SplitView` panels with visible `SplitterHandle` grips and resize cursors:
+  - Sidebar (History + Model & usage) vs reading workspace horizontally;
+  - Outline vs PDF reader horizontally;
+  - History vs Model & usage vertically (Model & usage scrolls when short);
+  - Reading area vs Master Prompt vertically.
+  Collapse/reopen controls are the existing top-bar, Outline and prompt buttons/shortcuts; reopening restores the previous size. Resizing refits the PDF while preserving the current page/reading position. Dimensions persist in `QSettings` through typed Controller slots (`setting`, `setSetting`, `clearLayout`); Settings provides **Reset workspace layout** (also `Ctrl+Shift+R`) to restore defaults.
 - **History:** persisted runs under the output root are scanned in a background thread and listed to reopen a past PDF; no separate database.
-- **Settings:** minimal persistent `QSettings` for theme and output root. The desktop default output root is `$XDG_DATA_HOME/StudyForge/out`; the CLI default remains `out/`.
+- **Settings:** minimal persistent `QSettings` for theme, output root and workspace layout. The desktop default output root is `$XDG_DATA_HOME/StudyForge/out`; the CLI default remains `out/`.
 - **Typed boundary:** Python exposes a single `@QmlElement` `Controller` in QML module `StudyForge` with an explicit lifecycle enum (`Idle, Doctor, Stage1, Stage2, Render, Done, Failed, Cancelled`). QML components live one per file under `desktop/qml/StudyForge/` and use only the `Theme` token singleton.
 
 ## Flow

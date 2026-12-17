@@ -156,3 +156,13 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | V3 renderer and doctor | DONE | Minimal slate/blue/teal design, typographic cover, grouped clickable TOC/bookmarks, coherent terminal component with compact provenance, light tables with repeated headers, non-breaking short boxes, package dependency doctor checks (20 checks OK). |
 | Offline replay + visual review | DONE | `out/replay-c-to-elf-v3/lesson.pdf` 45 pages, 176 blocks, 60 unique bookmarks, 9 external links, 0 LaTeX errors/overfull/missing; screenshots under `docs/screenshots/pdf-v3/`; 80 tests pass. |
 | Live prompt-quality acceptance | PENDING (authorized only) | No live provider request during this phase; teaching-quality improvement requires a separately authorized run. |
+
+## Acceptance rework V4 — 18 December 2026 (base 4ae3541)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Canonical Markdown heading tree | DONE | `source_outline()` index/key/parent (duplicates distinct, fences excluded); renderer restores omitted parents and emits body/TOC/68 unique bookmarks from one plan with clickable destinations; older blocks without `level` supported. |
+| Editorial runtime prompt v5 | DONE (runtime); live quality pending | Updated preamble/universal rules/coding profile/contract; deterministic assembly; no schema change; teaching-quality acceptance requires authorized live generation. |
+| Balanced PDF V4 design | DONE | Exact palette, blue-gray code + dark terminals, localized markers, strong tables, Needspace orphan control, balanced cover, running headers, diagram frame; 47-page replay 0 LaTeX errors/overfull/missing; visual rounds 1–3 evidence under `docs/screenshots/v4/`. |
+| Resizable desktop workspace | DONE | Native SplitViews + visible SplitterHandle; collapse/reopen, QSettings persistence, reset layout; dark/outline contrast; actual mouse-drag test + real-drag screenshots; reader page preserved on resize. |
+| Rules + visual review | DONE | Existing rule/docs files consolidated; native vision path verified offline; every PDF page rendered + contact sheets/full-res inspected; desktop before/after screenshots saved; 83 tests pass; doctor 20/20; qmllint clean. |

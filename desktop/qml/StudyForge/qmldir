@@ -6,4 +6,5 @@ StatusChip 1.0 StatusChip.qml
 Panel 1.0 Panel.qml
 TextField 1.0 TextField.qml
 SideRail 1.0 SideRail.qml
+SplitterHandle 1.0 SplitterHandle.qml
 typeinfo StudyForge.qmltypes

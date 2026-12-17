@@ -28,22 +28,22 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   (see docs/schema.md, #16)
 
 ### terminal
-- Each block keeps BOTH input (the command) and output. Keep a command, its
-  output, and the explanation of what to observe together as one coherent
-  teaching unit instead of mechanically fragmenting every command.
+- Each block keeps BOTH input (the command) and output. Group a command, its
+  output, and the explanation of what to observe and why into one coherent
+  practical step instead of mechanically fragmenting every command.
 - Mixed-OS tie-break (#12): if a Linux variant exists, use it. If only a
   non-Linux variant exists, keep it as-is, mark it needs-verification, and do
   NOT invent a Linux translation.
-- Missing output (#13), two cases:
-  - (a) The source omitted an output the command would really produce: generate a
-    plausible output for that source command, set provenance = ai-generated, and render the
-    "AI-generated, unverified" marker. Prefer deterministic output over invented
-    specifics (versions, absolute paths, timings, device IDs); mark placeholders
-    rather than guessing exact values.
+- Missing output (#13): never fabricate a result. Two allowed cases:
+  - (a) The source omitted output the command would really produce: leave
+    `"output": ""` with provenance source (rendered as no output, explained in
+    prose that the output is unavailable), or — only when the lesson genuinely
+    needs a concrete illustration — provide a clearly illustrative output with
+    provenance = ai-generated and the unverified marker. Never invent versions,
+    absolute paths, timings, device IDs or other exact values.
   - (b) The command produces no stdout by nature (e.g. a GPIO write, `cp`,
-    `mkdir`): use an empty output (`"output": ""`, provenance source). The
-    renderer shows "(no output)". Do NOT fabricate output or describe the effect
-    in prose.
+    `mkdir`): use `"output": ""` with provenance source. The renderer shows
+    "(no output)". Do not fabricate output or describe the effect as output.
 
 ### table
 - Keep reference/lookup tables whole: register/address maps, pinouts, bitfields,
@@ -72,16 +72,22 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   (case a above) and a TikZ recreation of a text-described diagram, each badged.
 
 ### theory / note
-- Follow the universal theory rule (short, clear, correct, no rambling).
+- Write a carefully edited technical handbook, not a transcription: short,
+  clear, correct prose; no rambling, repeated warnings or mechanical narration
+  of obvious syntax.
+- Use bullets for enumerations, tables for comparisons and diagrams for
+  processes where they clarify; keep a flexible structure rather than one
+  repeated lesson template. Mark core knowledge, practical exercises and
+  optional references distinctly so learners know priorities.
 - Teach in context: explain a concept before the complex commands that depend
   on it when the source supports that order; after practical steps, say what
-  the learner should observe in the output and how it connects to the concept.
-- Coding addition: when a term a learner at this level may not know appears
-  (a register name, a protocol, a flag), use a brief source-supported definition on first use; do not
-  pad with background the lesson itself did not cover.
+  the learner should observe in the output and why it matters.
+- When a term a learner at this level may not know appears (a register name, a
+  protocol, a flag), use a brief source-supported definition on first use; do
+  not pad with background the lesson itself did not cover.
 - Preserve the source's full heading hierarchy: include every source heading
   (use a `heading` block for a parent heading with no directly owned body
-  content) with its exact title and optional `level`; never invent headings.
+  content) with its exact title and Markdown `level`; never invent headings.
 
 ## Provenance
 

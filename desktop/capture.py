@@ -100,9 +100,37 @@ def main():
     QTest.qWait(250)
     grab(window, "03-light-reading.png")
 
+    # Outline panel and native splitter resizing with real mouse drags.
+    window.setProperty("outlineOpen", True)
+    QTest.qWait(300)
+    grab(window, "09-light-outline.png")
+
+    def drag(name, dx, dy):
+        from PySide6.QtCore import QPoint, QPointF
+        handle = window.findChild(object, name)
+        if handle is None:
+            return
+        p = handle.mapToScene(QPointF(handle.property("width") / 2, handle.property("height") / 2))
+        QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, p.toPoint())
+        QTest.qWait(30)
+        QTest.mouseMove(window, p.toPoint() + QPoint(dx, dy), 30)
+        QTest.qWait(30)
+        QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, p.toPoint() + QPoint(dx, dy))
+        QTest.qWait(250)
+
+    drag("mainSplitHandle", -40, 0)
+    drag("outlineSplitHandle", -50, 0)
+    window.setProperty("promptOpen", True)
+    QTest.qWait(250)
+    drag("promptSplitHandle", 0, -90)
+    drag("railSplitHandle", 0, -50)
+    QTest.qWait(300)
+    grab(window, "10-light-resized-panels.png")
+
     controller.toggleTheme()
     QTest.qWait(250)
     grab(window, "04-dark-reading.png")
+    grab(window, "11-dark-resized-panels.png")
 
     window.resize(820, 680)
     QTest.qWait(300)
@@ -111,11 +139,10 @@ def main():
     QTest.qWait(250)
     controller.toggleTheme()
     QTest.qWait(200)
-
-    window.setProperty("promptOpen", True)
-    QTest.qWait(400)
     grab(window, "06-light-prompt.png")
     window.setProperty("promptOpen", False)
+    window.setProperty("outlineOpen", False)
+    QTest.qWait(200)
 
     # Honest working state, held at Stage 2 for the capture.
     gate = threading.Event()
