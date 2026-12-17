@@ -21,6 +21,10 @@ Module {
             }
         }
         Property { name: "dark"; type: "bool"; isReadonly: true; read: "dark"; notify: "darkChanged" }
+        Property { name: "showMascot"; type: "bool"; isReadonly: true; read: "showMascot"; notify: "showMascotChanged" }
+        Property { name: "reducedMotion"; type: "bool"; isReadonly: true; read: "reducedMotion"; notify: "reducedMotionChanged" }
+        Property { name: "mascotManifest"; type: "QVariantMap"; isReadonly: true; read: "mascotManifest" }
+        Property { name: "mascotAssetBase"; type: "QString"; isReadonly: true; read: "mascotAssetBase" }
         Property { name: "busy"; type: "bool"; isReadonly: true; read: "busy"; notify: "busyChanged" }
         Property { name: "lessonPath"; type: "QString"; isReadonly: true; read: "lessonPath"; notify: "lessonPathChanged" }
         Property { name: "state"; type: "int"; isReadonly: true; read: "state"; notify: "stateChanged" }
@@ -50,6 +54,8 @@ Module {
         Property { name: "validationErrors"; type: "QVariantList"; isReadonly: true; read: "validationErrors"; notify: "errorChanged" }
         Property { name: "warnings"; type: "QVariantList"; isReadonly: true; read: "warnings"; notify: "warningsChanged" }
         Signal { name: "darkChanged" }
+        Signal { name: "showMascotChanged" }
+        Signal { name: "reducedMotionChanged" }
         Signal { name: "busyChanged" }
         Signal { name: "lessonPathChanged" }
         Signal { name: "stateChanged" }
@@ -65,6 +71,8 @@ Module {
         Signal { name: "warningsChanged" }
         Signal { name: "closeReady" }
         Method { name: "toggleTheme"; type: "void" }
+        Method { name: "setShowMascot"; type: "void"; Parameter { name: "shown"; type: "bool" } }
+        Method { name: "setReducedMotion"; type: "void"; Parameter { name: "enabled"; type: "bool" } }
         Method { name: "setOutputRoot"; type: "void"; Parameter { name: "path"; type: "string" } }
         Method { name: "setPath"; type: "void"; Parameter { name: "path"; type: "string" } }
         Method { name: "copyPrompt"; type: "void" }

@@ -44,3 +44,17 @@
   the pipeline, renderer or skill now.
 - **Prototype cleanup:** `prototype/` remains an isolated reference; do not import
   it into production.
+
+## Mascot “Bit” follow-ups — 18 December 2026
+
+- **Reserved mascot states:** `validating`, `diagram` and `imagegen` assets ship
+  in `desktop/assets/mascot/` but are intentionally unwired. Wire them after
+  the PDF-quality session merges, once pipeline lifecycle/event support exists
+  (no synthetic events or UI-only inference).
+- **Physical KDE Wayland mascot checks:** verify the 144×96 logical-pixel
+  nearest-neighbor sprite at 125/150% fractional scaling (adjust integer scale
+  if device-pixel mapping looks uneven), reduced-motion behavior, `QSettings`
+  persistence and Workshop collapse on physical hardware; offscreen screenshots
+  only prove layout at 1×.
+- **Live acceptance:** no live StudyForge generation or AI request was run for
+  this UI-only change; all verification used offline/mocked data.

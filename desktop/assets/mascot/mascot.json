@@ -1,0 +1,103 @@
+{
+  "character": "Bit",
+  "frameWidth": 24,
+  "frameHeight": 16,
+  "states": {
+    "idle": {
+      "source": "idle.png",
+      "frameCount": 2,
+      "frameDuration": 900,
+      "loop": true,
+      "lifecycle": "Idle",
+      "reserved": false
+    },
+    "reading": {
+      "source": "reading.png",
+      "frameCount": 2,
+      "frameDuration": 500,
+      "loop": true,
+      "lifecycle": "Doctor",
+      "reserved": false
+    },
+    "prompt": {
+      "source": "prompt.png",
+      "frameCount": 2,
+      "frameDuration": 450,
+      "loop": true,
+      "lifecycle": "Stage1",
+      "reserved": false
+    },
+    "generating": {
+      "source": "generating.png",
+      "frameCount": 2,
+      "frameDuration": 220,
+      "loop": true,
+      "lifecycle": "Stage2",
+      "reserved": false
+    },
+    "validating": {
+      "source": "validating.png",
+      "frameCount": 2,
+      "frameDuration": 400,
+      "loop": true,
+      "lifecycle": null,
+      "reserved": true
+    },
+    "diagram": {
+      "source": "diagram.png",
+      "frameCount": 2,
+      "frameDuration": 450,
+      "loop": true,
+      "lifecycle": null,
+      "reserved": true
+    },
+    "render": {
+      "source": "render.png",
+      "frameCount": 2,
+      "frameDuration": 300,
+      "loop": true,
+      "lifecycle": "Render",
+      "reserved": false
+    },
+    "done": {
+      "source": "done.png",
+      "frameCount": 2,
+      "frameDuration": 350,
+      "loop": false,
+      "lifecycle": "Done",
+      "reserved": false
+    },
+    "resting": {
+      "source": "resting.png",
+      "frameCount": 2,
+      "frameDuration": 1200,
+      "loop": true,
+      "lifecycle": "Idle (after idle timeout)",
+      "reserved": false
+    },
+    "failed": {
+      "source": "failed.png",
+      "frameCount": 2,
+      "frameDuration": 500,
+      "loop": false,
+      "lifecycle": "Failed",
+      "reserved": false
+    },
+    "cancelled": {
+      "source": "cancelled.png",
+      "frameCount": 2,
+      "frameDuration": 600,
+      "loop": false,
+      "lifecycle": "Cancelled",
+      "reserved": false
+    },
+    "imagegen": {
+      "source": "imagegen.png",
+      "frameCount": 2,
+      "frameDuration": 450,
+      "loop": true,
+      "lifecycle": null,
+      "reserved": true
+    }
+  }
+}

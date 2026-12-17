@@ -8,9 +8,12 @@ Visual and interaction rules. The concrete token values and the UX journey live 
 - All color, spacing, typography, radius and elevation come from one token source
   (a QML singleton). No hard-coded hex, pixel padding or font names in component
   files.
-- Colors are semantic (surface, surfaceAlt, surfaceSunken, textColor, textMuted,
-  border, accent, accentText and status roles: working, success, warning, error).
-  Components reference roles, never raw values.
+- Colors are semantic (canvas, surface, surfaceAlt, surfaceSunken, textColor,
+  textMuted, border, accent, accentText, teal, ember and status roles: working,
+  success, warning, danger). Components reference roles, never raw values.
+  Use `canvas` for the window background and `surface` for panels so panels
+  separate from the window. `ember` is only for active work
+  (generating/rendering) and small active-work accents, never large areas.
 - Spacing follows a fixed scale; typography follows a fixed type ramp. Reuse
   components (buttons, inputs, panels, chips, dialogs, splitter handles) rather
   than restyling ad hoc; one component per file, documented responsibilities.
@@ -47,12 +50,19 @@ Visual and interaction rules. The concrete token values and the UX journey live 
 - Provide key actions for Run, Cancel, theme toggle, prompt inspector toggle,
   outline toggle, layout reset, and PDF page/zoom navigation. Do not trap focus;
   dialogs return focus on close.
+- The mascot is decorative (`Accessible.ignored: true`) and never the sole status
+  signal; visible state labels and the existing status text remain the
+  accessible source of truth. It must never trigger work or network access.
+  Respect reduced motion by stopping its animation on frame 0, and persist a
+  Show mascot toggle (default on).
 
 ## Fedora KDE Wayland and scaling
 
 - Set an explicit High-DPI rounding policy (`PassThrough`) at startup so fractional
   scaling (125/150%) stays crisp and aligned; verify under Wayland. Use scalable,
-  non-bitmap assets.
+  non-bitmap assets; deliberate pixel-art sprites are the exception and must use
+  integer scale with nearest-neighbor rendering (no smoothing/interpolation).
+  Verify fractional-scaling crispness physically.
 - Use native dialogs for file/folder selection, native drag-and-drop for import,
   and the platform clipboard for copy. Keep window chrome and minimum size usable
   on a laptop display.

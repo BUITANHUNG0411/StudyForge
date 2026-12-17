@@ -31,6 +31,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 OUT = ROOT / "docs" / "screenshots" / "desktop"
 OUT.mkdir(parents=True, exist_ok=True)
+OUT_MASCOT = ROOT / "docs" / "screenshots" / "mascot"
+OUT_MASCOT.mkdir(parents=True, exist_ok=True)
 
 
 def wait_until(predicate, timeout=15000):
@@ -43,13 +45,90 @@ def wait_until(predicate, timeout=15000):
     raise RuntimeError("condition timed out")
 
 
-def grab(window, name):
+def grab(window, name, out_dir=OUT):
     QGuiApplication.processEvents()
     QTest.qWait(150)
     image = window.grabWindow()
-    path = OUT / name
+    path = out_dir / name
     image.save(str(path))
     print(f"captured {path.relative_to(ROOT)} {image.width()}x{image.height()}")
+
+
+def capture_mascot(root):
+    """Capture Bit in idle, generating, done and failed, light and dark."""
+    from desktop.__main__ import create_engine
+    from pipeline import cancellation
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    controller.setOutputRoot(str(root))
+    window.resetWorkspace()
+    if controller.property("dark"):
+        controller.toggleTheme()
+    controller.setShowMascot(True)
+    QTest.qWait(300)
+    grab(window, "light-idle.png", OUT_MASCOT)
+    controller.toggleTheme()
+    QTest.qWait(200)
+    grab(window, "dark-idle.png", OUT_MASCOT)
+    controller.toggleTheme()
+    QTest.qWait(150)
+
+    def working(path, callback, output_root=None):
+        callback(dict(kind="master_prompt", text="Checked master prompt stays available."))
+        callback(dict(kind="stage", stage="stage2", message=""))
+        while True:
+            cancellation.check()
+            time.sleep(0.02)
+
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=working):
+        controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+        wait_until(lambda: controller.property("stateName") == "Stage2", 5000)
+        QTest.qWait(250)
+        grab(window, "light-generating.png", OUT_MASCOT)
+        controller.toggleTheme()
+        QTest.qWait(200)
+        grab(window, "dark-generating.png", OUT_MASCOT)
+        controller.cancel()
+        wait_until(lambda: not controller.property("busy"), 5000)
+    QTest.qWait(100)
+
+    def failing(path, callback, output_root=None):
+        callback(dict(kind="master_prompt", text="Checked master prompt stays available."))
+        event = dict(kind="error", stage="stage2",
+                     message="Review gate failed after 0 fix rounds.\nfirst error detail",
+                     log_path=root / "logs" / "run.log", output_dir=root)
+        callback(event)
+        raise RuntimeError(event["message"])
+
+    if controller.property("dark"):
+        controller.toggleTheme()
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=failing):
+        controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+        wait_until(lambda: not controller.property("busy"), 5000)
+    wait_until(lambda: controller.property("stateName") == "Failed", 2000)
+    QTest.qWait(1200)
+    grab(window, "light-failed.png", OUT_MASCOT)
+    controller.toggleTheme()
+    QTest.qWait(200)
+    grab(window, "dark-failed.png", OUT_MASCOT)
+    controller.toggleTheme()
+    QTest.qWait(150)
+
+    pdf = next(iter(root.glob("**/lesson.pdf")))
+    controller.openLocalPdf(str(pdf))
+    reader = window.findChild(object, "pdfReader")
+    wait_until(lambda: reader.property("visible") is True, 10000)
+    wait_until(lambda: controller.property("stateName") == "Done", 2000)
+    grab(window, "light-done.png", OUT_MASCOT)
+    controller.toggleTheme()
+    QTest.qWait(150)
+    grab(window, "dark-done.png", OUT_MASCOT)
+
+    controller.shutdown()
+    window.close()
 
 
 def main():
@@ -183,6 +262,7 @@ def main():
 
     controller.shutdown()
     window.close()
+    capture_mascot(root)
     temp.cleanup()
 
 

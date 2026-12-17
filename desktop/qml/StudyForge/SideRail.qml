@@ -14,7 +14,12 @@ Item {
 
     function resetLayout() {
         usageHeight = 264
+        workshopPanel.expanded = true
         if (app && persistLayout) app.setSetting("usageHeight", String(usageHeight))
+    }
+
+    function wakeMascot() {
+        workshopPanel.wakeMascot()
     }
 
     function saveLayout() {
@@ -26,20 +31,39 @@ Item {
 
     Component.onCompleted: {
         if (app && persistLayout) {
-            var v = Number(app.setting("usageHeight", "264"))
+            const v = Number(app.setting("usageHeight", "264"))
             if (isFinite(v) && v >= 120 && v <= 460) usageHeight = v
         }
     }
 
-    SplitView {
-        id: railSplit
+    HoverHandler {
+        onPointChanged: railRoot.wakeMascot()
+    }
+
+    ColumnLayout {
         anchors.fill: parent
-        orientation: Qt.Vertical
-        handle: SplitterHandle {
-            objectName: railRoot.persistLayout ? "railSplitHandle" : "drawerRailSplitHandle"
-            verticalSplit: true
-            active: true
+        spacing: Theme.s2
+
+        WorkshopPanel {
+            id: workshopPanel
+            objectName: railRoot.persistLayout ? "workshopPanel" : "drawerWorkshopPanel"
+            mascotObjectName: railRoot.persistLayout ? "mascot" : "drawerMascot"
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            visible: railRoot.app ? railRoot.app.showMascot : true
+            app: railRoot.app
         }
+
+        SplitView {
+            id: railSplit
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            orientation: Qt.Vertical
+            handle: SplitterHandle {
+                objectName: railRoot.persistLayout ? "railSplitHandle" : "drawerRailSplitHandle"
+                verticalSplit: true
+                active: true
+            }
 
         Panel {
             title: "Document history"
@@ -206,6 +230,7 @@ Item {
                     }
                 }
             }
+        }
         }
     }
 

@@ -7,4 +7,6 @@ Panel 1.0 Panel.qml
 TextField 1.0 TextField.qml
 SideRail 1.0 SideRail.qml
 SplitterHandle 1.0 SplitterHandle.qml
+Mascot 1.0 Mascot.qml
+WorkshopPanel 1.0 WorkshopPanel.qml
 typeinfo StudyForge.qmltypes

@@ -32,19 +32,31 @@ StudyForge's core value is reading a generated Vietnamese technical document. B 
 
 A single QML singleton is the source of these values; components reference roles only.
 
+### “Forge Workshop” palette
+
+Aligned with the PDF Minimal Engineering Handbook: slate text, blue primary,
+teal concept and ember active-work accents.
+
 ### Color — light
-- surface `#FBFBFD` · surfaceAlt `#F1F3F7` · surfaceSunken `#E7EAF0`
-- text `#1C2430` · textMuted `#5B6472` · border `#D9DEE8`
-- accent `#2F6FEB` · accentText `#FFFFFF`
-- working `#2F6FEB` · success `#2E9E6B` · warning `#B9821A` · error `#D14343`
+- canvas `#EEF2F6` · surface `#FFFFFF` · surfaceAlt `#F5F7FA` · surfaceSunken `#E2E8F0`
+- text `#1E293B` · textMuted `#5B6779` · border `#DCE3EC`
+- accent `#2563EB` · accentText `#FFFFFF`
+- working `#2563EB` · teal `#0F766E` · ember `#C2410C`
+- success `#15803D` · warning `#B45309` · danger `#B91C1C`
 
 ### Color — dark
-- surface `#151A21` · surfaceAlt `#1E252F` · surfaceSunken `#0F141A`
-- text `#EEF2F7` · textMuted `#A9B4C4` · border `#3B4655`
-- accent `#74A3FF` · accentText `#0B0E12`
-- working `#74A3FF` · success `#54CF9B` · warning `#EDBD58` · error `#FF8A86`
+- canvas `#0B1017` · surface `#131A23` · surfaceAlt `#1A2330` · surfaceSunken `#0E141C`
+- text `#E5ECF4` · textMuted `#9AA7B8` · border `#2A3544`
+- accent `#6EA2FF` · accentText `#0B1017`
+- working `#6EA2FF` · teal `#2DD4BF` · ember `#FB923C`
+- success `#4ADE80` · warning `#EDBD58` · danger `#F87171`
 
-Both themes meet AA for text on their surfaces. Status is always paired with a label or icon, never color alone.
+`canvas` is the window background; panels use `surface` so they separate from
+the window. `ember` is reserved for active work (generating/rendering) and
+small active-work accents, never large areas. Both themes meet WCAG AA (≥
+4.5:1) for every text/background role pair used by the UI, verified by a
+computed contrast test; status is always paired with a label or icon, never
+color alone.
 
 ### Typography
 - Family: **Noto Sans** for UI, **Noto Sans Mono** for code/paths — already required by `config.toml`, so Vietnamese (incl. combining marks) is covered in the shell as well as the PDF.
@@ -63,8 +75,30 @@ Both themes meet AA for text on their surfaces. Status is always paired with a l
 - Interaction states: **hover** surfaceAlt; **active** slightly sunken; **focus** 2px accent ring, always visible; **disabled** 0.4 opacity, no pointer, not focusable.
 - Content states, no layout jump between them: **empty** (pre-input guidance), **loading/working** (stage + progress + Cancel), **success** (PDF + paths + usage), **cancellation** (clear, resumable), **error** (first cause + log path + user-initiated retry), **advisory** (degraded diagram note after gates pass).
 
+## Mascot “Bit”
+
+Bit is an original hippo-engineer pixel-art mascot in a compact, collapsible
+**Workshop** panel at the top of the left rail: sprite area, state label with a
+tone dot from `Theme.stateTone(state)`, one wrapped status line and a thin
+indeterminate busy bar (no fabricated percentage). The PDF remains the dominant
+surface; the panel is 6× integer-scaled (144×96 logical px), nearest-neighbor
+(`smooth`/`interpolate` off) and decorative (`Accessible.ignored: true`), while
+the existing status text stays the accessible source of truth.
+
+`desktop/assets/mascot/mascot.json` is the single source for frame count,
+frame duration, loop and lifecycle mapping; `Controller` exposes it alongside
+the asset base. Mascot states map from `Controller.Lifecycle`: Idle→idle,
+Doctor→reading, Stage1→prompt, Stage2→generating, Render→render, Done→done,
+Failed→failed, Cancelled→cancelled. `done`/`cancelled` play once then return to
+idle after a short settle delay; `failed` holds its last frame until the next
+run or dismissal. An idle timeout (5 minutes) enters `resting`, and any user
+action wakes it. The **Show mascot** setting persists in QSettings (default on);
+**Reduce motion** (also persisted) stops animation and shows frame 0. The
+reserved `validating`, `diagram` and `imagegen` sprites ship unwired pending
+pipeline events.
+
 ## Responsive behavior
-- Wide (≥ 900 px): three regions — slim top import bar, collapsible left rail (History / resizable Model & usage split vertically), dominant PDF reading area with resizable outline, and a vertically resizable Master Prompt panel. Native `SplitView` handles persist dimensions in QSettings, support collapse/reopen and reset-layout, and preserve the reader's current page when resizing.
+- Wide (≥ 900 px): three regions — slim top import bar, collapsible left rail (collapsible Workshop / History / resizable Model & usage split vertically), dominant PDF reading area with resizable outline, and a vertically resizable Master Prompt panel. Native `SplitView` handles persist dimensions in QSettings, support collapse/reopen and reset-layout, and preserve the reader's current page when resizing.
 - Narrow (< 900 px): the left rail collapses to a toggle; the PDF stays primary. No horizontal scrolling of chrome; controls wrap, never clip.
 
 ## User journey

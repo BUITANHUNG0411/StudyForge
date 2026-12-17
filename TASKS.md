@@ -218,3 +218,12 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Renderer + audit + localization fixes | DONE | Summary titles never become headings/TOC/bookmarks/running headers (box label only); inline bullet recovery renders trailing 9.4 non-item sentence as own paragraph after list; missing-image reference placeholder localizes through `LABELS` vi/en; `pdf_audit.py` summary-box regex tolerates leading indentation and reports kept/dropped counts/reasons from `summary.json` warnings. |
 | Replay v9, audit, native review | DONE | `out/replay-c-to-elf-v9/lesson.pdf` 43 pages, 409,969 bytes, 302 blocks, 68/68 outline, only expected `dangling_lead_ins` audit failure (b50/b114), 0 summary boxes; `out/replay-vi-gpio-v9/lesson.pdf` 4 pages, 80,347 bytes, 16 blocks, 7/7 outline, 0 summary kept/6 dropped, audit passed, localized placeholder; native review p.34/9.4 + vi-gpio contact/full pages + summary smoke. |
 | Verification | DONE | Focused 67 tests pass; full 115 offline tests pass; doctor 20/20 OK; compileall/qmllint clean; no AI requests made. |
+
+## UI mascot and Forge Workshop palette — 18 December 2026 (base fd6fdef)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Forge Workshop palette | DONE | Theme tokens (`canvas`, `teal`, `ember`, `stateTone`) wired; window uses canvas and panels surface; computed light/dark text-background contrast test ≥ 4.5:1; token tables updated in `docs/ui-design.md`. |
+| Bit mascot + Workshop panel | DONE | `Mascot.qml` manifest-driven `AnimatedSprite` (6× integer, no smoothing/interpolation), lifecycle mapping, done/cancelled return, failed hold, 5-minute resting + wake, reduced-motion frame 0, persisted Show mascot; compact collapsible Workshop panel in left rail with indeterminate busy bar and decorative accessibility. |
+| Verification + evidence | DONE | `compileall desktop`, `qmllint` clean, 6 focused desktop tests pass, full offline suite 92 tests OK (1 pre-existing skip); 8 offscreen screenshots under `docs/screenshots/mascot/` inspected in 2 vision rounds; older desktop evidence preserved. |
+| Reserved states / physical checks | OPEN | `validating`, `diagram`, `imagegen` sprites unwired pending pipeline events (after PDF session merges); physical KDE Wayland fractional scaling (125/150%) and dialog/drop checks remain unverified. |

@@ -24,6 +24,7 @@ QML_IMPORT_NAME = "StudyForge"
 QML_IMPORT_MAJOR_VERSION = 1
 
 ROOT = Path(__file__).resolve().parent.parent
+MASCOT_DIR = Path(__file__).resolve().parent / "assets" / "mascot"
 
 
 def _read_json(path):
@@ -31,6 +32,11 @@ def _read_json(path):
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def _load_mascot_manifest():
+    data = _read_json(MASCOT_DIR / "mascot.json")
+    return data if isinstance(data, dict) else {}
 
 
 def _default_model():
@@ -227,6 +233,8 @@ class Controller(QObject):
     historyChanged = Signal()
     usageChanged = Signal()
     warningsChanged = Signal()
+    showMascotChanged = Signal()
+    reducedMotionChanged = Signal()
 
     def __init__(self, parent=None, settings=None):
         super().__init__(parent)
@@ -237,6 +245,9 @@ class Controller(QObject):
         self._pending_close = False
         default_root = _default_output_root()
         self._dark = self._settings.value("ui/dark", False, type=bool)
+        self._show_mascot = self._settings.value("ui/showMascot", True, type=bool)
+        self._reduced_motion = self._settings.value("ui/reducedMotion", False, type=bool)
+        self._mascot_manifest = _load_mascot_manifest()
         self._output_root = self._settings.value("ui/outputRoot", default_root, type=str) or default_root
         self._lesson_path = ""
         self._state = Controller.Lifecycle.Idle
@@ -268,6 +279,10 @@ class Controller(QObject):
 
     # ---- properties ----
     dark = Property(bool, lambda self: self._dark, notify=darkChanged)
+    showMascot = Property(bool, lambda self: self._show_mascot, notify=showMascotChanged)
+    reducedMotion = Property(bool, lambda self: self._reduced_motion, notify=reducedMotionChanged)
+    mascotManifest = Property("QVariantMap", lambda self: self._mascot_manifest, constant=True)
+    mascotAssetBase = Property(str, lambda self: MASCOT_DIR.as_uri() + "/", constant=True)
     busy = Property(bool, lambda self: self._worker is not None, notify=busyChanged)
     lessonPath = Property(str, lambda self: self._lesson_path, notify=lessonPathChanged)
     state = Property(int, lambda self: int(self._state), notify=stateChanged)
@@ -392,6 +407,24 @@ class Controller(QObject):
         self._dark = not self._dark
         self._settings.setValue("ui/dark", self._dark)
         self.darkChanged.emit()
+
+    @Slot(bool)
+    def setShowMascot(self, shown):
+        shown = bool(shown)
+        if self._show_mascot == shown:
+            return
+        self._show_mascot = shown
+        self._settings.setValue("ui/showMascot", shown)
+        self.showMascotChanged.emit()
+
+    @Slot(bool)
+    def setReducedMotion(self, enabled):
+        enabled = bool(enabled)
+        if self._reduced_motion == enabled:
+            return
+        self._reduced_motion = enabled
+        self._settings.setValue("ui/reducedMotion", enabled)
+        self.reducedMotionChanged.emit()
 
     @Slot(str)
     def setOutputRoot(self, path):

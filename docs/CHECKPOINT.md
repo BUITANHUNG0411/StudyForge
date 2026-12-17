@@ -766,3 +766,34 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md
 PYTHON=.venv/bin/python packaging/install-local.sh
 ```
+
+## UI mascot “Bit” and Forge Workshop palette — 18 December 2026 (base fd6fdef)
+
+- Included the prepared Forge Workshop `Theme.qml` tokens (`canvas`, `teal`,
+  `ember`, `stateTone`) and inspected/copied `desktop/assets/mascot/` (12
+  48×16 RGBA sprite sheets + `mascot.json`). Window background uses
+  `Theme.canvas`; panels use `Theme.surface`. A computed contrast test verifies
+  every UI text/background role pair is ≥ 4.5:1 in light and dark.
+- Added `Mascot.qml` (`AnimatedSprite`, `smooth: false`, `interpolate: false`,
+  6× = 144×96 logical px; frame counts, durations, looping and lifecycle mapping
+  read from `mascot.json` via Controller properties) and `WorkshopPanel.qml`
+  (collapsible top-left panel with state label + `Theme.stateTone` dot, one
+  wrapped status line, indeterminate ember busy bar). Persisted `showMascot`
+  (default on) and `reducedMotion` settings/toggles added; done/cancelled play
+  once then return to idle, failed holds its last frame, 5-minute idle timeout
+  enters resting and user interaction wakes it, reduced motion stops animation
+  on frame 0, and the sprite is `Accessible.ignored`. Reserved
+  `validating`/`diagram`/`imagegen` sprites are shipped unwired.
+- Offscreen screenshots saved under `docs/screenshots/mascot/` (light/dark ×
+  idle/generating/done/failed, 1180×760), inspected with native image input in
+  two rounds: round 1 fixed Workshop height clipping Model & usage and the
+  default blue progress bar; round 2 clean. Older
+  `docs/screenshots/desktop/` evidence was preserved unchanged.
+- Verification: `.venv/bin/python -m compileall -q desktop` passed; `qmllint -I
+  desktop/qml ...Main/Mascot/WorkshopPanel/SideRail.qml` clean; focused
+  `tests.test_desktop.MascotAndPalette -v` 6/6 passed; full offline suite
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+  → **92 tests, OK (1 pre-existing skip: captured live response not present)**.
+  No live provider, AI request, network or nested session was used.
+- Remaining: reserved states need pipeline events; physical KDE Wayland
+  fractional-scaling/dialog/drop checks remain unverified.

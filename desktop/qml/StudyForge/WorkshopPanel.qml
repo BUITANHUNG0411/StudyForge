@@ -1,0 +1,185 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Compact collapsible "Workshop" card at the top of the left rail: Bit the
+// mascot, its state label, one status line and an indeterminate busy bar.
+Rectangle {
+    id: panel
+    objectName: "workshopPanel"
+    property var app
+    property bool expanded: true
+    property string mascotObjectName: "mascot"
+    readonly property alias mascot: mascotItem
+    readonly property color tone: Theme.stateTone(mascotItem.currentState)
+    readonly property string stateLabel: labelFor(mascotItem.currentState)
+    readonly property string statusLine: lastLine(app ? app.statusText : "")
+    readonly property bool busy: app ? app.busy : false
+
+    implicitHeight: content.implicitHeight + Theme.s2 * 2
+    color: Theme.surface
+    radius: Theme.rLg
+    border.width: 1
+    border.color: Theme.border
+    clip: true
+
+    function labelFor(state) {
+        if (state === "reading") return "Reading"
+        if (state === "prompt") return "Prompt"
+        if (state === "generating") return "Generating"
+        if (state === "render") return "Rendering"
+        if (state === "done") return "Done"
+        if (state === "failed") return "Failed"
+        if (state === "cancelled") return "Cancelled"
+        if (state === "resting") return "Resting"
+        return "Idle"
+    }
+
+    function lastLine(text) {
+        const lines = String(text || "").split("\n")
+        for (let i = lines.length - 1; i >= 0; --i) {
+            if (lines[i].length > 0)
+                return lines[i]
+        }
+        return ""
+    }
+
+    function wakeMascot() {
+        mascotItem.wake()
+    }
+
+    HoverHandler {
+        onHoveredChanged: if (hovered) panel.wakeMascot()
+    }
+    TapHandler {
+        onTapped: panel.wakeMascot()
+    }
+
+    ColumnLayout {
+        id: content
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Theme.s2
+        spacing: Theme.s1
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.s1
+            IconButton {
+                objectName: panel.mascotObjectName === "mascot" ? "workshopToggle" : "drawerWorkshopToggle"
+                implicitWidth: 26
+                implicitHeight: 26
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                glyph: panel.expanded ? "chevronDown" : "chevronRight"
+                text: panel.expanded ? "Collapse workshop panel" : "Expand workshop panel"
+                onClicked: panel.expanded = !panel.expanded
+            }
+            Text {
+                Layout.fillWidth: true
+                text: "WORKSHOP"
+                color: Theme.textMuted
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsLabel
+                font.capitalization: Font.AllUppercase
+                elide: Text.ElideRight
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: panel.expanded
+            spacing: Theme.s2
+
+            Mascot {
+                id: mascotItem
+                objectName: panel.mascotObjectName
+                Layout.alignment: Qt.AlignVCenter
+                manifest: panel.app ? panel.app.mascotManifest : ({})
+                assetBase: panel.app ? panel.app.mascotAssetBase : ""
+                reducedMotion: panel.app ? panel.app.reducedMotion : false
+                lifecycle: panel.app ? panel.app.stateName : "Idle"
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: Theme.s1
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s1
+                    Rectangle {
+                        objectName: panel.mascotObjectName === "mascot" ? "mascotToneDot" : "drawerMascotToneDot"
+                        implicitWidth: 8
+                        implicitHeight: 8
+                        Layout.preferredWidth: 8
+                        Layout.preferredHeight: 8
+                        radius: 4
+                        color: panel.tone
+                        Accessible.ignored: true
+                    }
+                    Text {
+                        objectName: panel.mascotObjectName === "mascot" ? "mascotStateLabel" : "drawerMascotStateLabel"
+                        Layout.fillWidth: true
+                        text: panel.stateLabel
+                        color: Theme.textColor
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Text {
+                    objectName: panel.mascotObjectName === "mascot" ? "mascotStatusLine" : "drawerMascotStatusLine"
+                    Layout.fillWidth: true
+                    text: panel.statusLine
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                }
+            }
+        }
+
+        ProgressBar {
+            objectName: panel.mascotObjectName === "mascot" ? "mascotProgress" : "drawerMascotProgress"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 4
+            implicitHeight: 4
+            padding: 0
+            opacity: panel.busy ? 1 : 0
+            indeterminate: panel.busy
+            Accessible.name: "Work in progress"
+            background: Rectangle {
+                implicitHeight: 4
+                radius: 2
+                color: Theme.surfaceSunken
+            }
+            contentItem: Item {
+                id: barTrack
+                implicitHeight: 4
+                clip: true
+                Rectangle {
+                    id: barFill
+                    width: Math.max(24, barTrack.width * 0.35)
+                    height: barTrack.height
+                    radius: 2
+                    color: Theme.ember
+                    x: -width
+                    NumberAnimation on x {
+                        running: panel.busy
+                        loops: Animation.Infinite
+                        from: -barFill.width
+                        to: barTrack.width
+                        duration: 1100
+                    }
+                }
+            }
+        }
+    }
+}

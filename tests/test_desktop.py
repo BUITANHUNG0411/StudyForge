@@ -626,3 +626,190 @@ class DesktopShell(Base):
         doc = window.findChild(object, 'pdfDocument')
         self.wait_until(lambda: bool(doc.property('error')), timeout=5)
         window.close()
+
+
+class MascotAndPalette(Base):
+    ROOT = Path(__file__).resolve().parent.parent
+    ASSET_DIR = ROOT / 'desktop' / 'assets' / 'mascot'
+
+    @staticmethod
+    def contrast(a, b):
+        def luminance(value):
+            value = value.lstrip('#')
+            channels = [int(value[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+                      for c in channels]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        high, low = sorted((luminance(a), luminance(b)), reverse=True)
+        return (high + 0.05) / (low + 0.05)
+
+    def test_theme_contrast_pairs(self):
+        import re
+        source = (self.ROOT / 'desktop' / 'qml' / 'StudyForge' / 'Theme.qml').read_text()
+        tokens = {}
+        for name, dark, light in re.findall(
+                r'readonly property color (\w+):\s*dark \? "(#[0-9A-Fa-f]{6})" : "(#[0-9A-Fa-f]{6})"',
+                source):
+            tokens[name] = {'dark': dark, 'light': light}
+        for role in ('canvas', 'surface', 'surfaceAlt', 'surfaceSunken', 'textColor',
+                     'textMuted', 'accent', 'accentText', 'teal', 'ember', 'working',
+                     'success', 'warning', 'danger'):
+            self.assertIn(role, tokens)
+        for theme in ('light', 'dark'):
+            colors = {name: values[theme] for name, values in tokens.items()}
+            pairs = []
+            for fg in ('textColor', 'textMuted'):
+                for bg in ('canvas', 'surface', 'surfaceAlt', 'surfaceSunken'):
+                    pairs.append((fg, bg))
+            for fg in ('accent', 'teal', 'ember', 'success', 'warning', 'danger'):
+                for bg in ('surface', 'surfaceAlt'):
+                    pairs.append((fg, bg))
+            pairs += [('accentText', 'accent'), ('accentText', 'danger'),
+                      ('accent', 'surface'), ('warning', 'surface'), ('danger', 'surface')]
+            for fg, bg in pairs:
+                ratio = self.contrast(colors[fg], colors[bg])
+                self.assertGreaterEqual(ratio, 4.5, f'{theme}: {fg} on {bg} = {ratio:.2f}')
+
+    def make_mascot_view(self):
+        import json as _json
+        from PySide6.QtQuick import QQuickView
+        manifest = _json.loads((self.ASSET_DIR / 'mascot.json').read_text())
+        view = QQuickView()
+        view.setSource(QUrl.fromLocalFile(str(self.ROOT / 'desktop' / 'qml' / 'StudyForge' / 'Mascot.qml')))
+        self.assertEqual([error.toString() for error in view.errors()], [])
+        mascot = view.rootObject()
+        mascot.setProperty('manifest', manifest)
+        mascot.setProperty('assetBase', self.ASSET_DIR.as_uri() + '/')
+        view.show()
+        self.addCleanup(lambda: (view.close(), view.deleteLater()))
+        QTest.qWait(80)
+        sprite = mascot.findChild(object, 'mascotSprite')
+        self.assertIsNotNone(sprite)
+        return view, mascot, sprite, manifest
+
+    def test_mascot_manifest_assets_and_lifecycle_mapping(self):
+        import json as _json
+        from PIL import Image
+        manifest = _json.loads((self.ASSET_DIR / 'mascot.json').read_text())
+        states = manifest['states']
+        expected = {
+            'Idle': 'idle', 'Doctor': 'reading', 'Stage1': 'prompt',
+            'Stage2': 'generating', 'Render': 'render', 'Done': 'done',
+            'Failed': 'failed', 'Cancelled': 'cancelled',
+        }
+        for state, info in states.items():
+            self.assertTrue((self.ASSET_DIR / info['source']).is_file(), state)
+            with Image.open(self.ASSET_DIR / info['source']) as image:
+                self.assertEqual(
+                    image.size,
+                    (manifest['frameWidth'] * info['frameCount'], manifest['frameHeight']),
+                    state)
+        self.assertEqual({name for name, info in states.items() if info.get('reserved')},
+                         {'validating', 'diagram', 'imagegen'})
+        for lifecycle, state in expected.items():
+            self.assertEqual(states[state]['lifecycle'], lifecycle)
+            self.assertFalse(states[state].get('reserved'))
+        view, mascot, sprite, manifest = self.make_mascot_view()
+        for lifecycle, state in expected.items():
+            mascot.setProperty('lifecycle', lifecycle)
+            QTest.qWait(30)
+            self.assertEqual(mascot.property('currentState'), state)
+            self.assertEqual(sprite.property('source').fileName(), states[state]['source'])
+            self.assertEqual(sprite.property('frameCount'), states[state]['frameCount'])
+            self.assertEqual(sprite.property('frameDuration'), states[state]['frameDuration'])
+            self.assertEqual(sprite.property('loops'), -1 if states[state]['loop'] else 1)
+            self.assertFalse(sprite.property('smooth'))
+            self.assertFalse(sprite.property('interpolate'))
+            self.assertEqual((sprite.property('width'), sprite.property('height')), (144.0, 96.0))
+
+    def test_mascot_done_cancelled_return_and_failed_holds(self):
+        view, mascot, sprite, manifest = self.make_mascot_view()
+        mascot.setProperty('returnToIdleDelay', 30)
+        for lifecycle, state in (('Done', 'done'), ('Cancelled', 'cancelled')):
+            mascot.setProperty('lifecycle', lifecycle)
+            self.wait_until(lambda: mascot.property('currentState') == state)
+            self.wait_until(lambda: mascot.property('currentState') == 'idle', timeout=3)
+        mascot.setProperty('lifecycle', 'Failed')
+        last_frame = manifest['states']['failed']['frameCount'] - 1
+        self.wait_until(lambda: not sprite.property('running')
+                        and sprite.property('currentFrame') == last_frame, timeout=3)
+        QTest.qWait(150)
+        self.assertEqual(mascot.property('currentState'), 'failed')
+        self.assertEqual(sprite.property('currentFrame'), last_frame)
+        self.assertFalse(sprite.property('running'))
+
+    def test_mascot_idle_timeout_resting_and_user_action_wakes(self):
+        engine, window, controller = self.make_engine()
+        controller.setShowMascot(True)
+        QTest.qWait(120)
+        mascot = window.findChild(object, 'mascot')
+        self.assertIsNotNone(mascot)
+        mascot.setProperty('idleTimeoutMs', 120)
+        self.wait_until(lambda: mascot.property('currentState') == 'resting', timeout=2)
+        workshop = window.findChild(object, 'workshopPanel')
+        self.assertIsNotNone(workshop)
+        point = workshop.mapToScene(QPointF(workshop.property('width') / 2,
+                                            workshop.property('height') / 2))
+        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+        self.wait_until(lambda: mascot.property('currentState') == 'idle', timeout=2)
+        window.close()
+
+    def test_mascot_reduced_motion_stops_animation_at_frame_zero(self):
+        view, mascot, sprite, manifest = self.make_mascot_view()
+        mascot.setProperty('lifecycle', 'Stage2')
+        QTest.qWait(40)
+        self.assertTrue(sprite.property('running'))
+        mascot.setProperty('reducedMotion', True)
+        QTest.qWait(450)
+        self.assertFalse(sprite.property('running'))
+        self.assertEqual(sprite.property('currentFrame'), 0)
+        self.assertEqual(mascot.property('currentState'), 'generating')
+
+    def test_show_mascot_toggle_persists_and_settings_defaults(self):
+        fresh = self.make_controller(root=False)
+        self.assertTrue(fresh.showMascot)
+        self.assertFalse(fresh.reducedMotion)
+        fresh.setShowMascot(False)
+        self.assertFalse(fresh.showMascot)
+        fresh.setShowMascot(True)
+        self.assertTrue(fresh.showMascot)
+
+        engine, window, controller = self.make_engine()
+        try:
+            if controller.dark:
+                controller.toggleTheme()
+            controller.setShowMascot(True)
+            controller.setReducedMotion(False)
+            QTest.qWait(120)
+            self.assertEqual(window.property('color').name(), '#eef2f6')
+            self.assertTrue(window.findChild(object, 'workshopPanel').property('visible'))
+            settings = window.findChild(object, 'settingsSheet')
+            settings.open()
+            QTest.qWait(120)
+            button = window.findChild(object, 'showMascotToggle')
+            self.assertIsNotNone(button)
+            point = button.mapToScene(QPointF(button.property('width') / 2,
+                                              button.property('height') / 2))
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+            QTest.qWait(100)
+            self.assertFalse(controller.showMascot)
+            self.assertFalse(window.findChild(object, 'workshopPanel').property('visible'))
+            settings.close()
+            controller.shutdown()
+            window.close()
+            QTest.qWait(80)
+            engine2, window2, controller2 = self.make_engine()
+            try:
+                QTest.qWait(150)
+                self.assertFalse(controller2.showMascot)
+                self.assertFalse(window2.findChild(object, 'workshopPanel').property('visible'))
+                controller2.setShowMascot(True)
+                QTest.qWait(80)
+                self.assertTrue(window2.findChild(object, 'workshopPanel').property('visible'))
+            finally:
+                controller2.setShowMascot(True)
+                controller2.setReducedMotion(False)
+                window2.close()
+        finally:
+            controller.setShowMascot(True)
+            controller.setReducedMotion(False)

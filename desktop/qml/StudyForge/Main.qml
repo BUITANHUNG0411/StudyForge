@@ -14,7 +14,7 @@ ApplicationWindow {
     minimumWidth: 720
     minimumHeight: 520
     title: "StudyForge"
-    color: Theme.surfaceSunken
+    color: Theme.canvas
 
     readonly property bool narrow: width < 900
     property bool railOpen: true
@@ -149,6 +149,10 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: Theme.s4
         spacing: Theme.s3
+
+        HoverHandler {
+            onPointChanged: if (win.railOpen && !win.narrow) rail.wakeMascot()
+        }
 
         // ---------- top import + run bar ----------
         Rectangle {
@@ -807,6 +811,26 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Text { text: "Theme"; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
                 AppButton { text: sf.dark ? "Dark" : "Light"; onClicked: sf.toggleTheme() }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Show mascot"; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
+                AppButton {
+                    objectName: "showMascotToggle"
+                    text: sf.showMascot ? "On" : "Off"
+                    Accessible.name: sf.showMascot ? "Hide mascot" : "Show mascot"
+                    onClicked: sf.setShowMascot(!sf.showMascot)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Reduce motion"; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
+                AppButton {
+                    objectName: "reducedMotionToggle"
+                    text: sf.reducedMotion ? "On" : "Off"
+                    Accessible.name: sf.reducedMotion ? "Disable reduced motion" : "Enable reduced motion"
+                    onClicked: sf.setReducedMotion(!sf.reducedMotion)
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
