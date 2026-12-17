@@ -28,3 +28,9 @@ The final implementation still needs a successful real-provider sample and inspe
    ```
    Inspect the new run's logs, prompt, blocks, staged SVG, manifest and PDF. Verify block order, exact code and terminal input, visible non-source markers, Vietnamese rendering and the missing-photo placeholder. Record the run path and outcome. If quota persists, retain BLOCKED and record the updated provider diagnostic. If implementation must change, debug with a regression fixture and obtain fresh review/regression on the changed revision.
 3. Reuse the completed exact-tree evidence above. Once the outstanding live gate passes, update README, TASKS and this checkpoint, close M1-B, then start M1-C in task order. Keep Stage 2 tool-free, enforce mandatory validation and preserve unsafe-SVG rejection.
+
+## Update — M1-C deterministic work (17 December 2026)
+
+M1-B stays BLOCKED (Claude 5-hour limit, reset 17:30 Asia/Bangkok). M1-C was implemented in separate commits `4f1fdcc`, `33b1d17`, `140f7aa` and a pyc-untracking commit on top of `da1fcd2` (M1-B code paths unchanged except shared validator and backend). 36 tests and 17 doctor rows pass. Fresh review found five gaps, all fixed and rechecked by a second fresh review. Known heuristics: language fidelity uses a diacritic check; first-line indentation of a code block is not enforced.
+
+Resume: run the live gate `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md` on HEAD. If it passes, inspect the PDF, mark M1-B and M1-C DONE, then M1-D. If it fails for validation reasons, debug with a regression fixture. M1-D onward depends on M1-C acceptance, so it is not started.
