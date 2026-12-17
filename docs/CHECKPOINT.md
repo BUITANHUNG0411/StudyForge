@@ -34,3 +34,13 @@ The final implementation still needs a successful real-provider sample and inspe
 M1-B stays BLOCKED (Claude 5-hour limit, reset 17:30 Asia/Bangkok). M1-C was implemented in separate commits `4f1fdcc`, `33b1d17`, `140f7aa` and a pyc-untracking commit on top of `da1fcd2` (M1-B code paths unchanged except shared validator and backend). 36 tests and 17 doctor rows pass. Fresh review found five gaps, all fixed and rechecked by a second fresh review. Known heuristics: language fidelity uses a diacritic check; first-line indentation of a code block is not enforced.
 
 Resume: run the live gate `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md` on HEAD. If it passes, inspect the PDF, mark M1-B and M1-C DONE, then M1-D. If it fails for validation reasons, debug with a regression fixture. M1-D onward depends on M1-C acceptance, so it is not started.
+
+## PAUSED by owner — 17 December 2026, 17:16 Asia/Bangkok
+
+All work stopped on the owner's instruction. Nothing resumes automatically. HEAD is the commit that records this pause, on top of `f5c33b7`; no uncommitted implementation changes exist. The scheduled retry timer and both review subagents were terminated. No live Claude run was made after the quota failure.
+
+Outstanding gates: M1-B live-provider run (BLOCKED, quota reset reported for 17:30 Asia/Bangkok) and M1-C live run on the integrated revision. M1-D onward is not started.
+
+Known weaknesses: language fidelity is a diacritic heuristic; first-line indentation of code blocks is not enforced; early stop on repeated errors can shorten retries; the provider timeout kill has no dedicated test; the second M1-C review read the diff and test names but not every test body.
+
+Resume only when the owner says so: check `git status`/`git log`, then run `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md`, inspect the PDF per the sections above, then mark M1-B and M1-C DONE and start M1-D.
