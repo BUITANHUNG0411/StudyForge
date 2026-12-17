@@ -6,6 +6,13 @@ from pipeline import schema
 
 ROOT_DOCS = None  # set by run.py
 
+_SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|(?i:bearer)\s+[A-Za-z0-9._-]{8,}|(?i:(?:token|api[_-]?key|secret|password)\s*[=:]\s*)\S+)")
+
+
+def redact(message):
+    """Remove credential-looking text from anything written to logs or events."""
+    return _SECRET.sub("[redacted]", message)
+
 def excerpt(md_text, lesson_dir, source_names=(), max_chars=4000):
     title = next((l[2:].strip() for l in md_text.splitlines() if l.startswith("# ")), "")
     heads = [l.strip() for l in md_text.splitlines() if re.match(r"^#{2,6}\s", l)]
@@ -15,7 +22,8 @@ def excerpt(md_text, lesson_dir, source_names=(), max_chars=4000):
     tail = f"\nCode fence languages: {', '.join(fences)}\nFile extensions: {', '.join(exts)}"
     head = f"Title: {title}\nHeadings:\n" + "\n".join(heads)
     room = max(0, max_chars - len(tail))
-    return (head[:room] if len(head) > room else head) + tail
+    out = (head[:room] if len(head) > room else head) + tail
+    return out if len(out) <= max_chars else out[:max_chars]
 
 def extract_prompt_block(text):
     """Keep only the prompt block; discard the strategy/target note."""
@@ -98,7 +106,7 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
         if r["session_id"] == s1_session:
             raise RuntimeError("Stage 2 did not get a fresh session")
         log(f"Stage 2 attempt {attempt} (session {r['session_id']})")
-        (out_dir / f"attempt{attempt}.raw.txt").write_text(r["text"])
+        (out_dir / f"attempt{attempt}.raw.txt").write_text(redact(r["text"]), encoding="utf-8")
         try:
             blocks = schema.parse_blocks(r["text"])
             errs = schema.validate(blocks, lesson_dir, source_texts) + schema.check_heading_order(blocks, md_text)
@@ -108,9 +116,9 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
             log(f"Review gate passed after {attempt} fix round(s)")
             return blocks, attempt, r
         log(f"Review gate errors (attempt {attempt}): {errs}")
-        (out_dir / "last_errors.txt").write_text("\n".join(errs))
+        (out_dir / "last_errors.txt").write_text(redact("\n".join(errs)), encoding="utf-8")
         if attempt and errs == last_errs:
-            raise RuntimeError("Review gate stopped: the same errors repeated unchanged. Last attempt and errors kept in %s:\n%s" % (out_dir, "\n".join(errs)))
+            raise RuntimeError("Review gate stopped: the same errors repeated unchanged. Last attempt and errors kept in %s:\n%s" % (out_dir, redact("\n".join(errs))))
         last_errs = list(errs)
         prev = r["text"]; msg = fix_message(base, prev, errs)
-    raise RuntimeError("Review gate failed after %d fix rounds. Last attempt and errors kept in %s:\n%s" % (rounds, out_dir, "\n".join(errs)))
+    raise RuntimeError("Review gate failed after %d fix rounds. Last attempt and errors kept in %s:\n%s" % (rounds, out_dir, redact("\n".join(errs))))

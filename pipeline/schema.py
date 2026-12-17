@@ -33,14 +33,24 @@ def parse_blocks(text):
 def _norm(s):
     return re.sub(r"\s+", " ", s.replace("\r\n", "\n")).strip()
 
+def _exact(s):
+    return s.replace("\r\n", "\n").strip("\n")
+
+def _lines(s):
+    return "\n".join(l.rstrip() for l in _exact(s).split("\n"))
+
+_VI = re.compile("[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", re.I)
+
 def validate(blocks, lesson_dir, source_texts):
     """Return a list of error strings (empty = valid). source_texts: {filename: text}."""
     errs, ids = [], set()
     src_all = {k: _norm(v) for k, v in source_texts.items()}
+    raw_all = {k: _lines(v) for k, v in source_texts.items()}
+    src_vi = any(len(_VI.findall(v)) >= 5 for v in source_texts.values())
     for i, b in enumerate(blocks):
-        w = f"block[{i}] id={b.get('id')!r}"
         if not isinstance(b, dict):
-            errs.append(f"{w}: not an object"); continue
+            errs.append(f"block[{i}]: not an object"); continue
+        w = f"block[{i}] id={b.get('id')!r}"
         if not isinstance(b.get("id"), str) or not b["id"].strip() or b["id"] in ids:
             errs.append(f"{w}: id missing, not a string or duplicate")
         else:
@@ -67,12 +77,15 @@ def validate(blocks, lesson_dir, source_texts):
         if t == "code" and b.get("text"):
             sf = src_all.get(b.get("source_file"))
             if sf is None: errs.append(f"{w}: source_file {b.get('source_file')!r} is not a lesson file")
-            elif _norm(b["text"]) not in sf: errs.append(f"{w}: code is not verbatim from {b.get('source_file')}")
+            elif not isinstance(b["text"], str) or _lines(b["text"]) not in raw_all[b["source_file"]]: errs.append(f"{w}: code is not verbatim from {b.get('source_file')}")
         if t == "terminal" and b.get("provenance") == "source":
             for f in ("input", "output"):
-                if b.get(f) and not any(_norm(b[f]) in s for s in src_all.values()):
+                if isinstance(b.get(f), str) and b[f].strip() and not any(_lines(b[f]) in s for s in raw_all.values()):
                     errs.append(f"{w}: terminal {f} is not verbatim from source but provenance is 'source'")
-        if t == "terminal" and b.get("input") and not any(_norm(b["input"]) in s for s in src_all.values()):
+        if t in ("theory", "note") and src_vi and isinstance(b.get("text"), str) and len(b["text"]) > 30 \
+                and not _VI.search(b["text"]):
+            errs.append(f"{w}: text does not keep the lesson language (Vietnamese source); do not translate")
+        if t == "terminal" and isinstance(b.get("input"), str) and b["input"].strip() and not any(_lines(b["input"]) in s for s in raw_all.values()):
             errs.append(f"{w}: terminal input is not verbatim from source")
         if t == "table" and isinstance(b.get("header"), list) and isinstance(b.get("rows"), list) \
                 and all(isinstance(r, list) for r in b["rows"]):
@@ -99,5 +112,11 @@ def check_heading_order(blocks, md_text):
     unknown = [t for t in titles if t not in heads]
     if unknown:
         return [f"block titles do not match any source heading: {unknown}"]
-    pos = [heads.index(t) for t in titles]
+    pos, cur = [], 0
+    for t in titles:
+        try:
+            cur = heads.index(t, cur)
+        except ValueError:
+            return [f"block titles are out of source heading order: {titles}"]
+        pos.append(cur)
     return [] if pos == sorted(pos) else [f"block titles are out of source heading order: {titles}"]

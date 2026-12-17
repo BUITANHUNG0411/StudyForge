@@ -83,7 +83,7 @@ class Boundaries(unittest.TestCase):
         stages.leak_check("x one two three four y", src, 5)
 
     def test_redaction(self):
-        from pipeline.run import redact
+        from pipeline.stages import redact
         self.assertNotIn("sk-abcdefgh12345", redact("fail sk-abcdefgh12345 now"))
         self.assertNotIn("hunter2", redact("password: hunter2"))
         self.assertEqual(redact("plain text"), "plain text")
@@ -93,3 +93,49 @@ class Boundaries(unittest.TestCase):
              "input": "ls", "output": "invented"}
         errs = schema.validate([t], Path("."), SRC)
         self.assertTrue(any("output" in e for e in errs))
+
+
+class Review2(unittest.TestCase):
+    def test_indentation_and_blank_lines_must_match(self):
+        c = {"id": "c", "type": "code", "provenance": "source", "lang": "python", "source_file": "lesson.md"}
+        self.assertTrue(schema.validate([dict(c, text="x = 1\ny = 2")], Path("."), SRC))
+        src = {"lesson.md": "```\na\n\nb\n```"}
+        self.assertTrue(schema.validate([dict(c, text="a\nb")], Path("."), src))
+        self.assertEqual(schema.validate([dict(c, text="a\n\nb")], Path("."), src), [])
+
+    def test_non_dict_block(self):
+        self.assertEqual(schema.validate(["x"], Path("."), SRC), ["block[0]: not an object"])
+
+    def test_language_fidelity(self):
+        src = {"l.md": "Điều khiển đèn LED qua chân GPIO của Raspberry Pi, rất đơn giản."}
+        b = blk(text="Controlling an LED through the GPIO pin of the Raspberry Pi.")
+        self.assertTrue(any("language" in e for e in schema.validate([b], Path("."), src)))
+        self.assertEqual(schema.validate([blk(text="Điều khiển đèn LED qua chân GPIO của Raspberry Pi.")], Path("."), src), [])
+
+    def test_duplicate_headings_order(self):
+        md = "# T\n## A\n## B\n## A\n"
+        self.assertEqual(schema.check_heading_order([blk(title="A"), blk(title="B"), blk(title="A")], md), [])
+
+    def test_excerpt_tail_bound(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertLessEqual(len(stages.excerpt("# T\n```" + "x" * 3000 + "\n```", Path(d), (), 20)), 20)
+
+    def test_stage2_tools_disabled_on_retries(self):
+        seen = []
+        def fake(msg, **kw):
+            seen.append(kw.get("tools"))
+            return {"text": "no blocks %d" % len(seen), "session_id": "s%d" % len(seen), "context_window": 1}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(stages.backend, "run", fake):
+            with self.assertRaises(RuntimeError):
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print)
+        self.assertTrue(seen and all(t == "" for t in seen))
+
+    def test_failure_artifacts_redacted(self):
+        reply = '<<<BLOCKS\n{"blocks": [{"id": "a", "type": "token=sk-abcdefgh12345"}]}\nBLOCKS>>>'
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(stages.backend, "run",
+                lambda m, **k: {"text": reply, "session_id": "x%d" % len(m), "context_window": 1}):
+            with self.assertRaises(RuntimeError) as cm:
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print)
+            self.assertNotIn("sk-abcdefgh12345", str(cm.exception))
+            for f in Path(d).iterdir():
+                self.assertNotIn("sk-abcdefgh12345", f.read_text())
