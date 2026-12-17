@@ -191,3 +191,12 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Terminal output states + mixed outputs | DONE | `output_state` contract (`known_empty` allowlist vs `unknown` neutral line); `sanitize_blocks` drops placeholder lines keeping real values, empty remainder becomes `unknown`; prompt/schema/profile/CLAUDE updated. |
 | Label pagination + prose identifier breaks | DONE | `\sflabel` Needspace keeps labels with 2 following lines; `_ . /` breaks restricted to narrow table cells, no `__`/extension splits, prose no splits, `\emergencystretch=8em` avoids overfull. |
 | Audit/skill + replay v6 | DONE (offline); live gaps open | `pdf_audit.py` adds no-output/orphan-label/prose-split/dangling-OS-prose checks; `out/replay-c-to-elf-v6/lesson.pdf` 43 pages, 407,128 bytes, 175 blocks, 0 false no-output claims, 0 orphan labels, 0 prose splits, 0 placeholders, 0 errors/overfull/missing; audit fails only length 0.933 and `dangling_os_prose` (both captured pre-v6 fixture gaps); visual `docs/screenshots/pdf-quality-v6/`; 103 offline tests pass, doctor 20/20, compileall/qmllint clean. Prepared live command not executed. |
+
+## PDF quality V6 follow-up — prompt v7 and negative-test output context — 18 December 2026 (base 02e31ef)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Prompt v7 / editorial layer | DONE | `PROMPT_VERSION = "7"`, `[flow].prose_ratio_max = 0.60`, practical-step what/command/observe/why pattern, one "Hay nhầm" note and one "Đạt:" checklist per chapter, appendix reference detail; tests updated. |
+| Negative-test allowlist fix | DONE | `_context_expects_failure` downgrades exercise 7 (b139), 11.3 cp (b149) and 11.3 link (b151) to `unknown`; validator rejects failure-context `known_empty`; replay v7 has 9 known-empty / 27 unknown, 0 error-context no-output panels. |
+| Replay v7, audit and verification | DONE (offline); live pending | `out/replay-c-to-elf-v7/lesson.pdf` 43 pages, 407,115 bytes, 175 blocks, 0 false no-output panels, 0 error-context panels, 0 placeholders, 0 orphan labels, 0 prose splits, 0 errors/overfull/missing; audit fails only length 0.933 and `dangling_os_prose`; focused tests + full 104 offline tests pass, doctor 20/20, compileall/qmllint clean. |
+| Authorized live acceptance | PENDING EXECUTION | Exactly one authorized request with `review_rounds = 0`, no retries/fallback; result reported after commit, no prompt/code changes afterward. |

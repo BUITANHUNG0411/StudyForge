@@ -71,8 +71,8 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual([h["parent"] for h in outline], [None, 0, 1, 0, 3])
         self.assertEqual([h["index"] for h in outline], [0, 1, 2, 3, 4])
 
-    def test_v6_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "6")
+    def test_v7_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "7")
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
         self.assertIn("carefully edited", stages.TEACHING_PREAMBLE)
         self.assertIn("Never fabricate a missing terminal result", stages.TEACHING_PREAMBLE)
@@ -95,15 +95,22 @@ class HeadingSchema(unittest.TestCase):
         from pathlib import Path
         cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config.toml").read_text())
         ratio = cfg["flow"]["prose_ratio_max"]
-        self.assertGreater(ratio, 0)
-        self.assertLessEqual(ratio, 0.75)
+        self.assertEqual(ratio, 0.60)
         master = stages.master_prompt("U", "P", ratio)
         self.assertIn("Teach, do not transcribe", master)
         self.assertIn(f"at most {round(ratio * 100)}%", master)
         self.assertIn("Merge repetitive steps", master)
         self.assertIn("prefer one worked example over parallel near-duplicates", master)
         self.assertIn("move optional reference material to the appendix", master)
-        self.assertIn("at most 60%", stages.master_prompt("U", "P", 0.6))
+        self.assertIn("what to do (1 sentence)", master)
+        self.assertIn("what to look at (2–3 bullets)", master)
+        self.assertIn("why it matters (1 sentence)", master)
+        self.assertIn('"Hay nhầm" note', master)
+        self.assertIn('"Đạt:" checks', master)
+        self.assertIn("move reference detail to the", master)
+        self.assertIn("at most 60%", stages.master_prompt("U", "P"))
+        self.assertIn("what to do (1 sentence)", stages.master_prompt("U", "P"))
+        self.assertIn('"Hay nhầm" note', stages.master_prompt("U", "P"))
 
 
 class SanitizeBlocks(unittest.TestCase):
@@ -157,6 +164,22 @@ class SanitizeBlocks(unittest.TestCase):
         self.assertEqual(inferred["output_state"], "known_empty")
         inferred_unknown = schema.sanitize_blocks([dict(base, input="pwd")])[0]
         self.assertEqual(inferred_unknown["output_state"], "unknown")
+
+    def test_negative_test_context_downgrades_known_empty_to_unknown(self):
+        src = {"lesson.md": "# T\n```sh\narm-none-eabi-ld -T a.ld a.o -o missing.elf\n```\n"
+                           "Đây là phép thử dự kiến lỗi: linker phải báo undefined reference.\n"}
+        previous = blk(id="p", text="Đây là phép thử dự kiến lỗi.")
+        terminal = {"id": "t", "type": "terminal", "provenance": "source", "shell": "sh",
+                    "input": "arm-none-eabi-ld -T a.ld a.o -o missing.elf", "output": "",
+                    "output_state": "known_empty"}
+        following = blk(id="n", text="Linker phải báo undefined reference.")
+        errs = schema.validate([previous, terminal, following], Path("."), src)
+        self.assertTrue(any("surrounding context" in e for e in errs))
+        clean = schema.sanitize_blocks([previous, terminal, following], src)
+        self.assertEqual(clean[1]["output_state"], "unknown")
+        # Source context alone also downgrades when neighbour prose is absent.
+        source_only = schema.sanitize_blocks([dict(terminal)], src)
+        self.assertEqual(source_only[0]["output_state"], "unknown")
 
     def test_non_linux_variant_dropped_when_linux_exists_but_flagged_raw(self):
         linux = {"id": "l", "type": "terminal", "provenance": "source", "shell": "sh",

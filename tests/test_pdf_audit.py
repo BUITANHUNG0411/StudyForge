@@ -43,6 +43,12 @@ class AuditHelpers(unittest.TestCase):
         bad = audit.check_no_output_claims([bad_page], None, "vi")
         self.assertFalse(bad["ok"])
         self.assertEqual(bad["false_no_output_claims"], 1)
+        error_context = audit.check_no_output_error_context(
+            ["Lệnh\narm-none-eabi-ld -T a.ld a.o -o missing.elf\nĐầu ra\n(không có đầu ra)\nLinker phải báo undefined reference."],
+            "vi")
+        self.assertFalse(error_context["ok"])
+        self.assertTrue(audit.check_no_output_error_context(
+            ["Lệnh\nmkdir -p build\nĐầu ra\n(không có đầu ra)\nĐã tạo thư mục."], "vi")["ok"])
         blocks = [{"id": "p", "type": "theory", "provenance": "source",
                    "text": "Use `project/build/flash/main.i` here."}]
         split = audit.check_prose_identifier_splits(["project/ build/flash/main.i"], ["project/ build/flash/main.i"], blocks, None)

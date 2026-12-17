@@ -113,8 +113,9 @@ output and its in-app reader. Rendering mechanics live in
   terminal boxes and keep consistent spacing after code/terminal panels. Split
   terminal provenance: `input` is always source-verified/verbatim, block
   provenance describes the output. Output state is truthful: `known_empty`
-  (silent-on-success command allowlist: mkdir, cp, gcc -E/-S/-c, ld, objcopy)
-  shows the localized "(no output)" line; `unknown` (source omitted output)
+  (silent-on-success command allowlist: mkdir, cp, gcc -E/-S/-c, ld, objcopy,
+  with surrounding context expecting success) shows the localized "(no output)"
+  line; `unknown` (source omitted output or expected-failure negative test)
   shows no output label and a neutral localized run-for-output line, never
   "(no output)" and never labelled source. Verified output uses clear labels;
   generated/illustrative output uses the illustrative-output label and compact
@@ -159,15 +160,20 @@ explicit observation guidance, distinction between core knowledge, exercises and
 optional references, adaptive structure rather than one rigid template,
 preservation of source code/facts/heading hierarchy/tables, and no fabricated
 missing terminal results. The explicit editorial budget reads
-`config.toml` `[flow].prose_ratio_max` (default 0.75): target at most that
+`config.toml` `[flow].prose_ratio_max` (default 0.60): target at most that
 fraction of source prose words overall and per top-level section, merge
-repetitive steps, prefer one worked example over parallel near-duplicates, and
-move optional reference material to the appendix. Distinguish terminal output
+repetitive steps, prefer one worked example over parallel near-duplicates, use
+the practical-step pattern (what to do 1 sentence → command → what to look at
+2–3 bullets → why it matters 1 sentence), state each caution once per chapter
+in one "Hay nhầm" note, gather scattered "Đạt:" checks into one checklist per
+chapter, and move reference detail to the appendix. Distinguish terminal output
 states in the contract: if the source states the command is silent on success
-(mkdir, cp, gcc -E/-S/-c, ld, objcopy), use empty output with
+(mkdir, cp, gcc -E/-S/-c, ld, objcopy) and the surrounding context expects
+success (not an expected-failure negative test), use empty output with
 `output_state: "known_empty"` and provenance `source`; if the source omitted
-output, use empty output with `output_state: "unknown"` and provenance `source`
-(rendered neutrally, never as no output). Never emit placeholder-only
+output or the command is a negative test expecting an error/warning, use empty
+output with `output_state: "unknown"` and provenance `source` (or keep source
+error text if given; rendered neutrally, never as no output). Never emit placeholder-only
 illustrative output or `<...>` template lines. Follow the mixed-OS tie-break:
 keep only the Linux variant when both Linux and Windows/MSYS/PowerShell/cmd
 variants exist and keep surrounding prose consistent; a non-Linux-only variant

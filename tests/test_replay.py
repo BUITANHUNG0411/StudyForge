@@ -29,7 +29,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "6")
+        self.assertEqual(stages.PROMPT_VERSION, "7")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
@@ -44,7 +44,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(len(parsed), 176)
         self.assertTrue(any(schema.is_non_linux_terminal(b) for b in parsed
                             if b.get("type") == "terminal" and b.get("id") == "b005"))
-        blocks = schema.sanitize_blocks(parsed)
+        blocks = schema.sanitize_blocks(parsed, self.lesson.sources)
         # Deterministic fixes: 1 non-Linux variant dropped; placeholder-only lines removed.
         self.assertEqual(len(blocks), 175)
         self.assertFalse(any(b.get("id") == "b005" for b in blocks))
@@ -52,10 +52,14 @@ class ReplayCToElf(unittest.TestCase):
                              if b.get("type") == "terminal" and b.get("provenance") != "source"))
         known_empty = [b for b in blocks if b.get("type") == "terminal" and b.get("output_state") == "known_empty"]
         unknown = [b for b in blocks if b.get("type") == "terminal" and b.get("output_state") == "unknown"]
-        self.assertEqual(len(known_empty), 11)
-        self.assertEqual(len(unknown), 25)
+        self.assertEqual(len(known_empty), 9)
+        self.assertEqual(len(unknown), 27)
         self.assertTrue(all(schema.is_silent_on_success(b["input"]) for b in known_empty))
         self.assertTrue(any("pwd" in b["input"] for b in unknown))
+        by_id = {b["id"]: b for b in blocks}
+        self.assertEqual(by_id["b139"].get("output_state"), "unknown")
+        self.assertEqual(by_id["b149"].get("output_state"), "unknown")
+        self.assertEqual(by_id["b151"].get("output_state"), "unknown")
         self.assertEqual(schema.validate(blocks, FIXTURE / "lesson", self.lesson.sources), [])
         self.assertEqual(schema.check_heading_order(blocks, self.lesson.sources[self.lesson.path.name]), [])
         with __import__("tempfile").TemporaryDirectory() as directory:
@@ -95,6 +99,7 @@ class ReplayCToElf(unittest.TestCase):
             # Known-empty vs unknown terminal output truthfulness.
             self.assertEqual(full.count("(không có đầu ra)"), len(known_empty))
             self.assertEqual(full.count("Chạy lệnh để xem đầu ra"), len(unknown))
+            self.assertIn("Linker phải báo undefined reference", full)
             for placeholder in ("<kích thước>", "<phiên bản", "<nạp ELF vào Flash>"):
                 self.assertNotIn(placeholder, full)
             self.assertIn("$1 = 0x1234a55a", full)

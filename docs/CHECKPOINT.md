@@ -1,5 +1,47 @@
 # StudyForge checkpoint — 18 December 2026
 
+## PDF quality V6 follow-up — prompt v7 editorial structure and negative-test output context (base 02e31ef)
+
+- **Prompt v7 / config:** `PROMPT_VERSION = "7"`; `[flow].prose_ratio_max` lowered
+  to `0.60`; editorial layer adds the per-practical-step pattern (what to do
+  1 sentence → command → what to look at 2–3 bullets → why it matters 1
+  sentence), one "Hay nhầm" caution note per chapter, one consolidated "Đạt:"
+  checklist per chapter, and reference detail moved to the appendix. Terminal
+  contract/prompt/docs distinguish `known_empty` (silent command in success
+  context) from `unknown` (source omitted output or negative test expecting an
+  error/warning; source error text kept if given).
+- **Negative-test allowlist fix:** `schema._context_expects_failure` inspects
+  neighbouring theory/note/heading prose and the source paragraphs around the
+  command; `sanitize_blocks(blocks, source_texts)` downgrades `known_empty` to
+  unknown for exercise 7 missing-Memory.o link (b139), 11.3 Flash-small cp
+  setup (b149) and 11.3 Flash-small link (b151). Validator rejects explicit
+  `known_empty` in failure context. Offline replay v7 has 9 known-empty / 27
+  unknown panels and 0 false no-output claims.
+- **Audit extension:** `pdf_audit.py` adds `no_output_error_context` (flags a
+  "(no output)" panel immediately followed by prose expecting an error/undefined
+  reference/overflow); old v6 report flags 2 such panels (pp.34/36) and v7 has 0.
+- **Offline replay v7:** `out/replay-c-to-elf-v7/lesson.pdf` — 43 pages,
+  407,115 bytes, 175 blocks/manifest entries, 9 known-empty / 27 unknown
+  terminal states, 0 placeholder template lines, 0 false no-output panels,
+  0 error-context no-output panels, 0 orphan output labels, 0 prose identifier
+  splits, 0 LaTeX errors/overfull/missing characters, 0 warnings, 68 bookmarks
+  matching 68 source headings. Reports: `out/pdf-audit-v6-before.json` (failures:
+  `no_output_error_context`, `dangling_os_prose`, `length`) and
+  `out/replay-c-to-elf-v7/pdf-audit.json` (only `dangling_os_prose` and `length`,
+  both expected for captured pre-v7 fixture content).
+- **Visual check:** native inspection of v7 pp.34/36 confirms exercise 7 and
+  11.3 cp/link use the neutral run-for-output line with consistent layout.
+- **Verification:** focused `test_validation`+`test_renderer`+`test_replay`+
+  `test_pdf_audit` passed; full offline suite
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+  → **104 tests passed**; `compileall` passed; `pipeline.doctor` 20/20 OK;
+  `qmllint` clean. Commit `02e31ef` is the base; v7 changes committed separately
+  before the authorized live run. No live request was made for offline replay.
+- **Live acceptance:** explicitly authorized exactly one request
+  (`.venv/bin/python -m pipeline.run tests/fixtures/c_to_elf/lesson/BAI_02_C_TO_ELF.md`,
+  `review_rounds = 0`, no retries/fallback); result reported in the delivery
+  report, not modified after the live run.
+
 ## PDF quality V5 follow-up — truthful output states, mixed-output cleanup, label/pagination and prose-break fixes (base 5fc4062)
 
 - **Evidence and confirmed defects in `out/replay-c-to-elf-v5/lesson.pdf`:**

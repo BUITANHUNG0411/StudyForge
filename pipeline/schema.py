@@ -18,7 +18,7 @@ Types and extra fields:
 - heading: "title" (required exact source heading) and optional "level" (1-6); provenance MUST be "source"; carries no body content.
 - theory / note: "text" (inline Markdown subset only: `code`, **bold**, *italic*)
 - code: "lang", "source_file" (e.g. "lesson.md"), "text" (verbatim)
-- terminal: "shell", "input" (command, verbatim), "output" (string), optional "output_state" ("known_empty" | "unknown", only with empty output). Never fabricate a missing result: if the source supplies a real output, keep it; if the source states the command is silent on success (e.g. mkdir, cp, gcc -E/-S/-c, ld, objcopy), use "output": "", "output_state": "known_empty", provenance "source" (rendered as no output). If the source does not provide output, use "output": "", "output_state": "unknown", provenance "source": never claim the command produces no output and never emit placeholder-only output or <...> template tokens such as "<kích thước>" or "<ngày giờ>"; unknown output renders a neutral "run the command to see its output" line, never "no output". When the source itself describes a genuinely needed concrete result, a clearly illustrative non-placeholder output with provenance "ai-generated" is allowed (rendered with the unverified marker, with no invented versions, absolute paths, timings or device IDs). Mixed-OS tie-break: if the source has both a Linux variant and a Windows/MSYS/PowerShell/cmd variant, emit only the Linux variant and keep the surrounding explanation consistent (do not refer to a dropped variant as if present); if only a non-Linux variant exists, keep it verbatim (rendered with the needs-verification label) and never invent a Linux translation or parallel non-Linux variant.
+- terminal: "shell", "input" (command, verbatim), "output" (string), optional "output_state" ("known_empty" | "unknown", only with empty output). Never fabricate a missing result: if the source supplies a real output, keep it; if the source states the command is silent on success (e.g. mkdir, cp, gcc -E/-S/-c, ld, objcopy) and the surrounding context expects success (not a expected-failure/error/warning negative test), use "output": "", "output_state": "known_empty", provenance "source" (rendered as no output). If the command is a negative test or the source does not provide output, use "output": "", "output_state": "unknown", provenance "source": never claim the command produces no output and never emit placeholder-only output or <...> template tokens such as "<kích thước>" or "<ngày giờ>"; unknown output renders a neutral "run the command to see its output" line, never "no output". When the source itself describes a genuinely needed concrete result, a clearly illustrative non-placeholder output with provenance "ai-generated" is allowed (rendered with the unverified marker, with no invented versions, absolute paths, timings or device IDs). Mixed-OS tie-break: if the source has both a Linux variant and a Windows/MSYS/PowerShell/cmd variant, emit only the Linux variant and keep the surrounding explanation consistent (do not refer to a dropped variant as if present); if only a non-Linux variant exists, keep it verbatim (rendered with the needs-verification label) and never invent a Linux translation or parallel non-Linux variant.
 - table: "header" (list of strings), "rows" (list of lists of strings). Every row must be written as a nested JSON array of literal strings; never use pipes, ".map()", or JavaScript to split rows. Concise valid table block example:
   {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
 - diagram: "kind" + "caption". kind "embedded": "asset_path" (an asset that exists, relative to the lesson). kind "tikz": "tikz" (a complete tikzpicture, no preamble) and provenance MUST be "ai-generated". kind "reference": for an image that is missing or unusable: caption only, no asset_path.
@@ -59,6 +59,13 @@ _VI = re.compile("[ăâđêôơưàáảãạằắẳẵặầấẩẫậèé�
 _PLACEHOLDER_TAG = re.compile(r"<[^<>\n]+>")
 _NON_LINUX_CMD = re.compile(r"""(?ix)(?:^|[\s"'])(?:[A-Za-z]:[\\/]|/c/)|%[A-Za-z_][A-Za-z0-9_]*%|\bMSYS2?\b|\b(?:powershell|pwsh|cmd(?:\.exe)?)\b""")
 _SILENT_COMMANDS = {"mkdir", "cp", "ld", "arm-none-eabi-ld", "objcopy", "arm-none-eabi-objcopy"}
+_FAILURE_CONTEXT = re.compile(
+    r"(?i)(?:dự\s+kiến\s+lỗi|phép\s+thử\s+(?:dự\s+kiến\s+lỗi|âm\s+tính)|dự\s+kiến\s+thất\s+bại|"
+    r"cố\s+ý\s+không\s+đủ\s+chỗ|quá\s+nhỏ\s+để\s+xem\s+linker\s+báo\s+lỗi|"
+    r"phải\s+báo\s+(?:undefined|thiếu\s+symbol|lỗi|section|vùng)|linker\s+(?:phải|sẽ)\s+báo|"
+    r"undefined\s+reference|vùng\s+FLASH\s+bị\s+overflow|không\s+vừa\s+vùng|"
+    r"expected\s+(?:to\s+)?fail|expect(?:s|ed)?\s+(?:an?\s+)?(?:error|failure)|"
+    r"must\s+report\s+(?:an?\s+)?(?:error|undefined|overflow)|error\s+or\s+warning)")
 
 
 def _logical_commands(command):
@@ -124,17 +131,62 @@ def is_non_linux_terminal(block):
     return bool(_NON_LINUX_CMD.search(str(block.get("input", ""))))
 
 
-def sanitize_blocks(blocks):
+def _context_expects_failure(blocks, index, source_texts=None):
+    """True when neighbouring prose or the source around a command expects an
+    error/warning (negative test); such commands must not claim known-empty
+    success output."""
+    block = blocks[index]
+    texts = [str(block.get("title", ""))]
+    for j in (index - 1, index + 1):
+        if 0 <= j < len(blocks) and isinstance(blocks[j], dict):
+            other = blocks[j]
+            if other.get("type") in ("theory", "note", "heading"):
+                texts.append(str(other.get("title", "")))
+                texts.append(str(other.get("text", "")))
+    if source_texts:
+        command = _lines(block.get("input", ""))
+        if command:
+            for source in source_texts.values():
+                pos = source.find(command)
+                if pos < 0:
+                    continue
+                lines = source.splitlines(keepends=True)
+                starts, offset = [], 0
+                for line in lines:
+                    starts.append(offset)
+                    offset += len(line)
+                line_idx = next((i for i, start in enumerate(starts)
+                                 if start <= pos < start + len(lines[i])), len(lines) - 1)
+                open_idx = line_idx
+                while open_idx > 0 and not lines[open_idx].lstrip().startswith("```"):
+                    open_idx -= 1
+                close_idx = next((i for i in range(line_idx, len(lines))
+                                  if lines[i].lstrip().startswith("```") and i >= open_idx), None)
+                if lines[open_idx].lstrip().startswith("```") and close_idx is not None:
+                    fence_start = starts[open_idx]
+                    fence_end = starts[close_idx] + len(lines[close_idx])
+                    before = re.split(r"\n\s*\n", source[max(0, fence_start - 300):fence_start])[-1]
+                    after = re.split(r"\n\s*\n", source[fence_end:fence_end + 400].lstrip("\n"), maxsplit=1)[0]
+                    texts.extend([before, after])
+                else:
+                    texts.append(source[max(0, pos - 300):pos])
+                    texts.append(source[pos + len(command):pos + len(command) + 300])
+                break
+    return any(_FAILURE_CONTEXT.search(unicodedata.normalize("NFC", text)) for text in texts if text)
+
+
+def sanitize_blocks(blocks, source_texts=None):
     """Deterministic normalization with no extra AI request: drop placeholder-only
     lines from AI terminal outputs (or mark output unknown when nothing real remains),
     drop non-Linux OS variants when a Linux variant exists, and normalize empty
-    terminal output states."""
+    terminal output states (known_empty only for silent commands whose surrounding
+    source context expects success)."""
     if not isinstance(blocks, list):
         return blocks
     terminals = [b for b in blocks if isinstance(b, dict) and b.get("type") == "terminal"]
     has_linux = any(not is_non_linux_terminal(b) for b in terminals)
     out = []
-    for block in blocks:
+    for index, block in enumerate(blocks):
         if isinstance(block, dict) and block.get("type") == "terminal":
             if has_linux and is_non_linux_terminal(block):
                 continue
@@ -147,10 +199,13 @@ def sanitize_blocks(blocks):
                     block = dict(block, output="", provenance="source", output_state="unknown")
             if not str(block.get("output", "")).strip():
                 state = block.get("output_state")
-                if state not in OUTPUT_STATES:
-                    block = dict(block, output_state="known_empty" if (
-                        block.get("provenance") == "source"
-                        and is_silent_on_success(block.get("input", ""))) else "unknown")
+                known_ok = (block.get("provenance") == "source"
+                            and is_silent_on_success(block.get("input", ""))
+                            and not _context_expects_failure(blocks, index, source_texts))
+                if state == "known_empty" and not known_ok:
+                    block = dict(block, output_state="unknown")
+                elif state not in OUTPUT_STATES:
+                    block = dict(block, output_state="known_empty" if known_ok else "unknown")
         out.append(block)
     return out
 
@@ -204,6 +259,8 @@ def validate(blocks, lesson_dir, source_texts):
                 errs.append(f"{w}: output_state is only valid when output is empty")
             elif state == "known_empty" and not is_silent_on_success(b.get("input", "")):
                 errs.append(f"{w}: output_state 'known_empty' requires a silent-on-success command; use 'unknown'")
+            elif state == "known_empty" and _context_expects_failure(blocks, i, source_texts):
+                errs.append(f"{w}: output_state 'known_empty' not allowed when surrounding context expects an error/warning")
         if t == "terminal" and b.get("provenance") != "source" and isinstance(b.get("output"), str) and not b["output"].strip():
             errs.append(f"{w}: empty output needs provenance 'source' (nothing was generated)")
         if t == "terminal" and b.get("provenance") != "source" and has_placeholder_lines(b.get("output", "")):

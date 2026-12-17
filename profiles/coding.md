@@ -38,12 +38,15 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   it needs-verification, and do NOT invent a Linux translation.
 - Missing output (#13): never fabricate a result; distinguish the two cases:
   - (a) Output known empty: the source states the command is silent on success
-    (e.g. `mkdir`, `cp`, `gcc -E/-S/-c`, `ld`, `objcopy`). Use `"output": ""`,
-    `"output_state": "known_empty"`, provenance source; the renderer shows
-    "(no output)".
-  - (b) Output not provided by the source: use `"output": ""`,
-    `"output_state": "unknown"`, provenance source. The renderer shows a neutral
-    "run the command to see its output" line and never claims "no output". Never
+    (e.g. `mkdir`, `cp`, `gcc -E/-S/-c`, `ld`, `objcopy`) and the surrounding
+    context expects success (not a negative test expecting an error/warning).
+    Use `"output": ""`, `"output_state": "known_empty"`, provenance source; the
+    renderer shows "(no output)".
+  - (b) Output not provided by the source or a negative test expected to fail
+    (e.g. linker missing object or overflow exercise): use `"output": ""`,
+    `"output_state": "unknown"`, provenance source (or keep the source's given
+    error text as source output). The renderer shows a neutral "run the command
+    to see its output" line and never claims "no output". Never
     emit placeholder-only illustrative output or `<...>` template tokens such as
     `<kích thước>` or `<ngày giờ>`. Only when the source itself describes a
     genuinely needed concrete result may you provide a clearly illustrative

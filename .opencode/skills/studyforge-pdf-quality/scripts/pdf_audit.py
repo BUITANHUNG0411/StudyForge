@@ -316,6 +316,42 @@ def check_no_output_claims(pages, blocks, lang):
             "false_no_output_claims": len(false_panels), "problems": problems[:20]}
 
 
+def check_no_output_error_context(pages, lang):
+    labels = LABELS.get(lang or "vi", LABELS["en"])
+    out_label, in_label, no_out = norm(labels["output"]), norm(labels["input"]), norm(labels["no_output"])
+    boundaries = {norm(labels[k]) for k in ("input", "output", "illustrative", "unknown_output", "no_output")}
+    boundary_re = re.compile(r"^(?:\d+(?:\.\d+)*\.?\s+\S|(?:Phần mở rộng|Phụ lục|[A-H])\.\s+\S|(?:sh|bash|zsh|gdb|pwsh|powershell|cmd))$")
+    problems = []
+    for page_no, text in enumerate(pages, 1):
+        lines = [norm(line) for line in text.splitlines()]
+        for idx, line in enumerate(lines):
+            if line != no_out:
+                continue
+            j = idx - 1
+            while j >= 0 and not lines[j]:
+                j -= 1
+            if j < 0 or lines[j] != out_label:
+                continue
+            prose, started = [], False
+            for nxt in lines[idx + 1:]:
+                if not nxt:
+                    if started:
+                        break
+                    continue
+                if nxt in boundaries or boundary_re.match(nxt) or nxt.startswith(norm(labels["illustrative"])):
+                    break
+                prose.append(nxt)
+                started = True
+                if len(prose) >= 8:
+                    break
+            after = "\n".join(prose)
+            m = schema._FAILURE_CONTEXT.search(norm(after))
+            if m:
+                problems.append({"page": page_no, "phrase": m.group(0),
+                                 "context": norm(after)[:120]})
+    return {"ok": not problems, "problems": problems[:20]}
+
+
 def check_orphan_output_labels(pdf, lang):
     labels = LABELS.get(lang or "vi", LABELS["en"])
     output_label = norm(labels["output"])
@@ -715,6 +751,7 @@ def main(argv=None):
         "prose_identifier_splits": check_prose_identifier_splits(pages, raw_pages, blocks, args.source),
         "placeholders": check_placeholders(pages, blocks),
         "no_output_claims": check_no_output_claims(pages, blocks, lang),
+        "no_output_error_context": check_no_output_error_context(pages, lang),
         "orphan_output_labels": check_orphan_output_labels(pdf, lang),
         "missing_glyphs": check_missing_glyphs(full_text),
         "fonts": check_fonts(pdf, lang),

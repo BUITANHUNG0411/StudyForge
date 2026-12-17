@@ -7,7 +7,7 @@ from pipeline import schema
 ROOT_DOCS = None  # set by run.py
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "6"
+PROMPT_VERSION = "7"
 
 # Layer 0 framing. Instructions only; carries no lesson content. The teaching
 # objective, the untrusted-data rule, and the anti-fabrication rule live here; the
@@ -50,12 +50,14 @@ Terminal output integrity:
 - Never fabricate a missing terminal result or present an unexecuted result as
   verified. Distinguish output known empty from output not provided:
   - If the source states the command is silent on success (e.g. mkdir, cp,
-    gcc -E/-S/-c, ld, objcopy), emit "output": "", "output_state": "known_empty",
-    provenance "source" (rendered as no output).
-  - If the source does not provide the output, emit "output": "",
-    "output_state": "unknown", provenance "source" (rendered as a neutral "run
-    the command to see its output" line); never claim the command produces no
-    output.
+    gcc -E/-S/-c, ld, objcopy) and the surrounding context expects success (not
+    a negative test expecting an error/warning), emit "output": "",
+    "output_state": "known_empty", provenance "source" (rendered as no output).
+  - If the command is a negative test or the source does not provide the output,
+    emit "output": "", "output_state": "unknown", provenance "source" (rendered
+    as a neutral "run the command to see its output" line); never claim the
+    command produces no output. If the source gives the expected error text,
+    keep that error text as source output.
   Never emit placeholder-only illustrative output or "<...>" template tokens
   such as "<kích thước>" or "<ngày giờ>". If the source itself describes a
   genuinely needed concrete result, a clearly illustrative, non-placeholder
@@ -80,10 +82,15 @@ def editorial_budget(prose_ratio_max):
   and in each top-level section (config.toml [flow].prose_ratio_max). Keep all
   important technical facts, warnings, source code, tables and exercises.
 - Merge repetitive steps; prefer one worked example over parallel near-duplicates;
-  move optional reference material to the appendix."""
+  move optional reference material to the appendix.
+- For each practical step, use this compact pattern: what to do (1 sentence) →
+  command → what to look at (2–3 bullets) → why it matters (1 sentence).
+- State each caution once per chapter in one "Hay nhầm" note; gather scattered
+  "Đạt:" checks into one checklist per chapter; move reference detail to the
+  appendix."""
 
 
-def master_prompt(universal, profile, prose_ratio_max=0.75):
+def master_prompt(universal, profile, prose_ratio_max=0.60):
     """Deterministic master prompt: framing + editorial budget + core rules + profile + contract, once each."""
     return f"""{TEACHING_PREAMBLE}
 === EDITORIAL BUDGET ===
@@ -159,7 +166,7 @@ def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     master prompt is composed in code from fixed layers (framing, core rules,
     subject profile, output contract), each included exactly once."""
     master = master_prompt(docs["universal"], docs["profile"],
-                           cfg.get("flow", {}).get("prose_ratio_max", 0.75))
+                           cfg.get("flow", {}).get("prose_ratio_max", 0.60))
     # Assert, don't trust: the assembled prompt must carry no lesson content.
     leak_check(master, source_texts, cfg["flow"]["leak_ngram_words"])
     model = cfg.get("backend", {}).get("model")
@@ -215,7 +222,7 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
         (out_dir / f"attempt{attempt}.raw.txt").write_text(redact(r["text"]), encoding="utf-8")
         try:
             blocks = schema.parse_blocks(r["text"])
-            blocks = schema.sanitize_blocks(blocks)
+            blocks = schema.sanitize_blocks(blocks, source_texts)
             errs = schema.validate(blocks, lesson_dir, source_texts) + schema.check_heading_order(blocks, md_text)
         except Exception as e:
             blocks, errs = None, [f"parse error: {e}"]

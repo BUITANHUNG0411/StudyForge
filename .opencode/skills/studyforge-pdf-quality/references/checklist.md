@@ -35,12 +35,15 @@ not a replacement for those files.
 - [ ] `.txt` code artifacts remain byte-identical to validated blocks; whitespace and
       non-verbatim formatting are not mutated; long content breaks safely.
 - [ ] Terminal input is verbatim source. Output state is truthful: `known_empty`
-      (silent-on-success allowlist: mkdir, cp, gcc -E/-S/-c, ld, objcopy) shows
-      "(no output)"; `unknown` (source omitted output) shows a neutral
-      "Chạy lệnh để xem đầu ra"/"Run the command to see its output" line and no output
-      label. Audit `no_output_claims` reports 0 false "(no output)" panels not in the
-      allowlist; placeholder template lines never render inside AI outputs (real values
-      kept; empty remainder becomes `unknown`).
+      (silent-on-success allowlist: mkdir, cp, gcc -E/-S/-c, ld, objcopy, success
+      context only — never negative tests expecting an error/warning) shows
+      "(no output)"; `unknown` (source omitted output or expected-failure test) shows
+      a neutral "Chạy lệnh để xem đầu ra"/"Run the command to see its output" line
+      and no output label. Audit `no_output_claims` reports 0 false "(no output)"
+      panels outside the allowlist and `no_output_error_context` reports 0 panels
+      followed by prose expecting an error/undefined reference/overflow; placeholder
+      template lines never render inside AI outputs (real values kept; empty remainder
+      becomes `unknown`).
 - [ ] Mixed-OS source with a Linux variant keeps only Linux; a non-Linux-only variant
       stays verbatim and is visibly marked `Cần kiểm chứng`/`Needs verification`.
       Audit `dangling_os_prose` flags prose referring to a dropped sibling variant
@@ -74,26 +77,29 @@ not a replacement for those files.
 - [ ] Lesson language is preserved (never translated); chrome labels and provenance
       marker are localized to Vietnamese for `vi` lessons.
 - [ ] Editorial budget: output prose words / source prose words per top-level section
-      is within `[flow].prose_ratio_max` (config default `0.75`; the reviewed V4 fixture
-      is `0.93`, so `0.75` requires meaningful condensation while preserving facts/code/
-      tables/warnings). Prompt v6 states the target, merging repetitive steps, preferring
-      one worked example and moving optional references to the appendix.
+      is within `[flow].prose_ratio_max` (config default `0.60`; the reviewed V4 fixture
+      is `0.93`, so `0.60` requires substantial condensation while preserving facts/code/
+      tables/warnings). Prompt v7 states the target, merging repetitive steps, preferring
+      one worked example, the practical-step what/command/observe/why pattern, one
+      "Hay nhầm" note and one "Đạt:" checklist per chapter, and moving reference detail
+      to the appendix.
 - [ ] Live length/prompt-quality acceptance remains pending until an explicitly
-      authorized live generation; offline replay of captured pre-v6 blocks is expected
+      authorized live generation; offline replay of captured pre-v7 blocks is expected
       to keep failing the length threshold and must be reported as such.
 
 ## Verification and release acceptance criteria
 
 - [ ] Before/after `scripts/pdf_audit.py` JSON reports saved (old evidence in a new
       file, new replay in its own directory), with known non-blocking gap documented.
-- [ ] Recorded-fixture replay rendered to a new `out/replay-c-to-elf-v6/` directory:
+- [ ] Recorded-fixture replay rendered to a new `out/replay-c-to-elf-v7/` directory:
       no live request; 0 LaTeX errors/overfull/missing glyphs; manifest/block parity;
       byte-identical code artifacts; canonical outline/bookmarks; localized marker count
       meets non-source block count; 0 placeholder template lines; 0 false "(no output)"
-      panels outside the silent-on-success allowlist; 0 orphan output labels; 0 prose
-      identifier splits; 0 non-Linux variants when Linux exists; no orphan headings;
-      diagram text extractable. Known offline gaps remain explicit (length ratio on
-      captured pre-v6 blocks; dangling OS prose phrase flagged by audit for live check).
+      panels outside the silent-on-success allowlist; 0 "(no output)" panels followed by
+      error-expecting prose; 0 orphan output labels; 0 prose identifier splits;
+      0 non-Linux variants when Linux exists; no orphan headings; diagram text
+      extractable. Known offline gaps remain explicit (length ratio on captured
+      pre-v7 blocks; dangling OS prose phrase flagged by audit for live check).
 - [ ] Native-vision review completed on contact sheet plus representative full-resolution
       pages (cover, TOC, first terminal, terminal continuation, long table, each diagram,
       former orphan-heading equivalents, appendix), within max three correction rounds.

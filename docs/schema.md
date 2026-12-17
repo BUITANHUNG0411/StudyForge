@@ -11,7 +11,7 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 | `heading` | `title` (exact source heading, provenance `source` only; no body) |
 | `theory`, `note` | text (inline Markdown subset, see `render.md`) |
 | `code` | `lang`, `source_file`, `text` |
-| `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; the renderer shows the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success (mkdir, cp, gcc -E/-S/-c, ld, objcopy) and renders "(no output)"; `unknown` means the source did not provide output and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source |
+| `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; the renderer shows the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success (mkdir, cp, gcc -E/-S/-c, ld, objcopy) AND the surrounding source/block prose expects success (not a negative test expecting an error/warning), rendering "(no output)"; `unknown` means the source did not provide output or the command is a negative test (e.g. linker missing object/overflow exercise) and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source. If the source gives expected error text, keep it as source output |
 | `table` | header + rows |
 | `diagram` | `kind`, non-empty `caption`, see below |
 
@@ -45,23 +45,30 @@ Semantic:
 - Every source heading hierarchy may be preserved with exact `title`/`level` metadata; a `heading` block represents a parent source heading that owns no direct body content. `heading` blocks must be `source` and carry no body; unknown/out-of-order source titles fail. The deterministic pipeline source outline supplies level lookup for older blocks without mutating them.
 - Output language matches the source (no translation).
 - Terminal outputs reject placeholder template lines; `output_state` is only
-  valid with empty output and `known_empty` requires a silent-on-success command;
-  non-Linux OS variants are rejected when a Linux variant exists.
-  `schema.sanitize_blocks` runs before validation in the pipeline/replay path and
-  drops placeholder lines from AI outputs (real values kept; empty remainder
-  becomes `unknown`), or drops non-Linux variants when Linux exists, without
-  another AI request. A dangling-prose phrase referring to a dropped sibling OS
-  variant is a live-acceptance check because the renderer does not rewrite prose.
+  valid with empty output and `known_empty` requires a silent-on-success command
+  whose source/neighbouring prose does not expect an error or warning (negative
+  tests such as exercise 7 missing-object link and 11.3 Flash-too-small link are
+  downgraded to `unknown`). Non-Linux OS variants are rejected when a Linux
+  variant exists. `schema.sanitize_blocks` runs before validation in the
+  pipeline/replay path and drops placeholder lines from AI outputs (real values
+  kept; empty remainder becomes `unknown`), downgrades negative-test
+  `known_empty` to `unknown`, or drops non-Linux variants when Linux exists,
+  without another AI request. A dangling-prose phrase referring to a dropped
+  sibling OS variant is a live-acceptance check because the renderer does not
+  rewrite prose.
 
-## Strict JSON envelope (prompt v6)
+## Strict JSON envelope (prompt v7)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
 comments, executable code and trailing commas are explicitly prohibited. Table
 rows must be nested JSON arrays of literal strings (a concise valid table block
-example is included in the contract). Prompt v6 also states the editorial budget
-target (from `config.toml`), the placeholder-only prohibition and the Linux-only
-mixed-OS tie-break contract; strict JSON parsing is unchanged. `parse_blocks` uses
+example is included in the contract). Prompt v7 states the editorial budget
+target (from `config.toml` `[flow].prose_ratio_max = 0.60`, including the
+per-step what/command/observe/why pattern, one "Hay nhầm" caution note and one
+"Đạt:" checklist per chapter, appendix for reference detail), the placeholder
+prohibition, negative-test output-state rule and the Linux-only mixed-OS
+tie-break contract; strict JSON parsing is unchanged. `parse_blocks` uses
 strict `json.loads` only; it never evaluates model output and rejects malformed
 responses at the review gate. The captured C-to-ELF malformed response and its
 separate offline recovery artifact are preserved under `tests/fixtures/c_to_elf/`.
