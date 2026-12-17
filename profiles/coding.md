@@ -1,0 +1,79 @@
+# Coding profile
+
+Subject profile for coding / technical lessons. Stage 1 selects this profile and
+combines it with the universal rules (CLAUDE.md) into the master prompt. It does
+NOT repeat the universal rules; it only adds coding-specific handling.
+
+## When Stage 1 picks this profile
+
+Signals in the lesson (title, headings, file extensions, a bounded excerpt):
+- code fences (c, cpp, python, sh, bash, powershell, gdb, ...);
+- shell/CLI commands or terminal transcripts;
+- hardware register / address / pinout / bitfield tables;
+- source files beside the markdown (.c, .h, .py, ...).
+
+If the signals are weak, Stage 1 reports low confidence and falls back to the
+generic profile instead of forcing coding rules. (#11)
+
+## Block rules
+
+Every rule below is conditional: apply it only when that content is present. A
+coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
+
+### code
+- Verbatim: never rewrite, reformat, shorten, or "fix" code or commands.
+- Label each block with its language or shell.
+- Verbatim is enforced mechanically, not on trust: each code block must be a
+  substring or hash match of a source file; a mismatch is a validation failure.
+  (see docs/schema.md, #16)
+
+### terminal
+- Each block keeps BOTH input (the command) and output.
+- Keep ONLY the Linux (Ubuntu/Debian) variant. Drop Windows/PowerShell and macOS.
+- Mixed-OS tie-break (#12): if a Linux variant exists, use it. If only a
+  non-Linux variant exists, keep it as-is, mark it needs-verification, and do
+  NOT invent a Linux translation.
+- Missing output (#13), two cases:
+  - (a) The source omitted an output the command would really produce: generate a
+    plausible Linux output, set provenance = ai-generated, and render the
+    "AI-generated, unverified" marker. Prefer deterministic output over invented
+    specifics (versions, absolute paths, timings, device IDs); mark placeholders
+    rather than guessing exact values.
+  - (b) The command produces no stdout by nature (e.g. a GPIO write, `cp`,
+    `mkdir`): use an empty output (`"output": ""`, provenance source). The
+    renderer shows "(no output)". Do NOT fabricate output or describe the effect
+    in prose.
+
+### table
+- Keep reference/lookup tables whole: register/address maps, pinouts, bitfields,
+  command references. (#17)
+- Never summarize or drop cells in a reference table; a half table is worse than
+  none for this kind of lesson.
+
+### diagram
+- Default: embed the lesson's existing SVG/image file (kind: embedded, with
+  asset_path).
+- Recreate as TikZ (kind: tikz) ONLY when the lesson describes the diagram in
+  text and there is no usable source image; a TikZ recreation is ai-generated
+  content and is marked as such. Typical text-described cases: connection
+  diagrams, memory maps, sequence diagrams, error trees.
+- Real photos (board/chip PNG/JPG): reference with a caption note; never recreate.
+
+### No unprompted content
+- Only condense and restructure what is in the lesson. Never add facts, notes, or
+  explanations that are not in it (no free-standing "helpful" notes).
+- The ONLY permitted non-source content: a genuinely omitted terminal output (case
+  a above) and a TikZ recreation of a text-described diagram, each badged.
+
+### theory / note
+- Follow the universal theory rule (short, clear, correct, no rambling).
+- Coding addition: when a term a learner at this level may not know appears
+  (a register name, a protocol, a flag), define it briefly on first use; do not
+  pad with background the lesson itself did not cover.
+
+## Provenance
+
+Every block carries source vs ai-generated / ai-inferred (docs/schema.md). In
+this profile the common ai-generated cases are generated terminal output and
+TikZ recreations; both must render with the "AI-generated, unverified" marker in
+the PDF.

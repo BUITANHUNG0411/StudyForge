@@ -1,0 +1,1 @@
+<NO_OUTPUT: LED trên GPIO17 sáng>

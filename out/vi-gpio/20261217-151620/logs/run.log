@@ -1,0 +1,20 @@
+WARNING: missing asset: assets/board-photo.png
+Stage 1 excerpt:
+Title: Bài 1: Điều khiển LED bằng GPIO
+Headings:
+## Khái niệm
+## Sơ đồ mạch
+## Mã nguồn
+## Chạy chương trình
+## Thanh ghi
+## Sơ đồ trình tự
+Code fence languages: bash, python
+File extensions: .md, .svg
+Stage 1 ok: master prompt 7244 chars, session 6dff93a0-52f1-4153-81db-298610687ff1
+Context window 1000000; budget 600000; estimated lesson tokens 439; splitting triggered: False
+Stage 2 attempt 0 (session 304af683-4bd4-4ada-9fc6-70cac4145643)
+Review gate passed after 0 fix round(s)
+font: Noto Serif (static)
+font: Noto Sans Mono (static)
+WARNING: b03: diagram degraded to placeholder (image not available; reference only)
+PDF: /home/thinkpadx13gen6/Github_Project/summarize/out/vi-gpio/20261217-151620/lesson.pdf

@@ -1,0 +1,39 @@
+# Desktop UI (PySide6 + QML)
+
+## Purpose
+
+A local, single-user PySide6 + QML desktop app that drives the existing pipeline and shows the result. It is NOT a web app: no HTTP server, no browser, no HTML renderer.
+
+## Plan A: the PDF is the only file output
+
+The app displays the generated `lesson.pdf` in-app (QtPdf). The reading view IS the PDF. There is no separate in-app block renderer and no HTML renderer. The block list stays the single source of truth; the LaTeX renderer is its only consumer.
+
+## Architecture
+
+- The app calls the existing pipeline (`pipeline/run.py` and the stage modules) directly, IN-PROCESS. No subprocess wrapper, no IPC.
+- **The one rule that must be right: the pipeline runs on a worker thread (`QThread`), never on the GUI thread. The UI updates ONLY via Qt signals emitted from the worker. No polling, no direct widget/QML access from the worker.**
+- The pipeline reports through a small callback interface (stage change, master prompt ready, review round, warning, error, done); the worker turns each callback into a signal. The pipeline itself imports no Qt, so it stays testable without a GUI.
+- One run at a time; Run is disabled while a run is active.
+
+## Input (v1)
+
+- Drag-drop a lesson file or folder, a file-dialog picker, or a typed local path.
+- One lesson at a time (a folder follows `input.md`: one `.md` = one lesson). GitHub fetch is out of scope (later).
+
+## Layout
+
+- **Input + Run control:** path field, Browse, drop target, Run.
+- **Panel 1, master prompt:** appears as soon as Stage 1 produces it. Read-only, copyable.
+- **Panel 2, progress:** current stage, review-gate round, warnings (e.g. missing assets), errors. On success it shows the generated PDF inline (QtPdf) with "Open PDF" and "Open output folder" buttons and the output paths.
+
+## Flow
+
+1. Pick a lesson, press Run.
+2. `doctor` check first; on failure show what is missing and stop.
+3. Worker thread runs the pipeline; signals fill Panel 1 (master prompt), then Panel 2 (progress).
+4. Success: show the PDF inline plus paths. Failure (doctor fail, review gate failing after 3 rounds, LaTeX build fail): show the error clearly, with the first error line and the log path. For a gate failure, offer "retry" or "accept with warnings" (see `flow.md`).
+
+## Dependencies
+
+- PySide6, including QtPdf (and QtQuick/QML).
+- Everything else is the pipeline's Prerequisites in `CLAUDE.md`.

@@ -1,0 +1,66 @@
+{
+ "context_window": 1000000,
+ "split": false,
+ "fix_rounds": 0,
+ "warnings": [
+  "missing asset: assets/board-photo.png",
+  "b03: diagram degraded to placeholder (image not available; reference only)",
+  "b09: diagram degraded to placeholder (TikZ failed to compile)"
+ ],
+ "manifest": [
+  {
+   "id": "b01",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b02",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b03",
+   "type": "diagram",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b04",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b05",
+   "type": "code",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b06",
+   "type": "terminal",
+   "provenance": "ai-generated",
+   "badged": true
+  },
+  {
+   "id": "b07",
+   "type": "table",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b08",
+   "type": "theory",
+   "provenance": "source",
+   "badged": false
+  },
+  {
+   "id": "b09",
+   "type": "diagram",
+   "provenance": "ai-generated",
+   "badged": true
+  }
+ ]
+}

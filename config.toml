@@ -1,0 +1,25 @@
+# Tunable limits and names. Single source for all numbers used by the docs and code.
+# These are STARTING DEFAULTS, to be tuned later against the sample lessons in samples/.
+
+[input]
+max_markdown_bytes   = 2_000_000
+max_total_bytes      = 50_000_000
+max_file_count       = 500
+context_use_fraction = 0.6   # split a lesson if est. tokens exceed this fraction of the active backend's context
+
+[flow]
+leak_ngram_words = 15        # reject master prompt if >= this many consecutive source words appear verbatim
+stage1_timeout_s = 120
+stage2_timeout_s = 600
+
+[render]
+latex_build_timeout_s = 120
+
+[fonts]
+# Defaults: Noto for text and code, DejaVu as fallback. `doctor` must verify a
+# Vietnamese-capable text font and a mono font are installed.
+text      = "Noto Serif"
+sans      = "Noto Sans"
+mono      = "Noto Sans Mono"
+fallback_text = "DejaVu Serif"
+fallback_mono = "DejaVu Sans Mono"

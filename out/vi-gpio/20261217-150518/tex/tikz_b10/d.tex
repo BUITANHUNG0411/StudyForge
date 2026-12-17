@@ -1,0 +1,21 @@
+\documentclass{article}
+\usepackage{fontspec}\setmainfont{NotoSerif-Regular.ttf}[Path=/usr/share/fonts/google-noto/,BoldFont=NotoSerif-Bold.ttf,ItalicFont=NotoSerif-Italic.ttf,BoldItalicFont=NotoSerif-BoldItalic.ttf]\setmonofont{NotoSansMono-Regular.ttf}[Path=/usr/share/fonts/google-noto/,BoldFont=NotoSansMono-Bold.ttf,ItalicFont=NotoSansMono-Regular.ttf,BoldItalicFont=NotoSansMono-Regular.ttf]
+\usepackage{tikz}
+\usepackage[active,tightpage]{preview}
+\PreviewEnvironment{tikzpicture}
+\setlength\PreviewBorder{4pt}
+\pagestyle{empty}
+\begin{document}
+\begin{tikzpicture}[box/.style={draw, rounded corners, minimum width=3cm, minimum height=0.8cm, align=center}, >=stealth]
+\node[box] (a) at (0,0) {Chương trình};
+\node[box] (b) at (5,0) {Thư viện};
+\node[box] (c) at (10,0) {Thanh ghi};
+\draw[dashed] (a.south) -- (0,-4.8);
+\draw[dashed] (b.south) -- (5,-4.8);
+\draw[dashed] (c.south) -- (10,-4.8);
+\draw[->] (0,-1.2) -- node[above]{\small setup} (5,-1.2);
+\draw[->] (5,-2.2) -- node[above]{\small ghi GPFSEL1 (chân 17 đầu ra)} (10,-2.2);
+\draw[->] (0,-3.2) -- node[above]{\small output} (5,-3.2);
+\draw[->] (5,-4.2) -- node[above]{\small ghi GPSET0 (mức cao, đèn sáng)} (10,-4.2);
+\end{tikzpicture}
+\end{document}

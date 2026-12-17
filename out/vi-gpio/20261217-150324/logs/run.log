@@ -1,0 +1,16 @@
+WARNING: missing asset: assets/board-photo.png
+Stage 1 excerpt:
+Title: Bài 1: Điều khiển LED bằng GPIO
+Headings:
+## Khái niệm
+## Sơ đồ mạch
+## Mã nguồn
+## Chạy chương trình
+## Thanh ghi
+## Sơ đồ trình tự
+Code fence languages: bash, python
+File extensions: .md, .svg
+Stage 1 ok: master prompt 6622 chars, session cd147c7a-72b4-45f6-88cc-c953c9e252e6
+Context window 1000000; budget 600000; estimated lesson tokens 439; splitting triggered: False
+Stage 2 attempt 0 (session 23472447-f507-4af6-b15a-f5662e805bd8)
+Review gate passed after 0 fix round(s)

@@ -1,0 +1,6 @@
+import RPi.GPIO as GPIO
+
+# Cấu hình chân 17 làm đầu ra
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(17, GPIO.OUT)
+GPIO.output(17, GPIO.HIGH)  # bật đèn LED

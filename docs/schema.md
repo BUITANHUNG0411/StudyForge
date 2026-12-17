@@ -1,0 +1,50 @@
+# Block schema
+
+Single source of truth. Define the schema ONCE in code (e.g. JSON Schema); the review gate, prompts, and both renderers derive from it. Field names below are the contract; keep them in one file.
+
+## Block
+
+Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`, `content`.
+
+| type | extra fields |
+|---|---|
+| `theory`, `note` | text (inline Markdown subset, see `render.md`) |
+| `code` | `lang`, `source_file` |
+| `terminal` | `shell`, `input`, `output` (string; `""` allowed when the command prints nothing, then provenance is `source` and the renderer shows "(no output)") |
+| `table` | header + rows |
+| `diagram` | `kind`, see below |
+
+## Diagram (findings 1, 2, 3)
+
+- `kind: embedded`: requires `asset_path`, optional `caption`. Default.
+- `kind: tikz`: requires `tikz` source; `provenance` MUST be `ai-generated`.
+- Real photos (PNG/JPG) are `embedded` too, with a caption note. Reference-only (no embed, caption note) applies only when the file is missing or unusable, and is represented as `kind: reference` (caption only, no `asset_path`).
+- "Usable image": file exists, decodes, and is SVG, PNG, or JPG. Anything else is unusable.
+- TikZ is allowed only when the lesson describes the diagram in text and no usable image exists.
+
+## Provenance (finding 15)
+
+Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table. A test fails if any non-`source` block renders without its marker in the PDF. Marker text: "AI-generated, unverified".
+
+## Verbatim code check (finding 16)
+
+Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Mismatch = gate failure. Terminal `input` from the source is checked the same way; AI-generated terminal `output` is exempt but must be `ai-generated`.
+
+## What "validate" checks (finding 18)
+
+Structural:
+- Valid `type`; required fields present and non-empty.
+- `terminal` has both `input` and an `output` string (empty allowed when the command prints nothing).
+- `provenance` is in the enum; `tikz` diagrams are `ai-generated`.
+- Every `asset_path` exists; block ids unique.
+
+Semantic:
+- Verbatim code check (above).
+- Source heading order is preserved in block order.
+- Output language matches the source (no translation).
+
+## Model output parsing (finding 20)
+
+- Model must return ONE JSON object inside fixed delimiters (e.g. `<<<BLOCKS` ... `BLOCKS>>>`).
+- Parser extracts the first balanced region between delimiters, strips code fences and stray prose.
+- Any parse failure is a gate failure and goes to the fix prompt (see `flow.md`).

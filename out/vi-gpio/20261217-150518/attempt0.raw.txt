@@ -1,0 +1,14 @@
+<<<BLOCKS
+{"blocks": [
+{"id":"b01","type":"theory","provenance":"source","title":"Khái niệm","text":"**GPIO** (General Purpose Input/Output) là chân vào/ra đa dụng của vi điều khiển. Mỗi chân có thể được cấu hình làm đầu vào hoặc đầu ra. Khi đặt mức cao (1), chân cấp điện áp 3,3 V; khi đặt mức thấp (0), chân về 0 V."},
+{"id":"b02","type":"diagram","provenance":"source","title":"Sơ đồ mạch","kind":"embedded","asset_path":"assets/led-circuit.svg","caption":"Mạch LED"},
+{"id":"b03","type":"diagram","provenance":"source","kind":"reference","caption":"Ảnh bảng mạch thực tế (ảnh thật, không có sẵn trong tài liệu nên không thể tái tạo)."},
+{"id":"b04","type":"theory","provenance":"source","text":"Chân GPIO17 nối qua điện trở 330 Ω tới LED, đầu còn lại của LED nối đất."},
+{"id":"b05","type":"code","provenance":"source","title":"Mã nguồn","lang":"python","source_file":"lesson.md","text":"import RPi.GPIO as GPIO\n\n# Cấu hình chân 17 làm đầu ra\nGPIO.setmode(GPIO.BCM)\nGPIO.setup(17, GPIO.OUT)\nGPIO.output(17, GPIO.HIGH)  # bật đèn LED"},
+{"id":"b06","type":"note","provenance":"ai-inferred","text":"`GPIO.BCM` là chế độ đánh số chân theo số GPIO của chip Broadcom (ví dụ GPIO17), không theo số thứ tự vị trí chân vật lý trên header."},
+{"id":"b07","type":"terminal","provenance":"ai-generated","title":"Chạy chương trình","shell":"bash","input":"python3 led.py","output":"(không có đầu ra trên terminal; đèn LED ở GPIO17 sáng)"},
+{"id":"b08","type":"table","provenance":"source","title":"Thanh ghi","header":["Thanh ghi","Địa chỉ","Chức năng"],"rows":[["GPFSEL1","0x04","Chọn chức năng chân 10–19"],["GPSET0","0x1C","Đặt chân lên mức cao"],["GPCLR0","0x28","Đưa chân về mức thấp"]]},
+{"id":"b09","type":"theory","provenance":"source","title":"Sơ đồ trình tự","text":"Chương trình gọi `setup`, thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra, sau đó `output` ghi vào GPSET0 để chân lên mức cao và đèn sáng."},
+{"id":"b10","type":"diagram","provenance":"ai-generated","kind":"tikz","caption":"Sơ đồ trình tự do AI tạo lại từ mô tả văn bản: setup ghi GPFSEL1, output ghi GPSET0, đèn sáng.","tikz":"\\begin{tikzpicture}[box/.style={draw, rounded corners, minimum width=3cm, minimum height=0.8cm, align=center}, >=stealth]\n\\node[box] (a) at (0,0) {Chương trình};\n\\node[box] (b) at (5,0) {Thư viện};\n\\node[box] (c) at (10,0) {Thanh ghi};\n\\draw[dashed] (a.south) -- (0,-4.8);\n\\draw[dashed] (b.south) -- (5,-4.8);\n\\draw[dashed] (c.south) -- (10,-4.8);\n\\draw[->] (0,-1.2) -- node[above]{\\small setup} (5,-1.2);\n\\draw[->] (5,-2.2) -- node[above]{\\small ghi GPFSEL1 (chân 17 đầu ra)} (10,-2.2);\n\\draw[->] (0,-3.2) -- node[above]{\\small output} (5,-3.2);\n\\draw[->] (5,-4.2) -- node[above]{\\small ghi GPSET0 (mức cao, đèn sáng)} (10,-4.2);\n\\end{tikzpicture}"}
+]}
+BLOCKS>>>

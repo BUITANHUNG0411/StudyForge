@@ -1,0 +1,36 @@
+# Input handling
+
+## What is a lesson (finding 4)
+
+- One `.md` file = one lesson. Non-Markdown siblings (code, svg, png) are its assets.
+- A folder with several `.md` files = several lessons, processed in filename order, each with its own output set. A "merge into one document" mode is out of scope for v1 (possible future work).
+- Lesson set and mode are recorded in `meta`.
+
+## Asset paths (finding 5)
+
+- Resolve image/code references relative to the `.md` file.
+- Dropped files keep their relative folder structure; the app must preserve it.
+- Copy referenced assets into the run's asset directory and rewrite references to it.
+- Absolute URLs and anchors are left alone (URLs are not fetched). Missing files become warnings in the progress panel and a missing-image placeholder, not failures.
+
+## Repo fetch (finding 6)
+
+- Public repos only. `git clone --depth 1` (or tarball); accept branch/subpath in the URL.
+- Private repo, bad URL, or rate limit: fail early with a clear UI error. No credential prompts.
+- Record source URL and commit in `meta`.
+
+## Context-size splitting (finding 7)
+
+- Count tokens before Stage 2. If the estimate exceeds `context_use_fraction` of the active backend's context (`config.toml`), split on heading boundaries and summarize chunks in separate fresh sessions with the same master prompt.
+- Concatenate resulting blocks in source order; renumber block ids.
+
+## Encoding (finding 8)
+
+- Detect encoding, normalize to UTF-8, emit a warning when converted. Reject binary files.
+
+## Size and security caps (finding 9)
+
+- Caps on per-Markdown size, total size, and file count (`max_markdown_bytes`, `max_total_bytes`, `max_file_count` in `config.toml`); reject above them with a clear message.
+- Ignore symlinks and paths escaping the input root.
+- Embedded SVG goes through `rsvg-convert`/Inkscape to PDF; reject SVGs with external references or scripts rather than rendering them.
+- Prompt-injection defense for lesson text: see `flow.md`.
