@@ -1,0 +1,62 @@
+# Development task graph
+
+Complete M0 during initialization. Start M1 only after explicit user approval, then execute its rows in listed order. Each row is one task. The two tables join by stable ID. The shared contract below supplies fields and gates for every row. M0 establishes the engineering baseline. M1 delivers the first desktop application. M0-G and M1-G are their dedicated integration/regression tasks.
+
+## Shared task contract
+
+The implementation GOAL column defines the expected behavior and in-scope deliverables. Each verification GOAL is a standalone assignment to reproduce that behavior from the diff. Scope excludes other rows, backlog features, new orchestration infrastructure and specification rewrites. Dependencies must be DONE before starting. Specification filenames below refer to docs/ unless otherwise indicated. All rows inherit AGENTS.md and docs/rules/*.md.
+
+For each implementation row, add task-specific automated tests from its checks column under tests/, using unittest discovery and temporary files. Begin with syntax and import checks, run the focused test module, then run the cumulative suite with `python3 -m unittest discover -s tests -v`. Use `python3 -m compileall -q pipeline backends render` and include the desktop package when created. Exercise the CLI sample for pipeline changes. Use actual Qt event loops, QtTest signals/interaction and runtime screenshots for frontend work. For M0 rows use the documentation checks specified in their rows. Record the actual commands, counts, outcomes, artifact references and reviewer IDs as evidence. A zero-test run does not pass a product test gate.
+
+For every row, apply the relevant security checks below and the mandatory trust boundaries in rules/security.md. Run all earlier regression checks in addition to its own. Follow rules/workflow.md for separate fresh review and regression sessions, debugging and recheck. Update README or record its review, TASKS and CHECKPOINT before DONE. Status vocabulary is TODO, IN_PROGRESS, IMPLEMENTED, REVIEWING, REGRESSION, DEBUGGING, BLOCKED and DONE. Use IMPLEMENTED → REVIEWING → REGRESSION before DONE. Pending rows have no completion evidence.
+
+| ID / title | Parent | Depends on | Problem | Implementation GOAL and deliverables | Specs |
+|---|---|---|---|---|---|
+| M0-A Baseline and rules | M0 | — | Migration lacks a current operating contract | Inventory tracked code, specs, outputs and dependencies. Publish rules, README, task graph, conflict register, checkpoint and ignore policy. | All product specs, config.toml, CLAUDE.md |
+| M0-G Initialization audit | M0 | M0-A | A plausible plan can contradict the code | Audit the complete working diff, correct discrepancies and issue a reproducible initialization report. Stop for approval. | All initialization files |
+| M1-A Pipeline events and doctor | M1 | M0-G + explicit approval | CLI prints progress and importing doctor exits | Expose a minimal Qt-free event/result interface on the existing run path. Emit doctor rows, checked prompt, stages, review rounds, warnings, first error, logs, output directory and final PDF. Return doctor checks in-process, preserve CLI output and exit behavior, handle missing tools and close run resources. | flow.md, ui.md, render.md |
+| M1-B Local input boundary | M1 | M1-A | Unbounded reads and unconfined asset paths precede AI | Build a shared bounded input loader with deterministic folder ordering, separate per-lesson outputs, UTF-8 handling, local sibling code and staged relative assets. Reject unsafe SVG before conversion. | input.md, flow.md, schema.md |
+| M1-C Validation and provider boundary | M1 | M1-B | Model output and retries can violate integrity | Bound Stage 1 hints, verify prompt leakage and session/tool policy, enforce typed schema, heading order, provenance and verbatim checks. Preserve failure diagnostics, stop repeated error sets and enforce mandatory gate on retry. Bound provider execution and protect credentials. | flow.md, schema.md, CLAUDE.md, profiles/coding.md |
+| M1-D Renderer containment and integrity | M1 | M1-C | Asset conversion, generated names and raw TikZ reach native tools | Render validated blocks and staged images in bounded child processes with confined reads/writes and no shell escape. Handle converter selection, decode failure, TikZ retry/fallback, exact listings, verified visible markers and collision-free outputs. | render.md, schema.md, input.md |
+| M1-E Desktop shell and worker | M1 | M1-D | No desktop entry point or lifetime owner | Ship a PySide6/QML entry point, compact themed shell and one QThread run controller. Preflight, generate and render off the GUI thread. Signal result/failure and clean up safely on repeat and close. | ui.md, decisions.md |
+| M1-F Local input controls | M1 | M1-E | A learner needs to select a lesson or folder | Connect typed paths, native file/folder pickers and drops to the shared loader. Run lessons serially with their relative assets. Explain invalid selections and disable concurrent starts. | input.md, ui.md |
+| M1-H Master prompt panel | M1 | M1-F | Prompt is only available in a run file | Display the checked prompt as soon as Stage 1 finishes. Support keyboard selection and copying, loading/error states and reset between lessons. | flow.md, ui.md |
+| M1-J Progress and diagnostics | M1 | M1-H | Stage failures and rounds are only visible in CLI logs | Consume signals for doctor, stages, rounds, warnings, errors, logs, output paths and completion. Implement safe retry. Enforce documented warning policy. | ui.md, flow.md |
+| M1-K Inline PDF reader | M1 | M1-J | Learners must leave the application to read | Load the result via QtPdf. Provide page navigation, zoom, fit, open PDF and open output folder, with accessible controls and explicit load errors. | ui.md, decisions.md |
+| M1-G Desktop integration and regression | M1 | M1-K | Component tests cannot confirm a complete learning workflow | Verify all controls and failure paths, compare CLI and UI contracts, run the real Vietnamese lesson, inspect PDF and desktop screenshots, finalize usage and troubleshooting. | All product specs, README.md |
+
+## Verification assignments and acceptance gates
+
+All checks in each row must pass. The state and evidence ledger follows.
+
+| ID | Independent verification GOAL | Required automated, regression and security checks |
+|---|---|---|
+| M0-A | Reconstruct the baseline and verify that every claim and assigned responsibility has a source. | Inspect git ls-files/status/log, read specs and source, run doctor, syntax/imports and test discovery, inspect sample logs/PDF. Check README commands, Markdown links, ignored paths and staged scope. Compare renderer package declarations to the install prerequisites, including geometry outside the doctor trial. |
+| M0-G | Independently reproduce documentation checks and trace every initialization requirement to a deliverable. | Check task IDs, references, prerequisites, status transitions, implementation/verification goals, conflicts, no-tools and SVG policies. Assert M0 precedes approval and M1-A explicitly depends on approval. Recheck prior audit fixes and confirm a documentation-only diff. |
+| M1-A | Demonstrate a caller can observe each stage in order without Qt or process exit. | Test silent doctor import, missing binary/login, trial timeout, CLI exit codes, CLI without callback, ordered fake-provider success, validation rounds and failed runs. Confirm one terminal event, closed files, secret-free diagnostics and immediately available prompt/log path. |
+| M1-B | Verify CLI and shared loader preserve deterministic lesson boundaries and reject unsafe input before AI. | Cover several Markdown files, relative assets with identical names, sibling source, Vietnamese and converted encodings, binary, missing image, symlinks, escape, aggregate/count/byte limits, safe and rejected SVG and no URL fetch. Check distinct runs for same-folder inputs. |
+| M1-C | Verify malformed or unsafe provider output cannot advance to rendering. | Test types, empty and duplicate IDs, valid old blocks, unchanged indentation/blank lines, terminal input/output provenance, order and unknown titles, language fidelity, leak threshold, bounded excerpt, no-tools fresh calls including retries, unchanged/exhausted errors and no PDF. Verify timeout/reap and redacted failures. |
+| M1-D | Prove the PDF contains every validated block in order with verbatim code and visible badges. | Extract PDF text and inspect actual pages for Vietnamese/combining marks and non-source markers, compare manifests, test escaping across fields, invalid images, unsafe IDs and rejected diagrams, isolated compile failure/retry, missing converter and child timeout/cleanup. Check failed builds never publish success. |
+| M1-E | Show a real QML shell remains interactive throughout success, failure and shutdown. | Test QML load, queued signal order/thread affinity, event-loop responsiveness, double start, failed doctor skipping generation, worker exception, close at each stage, released descendants and repeat runs. Inspect runtime screenshots in both themes and resized windows. |
+| M1-F | Drive each input control through the actual shell and verify the resulting lesson set. | Exercise keyboard edit, both pickers including cancel, file/folder drop, invalid/remote drops, run state, folder order and per-lesson output paths. Repeat boundary fixtures through the UI. Inspect success and invalid-input screenshots. |
+| M1-H | Observe and copy the exact checked prompt while Stage 2 is still waiting. | Hold Stage 2 with a deterministic signal barrier, test selectable read-only text and Unicode clipboard, empty/loading/leak failure and second-run reset. Inspect runtime screenshots with a long prompt. |
+| M1-J | Reproduce correct stage and retry behavior through UI signals for each terminal outcome. | Test doctor, rounds 0–3, repeated errors, missing assets, render failure, log/output paths, success and retry reset. Verify mandatory failures cannot render and progress needs no polling. Inspect runtime screenshots of each state. |
+| M1-K | Open and navigate a real multipage PDF in the running application. | Test page bounds, zoom, fit after resizing, keyboard controls, path with spaces, both external actions via captured local URLs, missing/corrupt PDFs and repeated load. Verify only current validated output can launch. Inspect actual reader at multiple scales. |
+| M1-G | Independently complete the sample in the desktop and CLI and reproduce the cumulative suite. | Execute all prior checks, real doctor and real provider with separate sessions, compare schema/order/source/badges and inspect logs, Vietnamese glyphs, warning placeholder and visible pages. Re-run after failure. Exercise all controls and inspect screenshots. Record desktop platform, commands and run paths. |
+
+## State and completion evidence
+
+| ID | Status | Evidence |
+|---|---|---|
+| M0-A | DONE | Review /root/audit passed on 5bb4adf. Regression /root/baseline_regression found the missing geometry dependency. Fresh /root/prereq_recheck passed on 737c29f after correction, including comparison of all nine renderer packages, doctor, imports, links and PDF. README reviewed. |
+| M0-G | DONE | Review /root/audit found the circular approval instruction. Fresh /root/recheck passed the corrected approval-order check on 8346940. Final /root/graph_regression passed on 737c29f (12 IDs, all dependencies, 18 links, ignore rules, prerequisites and diff scope). README and handoff reviewed. |
+| M1-A | TODO | — |
+| M1-B | TODO | — |
+| M1-C | TODO | — |
+| M1-D | TODO | — |
+| M1-E | TODO | — |
+| M1-F | TODO | — |
+| M1-H | TODO | — |
+| M1-J | TODO | — |
+| M1-K | TODO | — |
+| M1-G | TODO | — |

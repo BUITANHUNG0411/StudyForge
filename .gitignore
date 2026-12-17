@@ -1,0 +1,14 @@
+# Local runtime results and Python environments
+/out/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+.env
+.env.*
+!.env.example
+# Use these directories for private lesson inputs and local scratch work.
+/local-lessons/
+/tmp/
