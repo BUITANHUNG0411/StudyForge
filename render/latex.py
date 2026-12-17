@@ -1,10 +1,8 @@
 """blocks.json -> LaTeX -> PDF. Reads blocks only. Emits a manifest of rendered block ids + badge flags."""
 import json, re, shutil, subprocess
 from pathlib import Path
-from pipeline import fonts, inputs
+from pipeline import fonts, inputs, schema
 from render.process import run
-
-MARK = "AI-generated, unverified"
 
 DEFAULT_COLORS = {
     "paper": "#FFFFFF", "heading": "#1E293B", "text": "#1E293B", "muted": "#64748B",
@@ -56,7 +54,31 @@ LABELS = {
 def esc(s):
     m = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_",
          "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
-    return "".join(m.get(c, c) for c in s)
+    out, i, n = [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == "-":
+            j = i
+            while j < n and s[j] == "-":
+                j += 1
+            # Break TeX's -- / --- ligature so identifiers such as --gc-sections survive.
+            out.append("{-}" * (j - i) if j - i >= 2 else "-")
+            i = j
+            continue
+        if c in "'`":
+            j = i
+            while j < n and s[j] == c:
+                j += 1
+            out.append("{}".join(c for _ in range(j - i)) if j - i >= 2 else m.get(c, c))
+            i = j
+            continue
+        if c in "!?" and i + 1 < n and s[i + 1] == "`":
+            out.append(c + "{}")
+            i += 1
+            continue
+        out.append(m.get(c, c))
+        i += 1
+    return "".join(out)
 
 
 _TEXT_SYMBOLS = {"→": r"{\symfont →}", "←": r"{\symfont ←}"}
@@ -64,43 +86,29 @@ _SAFE_URL = re.compile(r"^https?://[A-Za-z0-9._~:/?=&%+-]+$")
 
 
 def esc_text(s):
-    return "".join(_TEXT_SYMBOLS.get(c, esc(c)) for c in s)
+    out, buf = [], []
+    for c in s:
+        if c in _TEXT_SYMBOLS:
+            if buf:
+                out.append(esc("".join(buf))); buf = []
+            out.append(_TEXT_SYMBOLS[c])
+        else:
+            buf.append(c)
+    if buf:
+        out.append(esc("".join(buf)))
+    return "".join(out)
 
 
 def esc_breakable(s):
-    """Escape text and add break opportunities only inside long technical tokens,
-    avoiding awkward breaks in short identifiers while keeping long ones contained."""
-    out = []
-    # Token spans define whether separator/CamelCase breaks are warranted.
-    spans = []
-    for m in re.finditer(r"\S+", s):
-        spans.append((m.start(), m.end()))
-    def token_len_at(pos):
-        for a, b in spans:
-            if a <= pos < b:
-                return b - a
-        return 0
+    """Escape text and allow breaks only at _ . / boundaries, never mid-token."""
+    out, start = [], 0
     for idx, c in enumerate(s):
-        out.append(_TEXT_SYMBOLS.get(c, esc(c)))
-        if c.isspace():
-            continue
-        tlen = token_len_at(idx)
-        if c == "/":
+        if c in "_./" and idx + 1 < len(s) and not s[idx + 1].isspace():
+            out.append(esc_text(s[start:idx + 1]))
             out.append(r"\allowbreak{}")
-        elif c in "_.,:;()=" and tlen >= 16 and not (c in ";.," and (idx + 1 == len(s) or s[idx + 1].isspace())):
-            out.append(r"\allowbreak{}")
-        elif idx > 0 and c.isupper() and s[idx - 1].islower() and tlen >= 18:
-            out.append(r"\allowbreak{}")
-        elif idx > 0 and c.isalnum() and s[idx - 1].isalnum():
-            start = idx
-            while start > 0 and not s[start - 1].isspace():
-                start -= 1
-            end = idx
-            while end < len(s) and not s[end].isspace():
-                end += 1
-            run = s[start:end]
-            if len(run) >= 24 and not any(ch in run for ch in "_./-:") and (idx - start) % 10 == 0:
-                out.append(r"\allowbreak{}")
+            start = idx + 1
+    if start < len(s):
+        out.append(esc_text(s[start:]))
     return "".join(out)
 
 
@@ -595,6 +603,8 @@ class Renderer:
         plain_esc = esc(plain)
         toc = self._TOC_BY_LEVEL[source_level]
         need = max(2, min(18, int(need_lines)))
+        if source_level <= 2:
+            need = max(need, 12)
         header_plain = plain if len(plain) <= 56 else plain[:53].rstrip() + "..."
         mark = (r"\markright{" + esc(header_plain) + "}" + "\n") if source_level <= 2 else ""
         pre = (r"\par\Needspace{" + str(need) + r"\baselineskip}\vspace{"
@@ -633,15 +643,28 @@ class Renderer:
         n = len(header)
         if n == 0:
             return ""
-        maxlens, avglens = [], []
+        maxlens, maxsegs = [], []
         for i in range(n):
             values = [plain_title(header[i])] + [plain_title(r[i]) for r in rows if i < len(r)]
             maxlens.append(max([len(v) for v in values] + [4]))
-            avglens.append(max([len(v) for v in values] + [4]))
-        weights = [max(9, min(64, int(0.65 * ml + 0.35 * al))) for ml, al in zip(maxlens, avglens)]
+            longest = 1
+            for value in values:
+                for token in re.findall(r"\S+", value):
+                    for piece in re.split(r"(?<=[_./])", token):
+                        longest = max(longest, len(piece))
+            maxsegs.append(longest)
+        weights = [max(9, min(64, ml)) for ml in maxlens]
         fracs = [w / sum(weights) for w in weights]
         min_frac = 0.12 if n >= 6 else (0.14 if n == 5 else (0.12 if n == 4 else (0.27 if n == 2 else 0.15)))
         fracs = [max(min_frac, min(0.78 if n == 2 else 0.55, f)) for f in fracs]
+        cap = 0.78 if n == 2 else 0.55
+        floors = [min(cap, max(min_frac, m * 0.013 + 0.025)) for m in maxsegs]
+        if sum(floors) >= 1:
+            fracs = [f / sum(floors) for f in floors]
+        else:
+            remain = 1 - sum(floors)
+            base_sum = sum(fracs)
+            fracs = [f + remain * (base / base_sum) for f, base in zip(floors, fracs)]
         scale = sum(fracs)
         fracs = [f / scale for f in fracs]
         specs = "|" + "|".join(
@@ -650,12 +673,12 @@ class Renderer:
         def cell(s, head=False):
             body = inline(s, breakable=True)
             if head:
-                return r"\textcolor{sfheading}{\sffamily\bfseries " + body + "}"
+                return r"\textcolor{sfheading}{\bfseries " + body + "}"
             return body
         def header_row():
             return (r"\rowcolor{sfcodeheader} " + " & ".join(cell(h, True) for h in header) + r" \\ \hline")
         table_font = r"\footnotesize" if n >= 5 else r"\small"
-        common = (r"{" + table_font + r"\renewcommand{\arraystretch}{1.3}\setlength{\tabcolsep}{4pt}"
+        common = (r"{\sffamily" + table_font + r"\renewcommand{\arraystretch}{1.3}\setlength{\tabcolsep}{4pt}"
                   + r"\arrayrulecolor{sftableborder}\setlength{\arrayrulewidth}{0.5pt}")
         body_lines = []
         for idx, row in enumerate(rows):
@@ -708,7 +731,9 @@ class Renderer:
             lang_label = lang_labels.get(str(lang).lower(), str(lang))
             title_parts = [esc_text(lang_label)]
             if b.get("source_file"):
-                title_parts.append(esc_text(str(b["source_file"])))
+                sf = str(b["source_file"])
+                if not self.source_file or Path(sf).name != Path(self.source_file).name:
+                    title_parts.append(esc_text(sf))
             if b["provenance"] != "source":
                 title_parts.append(self.marker())
             header = (r" \textperiodcentered\ ").join(title_parts)
@@ -723,16 +748,16 @@ class Renderer:
             env = "sfterminalbox" if total_lines > 12 else "sfterminalboxu"
             generated = b["provenance"] != "source"
             header = esc_text(shell) if shell.strip() else esc_text(self.labels["terminal"])
-            if generated:
-                header += r"\hfill " + self.marker(dark=True)
             s += r"\begin{" + env + "}{" + header + "}\n"
             input_label = esc_text(self.labels["input"])
-            if shell.lower() in {"powershell", "pwsh", "cmd", "bat", "batch"}:
+            if schema.is_non_linux_terminal(b):
                 input_label += r" \textperiodcentered\ " + esc_text(self.labels["needs_verification"])
             s += r"\sflabel{sfterminalcmd}{" + input_label + "}\n"
             s += self.listing(f"{b['id']}_in.txt", b["input"], color="sfterminalcmd")
             s += r"\par\vspace{2.5pt}\noindent{\color{sfterminalout!35}\rule{\linewidth}{0.35pt}}\par\vspace{2.5pt}" + "\n"
             out_label = esc_text(self.labels["illustrative"] if generated else self.labels["output"])
+            if generated:
+                out_label += r" \textperiodcentered\ " + self.marker(dark=True)
             s += r"\sflabel{sfterminalout}{" + out_label + "}\n"
             if b["output"].strip():
                 s += self.listing(f"{b['id']}_out.txt", b["output"], color="sfterminalout")
@@ -832,10 +857,10 @@ class Renderer:
 \fvset{fontsize=\small,breaklines=true,breakanywhere=true,numbers=none,vspace=0pt}
 \newcommand{\sflabel}[2]{\par\noindent{\sffamily\footnotesize\bfseries\color{#1}#2}\par\nopagebreak\vspace{0.5pt}}
 \tcbset{sfcodebase/.style={colback=sfcodebg,colframe=sftableborder,coltitle=sfheading,colbacktitle=sfcodeheader,
-  fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.55em,
+  fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.8em,
   boxrule=0.5pt,arc=1.5pt,left=6pt,right=6pt,top=2pt,bottom=4pt,fontupper=\small\color{sftext}},
   sftermbase/.style={colback=sfterminalbg,colframe=sfterminalheader,coltitle=sfterminalcmd,colbacktitle=sfterminalheader,
-  fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.3em,after skip=0.45em,
+  fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.8em,
   boxrule=0.55pt,arc=1.5pt,left=6pt,right=6pt,top=2pt,bottom=3pt,fontupper=\small\color{sfterminalcmd}}}
 \newtcolorbox{sfcodebox}[1]{breakable,sfcodebase,title={#1},
   title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}}}

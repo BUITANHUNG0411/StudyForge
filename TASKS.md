@@ -174,3 +174,12 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Terminal colour/padding and orphan heading fixes | DONE | Per-line `.col` verbatim preserves readable colours across page breaks while `.txt` artifacts stay byte-identical; `vspace=0pt` + compact terminal spacing; heading-chain Needspace keeps 4/6/7 with 4.1/6.1/7.1 and body content. |
 | Localized provenance + diagram palette | DONE | Vietnamese marker `Do AI tạo, chưa kiểm chứng` (English unchanged); render-time SVG copy maps generic fills/strokes to V4 tokens; source assets and technical labels untouched. |
 | Offline replay + verification | DONE | `out/replay-c-to-elf-v4/lesson.pdf` 44 pages, 176 manifest entries, 68 bookmarks, 37 localized markers, 0 LaTeX errors/overfull/missing; evidence `docs/screenshots/v4-hotfix/`; 86 offline tests pass; doctor 20/20; baseline V4 and v1–v3 preserved. |
+
+## PDF quality skill and prompt v6 hardening — 18 December 2026 (base fd6fdef)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Evidence audit and project skill | DONE | `out/replay-c-to-elf-v4-before/lesson.pdf` (47 pages) audited; `.opencode/skills/studyforge-pdf-quality/` created with `SKILL.md`, `references/checklist.md`, `references/defects.md`, `scripts/pdf_audit.py`; installed-skill audit in `docs/skills-audit.md`. |
+| Prompt v6 + validation sanitization | DONE (runtime); live quality pending | `PROMPT_VERSION = "6"`, `[flow].prose_ratio_max = 0.75`, placeholder-only/Linux-only rules; `schema.sanitize_blocks` strips 25 placeholder-only AI outputs and drops 1 non-Linux variant; live v6/D1 length requires separately authorized generation (command prepared, not executed). |
+| Renderer V5 fixes | DONE | Single localized marker from `LABELS`, output-part terminal badge, dash/quote ligature escaping, `_ . /`-only identifier breaks with column-width floors, one table family, consistent panel spacing, top-level heading Needspace 12, redundant source labels omitted; SVG assets untouched. |
+| Replay, audit and visual verification | DONE | `out/replay-c-to-elf-v5/lesson.pdf` 43 pages, 407,189 bytes, 175 blocks, 68 bookmarks, 9 non-source markers, 0 errors/overfull/missing; before/after audit reports saved (`out/pdf-audit-v4-before.json`, `out/replay-c-to-elf-v5/pdf-audit.json`) — only D1 length 0.933 remains; visual evidence `docs/screenshots/pdf-quality-v5/`; 98 offline tests pass, doctor 20/20, compileall/qmllint clean. |

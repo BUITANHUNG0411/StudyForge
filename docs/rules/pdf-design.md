@@ -67,10 +67,13 @@ output and its in-app reader. Rendering mechanics live in
 - Avoid orphan headings: protect headings with `\Needspace{...}` sized to the
   heading chain (parent + first subsection) and the next meaningful block
   (especially short tables/diagrams), never reserving space for the heading
-  alone; keep short tables together when practical. Use `\raggedbottom`,
-  widow/club penalties and non-breaking short code/terminal boxes. Long code,
-  terminal and table content may span pages with localized continuation labels
-  and repeated headers; labels stay with content.
+  alone; top-level/section headings require at least 12 baselines so they never
+  sit as the last body line on a page. Keep short tables together when
+  practical. Use `\raggedbottom`, widow/club penalties and non-breaking short
+  code/terminal boxes. Long code, terminal and table content may span pages with
+  localized continuation labels and repeated headers; labels stay with content
+  and continuation terminal/code panels keep their panel background and readable
+  foreground colours on every line.
 - Localize visible chrome labels to Vietnamese when the document is Vietnamese
   (cover label, Contents, Input/Output, illustrative output, Continued, Note,
   Supplementary explanation, Diagram placeholder, Needs verification, No output,
@@ -81,31 +84,37 @@ output and its in-app reader. Rendering mechanics live in
 ## Components
 
 - **Tables:** strong visible vertical/horizontal cell boundaries in
-  `#94A3B8` (`arrayrulewidth` increased), blue-gray header row with bold sans
-  text, alternating light rows; short tables (≤10 rows) use a non-breaking
-  `minipage`+`tabular` to stay together; long tables use `longtable` with
-  repeated headers. Adaptive column widths from weighted content lengths, safe
-  wrapping for long identifiers/URLs, preserved cells/values, never overlap,
-  clip or overflow. Avoid prefix/suffix crumbs and awkward identifier breaks
-  inside cells; give columns enough width before adding break opportunities.
-  Every table keeps its provenance marker.
+  `#94A3B8` (`arrayrulewidth` increased), blue-gray header row, alternating
+  light rows; all table cells use one font family (`\sffamily`) with bold
+  headers. Short tables (≤10 rows) use a non-breaking `minipage`+`tabular` to
+  stay together; long tables use `longtable` with repeated headers. Adaptive
+  column widths from weighted content lengths with floors for the longest
+  allowed segment, safe wrapping for long identifiers/URLs, preserved
+  cells/values, never overlap, clip or overflow. Escape all non-verbatim text
+  centrally (including `--`/`---` and quote ligatures) so identifiers such as
+  `--gc-sections` survive; allow identifier breaks only at `_`, `.` or `/`
+  boundaries, never mid-token. Every table keeps its provenance marker.
 - **Code:** blue-gray source-code container (`code_bg`/`code_header`) with local
   deterministic syntax highlighting (comments muted, keywords/preprocessor blue,
   types/directives/strings teal) implemented without shell escape or external
-  execution. Thin filename/language header; no redundant shell labels; original
-  `.txt` artifact and whitespace/code characters remain byte-identical; wrapping
-  must not mutate source code. Long boxes continue with a localized title.
+  execution. Thin filename/language header; omit the source filename when it is
+  the lesson's own source file (show it only when it adds information), no
+  redundant shell labels; original `.txt` artifact and whitespace/code
+  characters remain byte-identical; wrapping must not mutate source code. Long
+  boxes continue with a localized title.
 - **Terminal:** one coherent dark terminal container per block with command and
   corresponding output visually grouped inside the same frame. Header shows the
   shell once; internal labels distinguish command vs output without repeating the
   shell. Command text uses `#F1F5F9`, output `#CBD5E1` on `#17212E`; apply the
   foreground colour on every verbatim line so continuation text stays readable
   across page breaks. Avoid unnecessary Verbatim vertical spacing/padding inside
-  terminal boxes. Verified output
-  uses clear labels; generated/illustrative output uses compact localized amber
-  marker on the dark header (`Do AI tạo, chưa kiểm chứng` /
-  `AI-generated, unverified`) and an illustrative-output label; never claim an
-  unverified command executed. Non-Linux PowerShell/cmd inputs carry localized
+  terminal boxes and keep consistent spacing after code/terminal panels. Split
+  terminal provenance: `input` is always source-verified/verbatim, block
+  provenance describes the output. Verified output uses clear labels;
+  generated/illustrative output uses the illustrative-output label and compact
+  localized amber marker on the output part only (`Do AI tạo, chưa kiểm chứng` /
+  `AI-generated, unverified`), never on the header; never claim an unverified
+  command executed. Non-Linux PowerShell/cmd or MSYS2/cmd inputs carry localized
   “Needs verification”.
 - **Diagrams:** preserve original embedded assets and never edit the source SVG
   file; scale for readability (near full text width, capped height), light frame,
@@ -114,7 +123,11 @@ output and its in-app reader. Rendering mechanics live in
   accent, heading) without changing technical labels or geometry; captions stay
   in the same figure. Generated TikZ uses design colour definitions and remains
   marked. Invalid/missing diagrams degrade to a captioned placeholder; never fail
-  the whole PDF.
+  the whole PDF. SVG conversion must keep Vietnamese diagram text extractable
+  (current `rsvg-convert`/cairo output uses CID Identity-H subsets for
+  non-Latin Vietnamese glyphs and WinAnsi subsets for Latin-1 glyphs, both with
+  ToUnicode maps); never modify source assets to achieve this, and record any
+  converter limitation in the checklist.
 - **Notes and supplementary explanations:** concepts/notes use the restrained
   teal concept surface (`#E7F2F0`/`#0F766E`); non-source supplementary
   theory/notes use the same calm surface with an amber accent/badge so they stay
@@ -126,21 +139,30 @@ output and its in-app reader. Rendering mechanics live in
 
 ## Teaching/editorial quality (prompt-linked)
 
-The runtime prompt (`PROMPT_VERSION`, `CLAUDE.md` universal rules and
-`profiles/coding.md`) must instruct a carefully edited technical handbook, not a
-mechanical transcription: coherent progression, concepts before complex steps
-where the source supports it, concise explanation without unnecessary syntax
-narration, bullets for enumerations, tables for comparisons, diagrams for
-processes, coherent practical steps grouping related commands/outputs/explanations,
+The runtime prompt (`PROMPT_VERSION`, `CLAUDE.md` universal rules,
+`profiles/coding.md`, `schema.SCHEMA_TEXT` and the deterministic editorial-budget
+layer) must instruct a carefully edited technical handbook, not a mechanical
+transcription: coherent progression, concepts before complex steps where the
+source supports it, concise explanation without unnecessary syntax narration,
+bullets for enumerations, tables for comparisons, diagrams for processes,
+coherent practical steps grouping related commands/outputs/explanations,
 explicit observation guidance, distinction between core knowledge, exercises and
 optional references, adaptive structure rather than one rigid template,
 preservation of source code/facts/heading hierarchy/tables, and no fabricated
-missing terminal results (unavailable output is labeled; illustrative output is
-marked and badged). Prompt assembly stays deterministic and token-efficient (each
-layer once). These are runtime teaching instructions; development/review workflow
-rules stay in `docs/rules/` and must not be mixed into the runtime prompt.
-Prompt changes are not verified teaching quality until a separately authorized
-live generation is reviewed.
+missing terminal results. The explicit editorial budget reads
+`config.toml` `[flow].prose_ratio_max` (default 0.75): target at most that
+fraction of source prose words overall and per top-level section, merge
+repetitive steps, prefer one worked example over parallel near-duplicates, and
+move optional reference material to the appendix. If the source supplies no real
+terminal output, emit the command with empty output and provenance `source`;
+never emit placeholder-only illustrative output or `<...>` templates. Follow the
+mixed-OS tie-break: keep only the Linux variant when both Linux and
+Windows/MSYS/PowerShell/cmd variants exist; a non-Linux-only variant stays
+verbatim and marked needs verification. Prompt assembly stays deterministic and
+token-efficient (each layer once). These are runtime teaching instructions;
+development/review workflow rules stay in `docs/rules/` and must not be mixed
+into the runtime prompt. Prompt changes are not verified teaching quality until
+a separately authorized live generation is reviewed.
 
 ## Mandatory visual review and self-correction
 

@@ -17,7 +17,7 @@ Types and extra fields:
 - heading: "title" (required exact source heading) and optional "level" (1-6); provenance MUST be "source"; carries no body content.
 - theory / note: "text" (inline Markdown subset only: `code`, **bold**, *italic*)
 - code: "lang", "source_file" (e.g. "lesson.md"), "text" (verbatim)
-- terminal: "shell", "input" (command, verbatim), "output" (string). Never fabricate a missing result: if the source omitted output, keep "output": "" with provenance "source" (shown as no output) or provide a clearly illustrative output with provenance "ai-generated" (rendered with the unverified marker, with no invented versions, absolute paths, timings or device IDs). If the command prints nothing by nature (e.g. a GPIO write), always use "output": "" with provenance "source".
+- terminal: "shell", "input" (command, verbatim), "output" (string). Never fabricate a missing result: if the source supplies no real output, keep "output": "" with provenance "source" (shown as no output). Never emit placeholder-only illustrative output or <...> template tokens such as "<kích thước>" or "<ngày giờ>"; when the source itself describes a genuinely needed concrete result, a clearly illustrative non-placeholder output with provenance "ai-generated" is allowed (rendered with the unverified marker, with no invented versions, absolute paths, timings or device IDs). If the command prints nothing by nature (e.g. a GPIO write), always use "output": "" with provenance "source". Mixed-OS tie-break: if the source has both a Linux variant and a Windows/MSYS/PowerShell/cmd variant, emit only the Linux variant; if only a non-Linux variant exists, keep it verbatim (rendered with the needs-verification label) and never invent a Linux translation or parallel non-Linux variant.
 - table: "header" (list of strings), "rows" (list of lists of strings). Every row must be written as a nested JSON array of literal strings; never use pipes, ".map()", or JavaScript to split rows. Concise valid table block example:
   {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
 - diagram: "kind" + "caption". kind "embedded": "asset_path" (an asset that exists, relative to the lesson). kind "tikz": "tikz" (a complete tikzpicture, no preamble) and provenance MUST be "ai-generated". kind "reference": for an image that is missing or unusable: caption only, no asset_path.
@@ -55,12 +55,44 @@ def _verbatim_code(text, source):
 
 _VI = re.compile("[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", re.I)
 
+_PLACEHOLDER_TAG = re.compile(r"<[^<>\n]+>")
+_NON_LINUX_CMD = re.compile(r"""(?ix)(?:^|[\s"'])(?:[A-Za-z]:[\\/]|/c/)|%[A-Za-z_][A-Za-z0-9_]*%|\bMSYS2?\b|\b(?:powershell|pwsh|cmd(?:\.exe)?)\b""")
+
+def is_placeholder_only_output(text):
+    lines = [line for line in str(text).splitlines() if line.strip()]
+    return bool(lines) and all(_PLACEHOLDER_TAG.search(line) for line in lines)
+
+def is_non_linux_terminal(block):
+    shell = str(block.get("shell", "")).lower()
+    if shell in {"powershell", "pwsh", "cmd", "bat", "batch"}:
+        return True
+    return bool(_NON_LINUX_CMD.search(str(block.get("input", ""))))
+
+def sanitize_blocks(blocks):
+    """Deterministic normalization with no extra AI request: strip placeholder-only
+    AI terminal outputs and drop non-Linux OS variants when a Linux variant exists."""
+    if not isinstance(blocks, list):
+        return blocks
+    terminals = [b for b in blocks if isinstance(b, dict) and b.get("type") == "terminal"]
+    has_linux = any(not is_non_linux_terminal(b) for b in terminals)
+    out = []
+    for block in blocks:
+        if isinstance(block, dict) and block.get("type") == "terminal":
+            if has_linux and is_non_linux_terminal(block):
+                continue
+            if block.get("provenance") != "source" and is_placeholder_only_output(block.get("output", "")):
+                block = dict(block, output="", provenance="source")
+        out.append(block)
+    return out
+
 def validate(blocks, lesson_dir, source_texts):
     """Return a list of error strings (empty = valid). source_texts: {filename: text}."""
     errs, ids = [], set()
     src_all = {k: _norm(v) for k, v in source_texts.items()}
     raw_all = {k: _lines(v) for k, v in source_texts.items()}
     src_vi = any(len(_VI.findall(unicodedata.normalize("NFC", v))) >= 5 for v in source_texts.values())
+    terminal_blocks = [b for b in blocks if isinstance(b, dict) and b.get("type") == "terminal"]
+    has_linux = any(not is_non_linux_terminal(b) for b in terminal_blocks)
     for i, b in enumerate(blocks):
         if not isinstance(b, dict):
             errs.append(f"block[{i}]: not an object"); continue
@@ -97,6 +129,10 @@ def validate(blocks, lesson_dir, source_texts):
             errs.append(f"{w}: terminal needs an 'output' string (empty string if the command prints nothing)")
         if t == "terminal" and b.get("provenance") != "source" and isinstance(b.get("output"), str) and not b["output"].strip():
             errs.append(f"{w}: empty output needs provenance 'source' (nothing was generated)")
+        if t == "terminal" and b.get("provenance") != "source" and is_placeholder_only_output(b.get("output", "")):
+            errs.append(f"{w}: illustrative terminal output is placeholder-only; use empty output with provenance 'source'")
+        if t == "terminal" and has_linux and is_non_linux_terminal(b):
+            errs.append(f"{w}: non-Linux OS variant kept although a Linux variant exists")
         if t == "code" and b.get("text"):
             sf = src_all.get(b.get("source_file")) if isinstance(b.get("source_file"), str) else None
             if sf is None: errs.append(f"{w}: source_file {b.get('source_file')!r} is not a lesson file")

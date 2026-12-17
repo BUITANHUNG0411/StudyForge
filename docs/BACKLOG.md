@@ -18,14 +18,21 @@
   requested/actual model, pipeline requests, auxiliary requests (`unknown` when
   unreported), tokens, elapsed time and reported cost are displayed. Fields
   absent from OpenCode events remain `unknown` and are never simulated.
-- **PDF V4 live teaching-quality acceptance:** prompt v5, V4 renderer and
-  deterministic heading restoration are verified offline against the captured
-  C-to-ELF fixture (omitted parent headings are restored from the original
-  Markdown tree; no extra AI request). Prompt editorial teaching-quality gains
-  still require a separately authorized live generation and review.
+- **PDF v6 live teaching-quality / length acceptance:** prompt v6, editorial
+  budget threshold (`[flow].prose_ratio_max = 0.75`), validation sanitization and
+  V4 renderer fixes are verified offline against the captured C-to-ELF fixture
+  (`out/replay-c-to-elf-v5/`, 43 pages; audit passes all checks except length
+  0.933 because captured pre-v6 blocks are still near-transcription). Five
+  captured mixed outputs also retain some placeholder lines alongside real
+  values; only placeholder-only outputs were stripped. Live prompt v6 editorial
+  quality and D1 length acceptance require a separately authorized live
+  generation (prepared command in `docs/CHECKPOINT.md`, not executed).
 - **Desktop physical acceptance:** offscreen Qt screenshots and real mouse-drag splitter tests cover layout/state; physical KDE Wayland dialog/drop/fractional-scaling checks remain open.
 - **Deferred product features:** public GitHub input, automatic subject detection,
   additional subject profiles beyond `coding`, large-lesson splitting, caching,
   roadmap PDF typography and diagram verification refinements.
+- **Future item — Pixel Engineer mascot:** add a Pixel Engineer mascot later as
+  a future product/branding item only; not designed, implemented or referenced by
+  the pipeline, renderer or skill now.
 - **Prototype cleanup:** `prototype/` remains an isolated reference; do not import
   it into production.

@@ -1,11 +1,12 @@
 """Captured C-to-ELF structured-output failure and offline recovery replay."""
+import re
 import tomllib
 import unicodedata
 import unittest
 from pathlib import Path
 
 from pipeline import inputs, schema, stages
-from render.latex import Renderer
+from render.latex import Renderer, plain_title
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "c_to_elf"
@@ -28,7 +29,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "5")
+        self.assertEqual(stages.PROMPT_VERSION, "6")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
@@ -39,8 +40,16 @@ class ReplayCToElf(unittest.TestCase):
 
     def test_recovered_artifact_passes_validators_and_renders(self):
         raw = (FIXTURE / "attempt0.recovered.raw.txt").read_text(encoding="utf-8")
-        blocks = schema.parse_blocks(raw)
-        self.assertEqual(len(blocks), 176)
+        parsed = schema.parse_blocks(raw)
+        self.assertEqual(len(parsed), 176)
+        self.assertTrue(any(schema.is_non_linux_terminal(b) for b in parsed
+                            if b.get("type") == "terminal" and b.get("id") == "b005"))
+        blocks = schema.sanitize_blocks(parsed)
+        # Deterministic fixes: 1 non-Linux variant dropped; placeholder-only AI outputs stripped.
+        self.assertEqual(len(blocks), 175)
+        self.assertFalse(any(b.get("id") == "b005" for b in blocks))
+        self.assertFalse(any(schema.is_placeholder_only_output(b.get("output", "")) for b in blocks
+                             if b.get("type") == "terminal" and b.get("provenance") != "source"))
         self.assertEqual(schema.validate(blocks, FIXTURE / "lesson", self.lesson.sources), [])
         self.assertEqual(schema.check_heading_order(blocks, self.lesson.sources[self.lesson.path.name]), [])
         with __import__("tempfile").TemporaryDirectory() as directory:
@@ -51,7 +60,7 @@ class ReplayCToElf(unittest.TestCase):
                                 source_outline=outline)
             pdf = renderer.build("Bài 02. Từ mã C đến ELF và BIN")
             self.assertTrue(pdf.is_file())
-            self.assertEqual(len(renderer.manifest), 176)
+            self.assertEqual(len(renderer.manifest), 175)
             self.assertEqual(renderer.warnings, [])
             self.assertTrue(all(m["badged"] for m in renderer.manifest if m["provenance"] != "source"))
             # Source code artifacts remain byte-identical to the validated blocks.
@@ -74,24 +83,47 @@ class ReplayCToElf(unittest.TestCase):
             self.assertIn("Mục lục", second)
             self.assertIn("→", full)
             self.assertIn("(tiếp theo)", full)
-            self.assertGreaterEqual(full.count("Do AI tạo, chưa kiểm chứng"), 35)
+            non_source = sum(1 for b in blocks if b["provenance"] != "source")
+            self.assertGreaterEqual(full.count("Do AI tạo, chưa kiểm chứng"), non_source)
             self.assertNotIn("AI-generated", full)
+            # D5/D6/D10/D7 regressions visible in rendered text.
+            self.assertNotIn("–gc-sections", full)
+            self.assertIn("--gc-sections", full)
+            self.assertNotIn("Văn bản · BAI_02_C_TO_ELF.md", full)
+            self.assertNotRegex(full, r"MemoryS\s+ections_Init")
+            self.assertIn("MemorySections_Init", full)
+            outline_titles = {" ".join(plain_title(h["title"]).split()) for h in outline}
+            for page in full.split("\f"):
+                lines = [ln.strip() for ln in page.splitlines() if ln.strip() and not re.fullmatch(r"[0-9ivxlc]+", ln.strip())]
+                if lines:
+                    last = " ".join(lines[-1].split())
+                    self.assertNotIn(last, outline_titles, f"orphan heading at page bottom: {last!r}")
+                    self.assertIsNone(re.match(r"^\d+\.\s+\S", last), f"orphan heading at page bottom: {last!r}")
+            # D11: diagram text from SVG is extractable through ToUnicode maps.
+            self.assertIn("Ba object và một linker script", full)
+            self.assertIn("Đọc kết quả đúng thời điểm", full)
+            self.assertNotIn("Overfull", (out / "logs" / "latexmk.log").read_text(encoding="utf-8"))
             tex = (out / "tex" / "lesson.tex").read_text(encoding="utf-8")
             self.assertIn("vspace=0pt", tex)
             self.assertIn("top=2pt,bottom=3pt", tex)
             self.assertIn("commandchars=\\\\\\{\\}", tex)
-            for name, color in (("block0160_out.txt.col", "sfterminalout"),
-                                ("block0171_out.txt.col", "sfterminalout")):
-                lines = (out / "tex" / name).read_text(encoding="utf-8").splitlines()
+            self.assertGreaterEqual(tex.count("after skip=0.8em"), 2)
+            cols = sorted((out / "tex").glob("block*_out.txt.col"))
+            self.assertGreaterEqual(len(cols), 2)
+            for path in cols[:2]:
+                lines = path.read_text(encoding="utf-8").splitlines()
                 self.assertTrue(lines)
-                self.assertTrue(all(line.startswith(r"\color{" + color + "}") for line in lines))
+                self.assertTrue(all(line.startswith(r"\color{sfterminalout}") for line in lines))
             self.assertNotIn(r"formatcom=\color{sfterminalout}", tex)
             # Embedded SVG assets keep their source bytes while the render copy
             # uses the V4 semantic palette.
             original_svg = (FIXTURE / "lesson" / "assets" / "svg" / "h01-chuoi-bien-dich.svg").read_text(encoding="utf-8")
             self.assertIn("#F6F9FC", original_svg)
-            for name in ("block0018.svg", "block0101.svg", "block0108.svg", "block0123.svg", "block0164.svg"):
-                rendered_svg = (out / "tex" / name).read_text(encoding="utf-8")
+            svg_blocks = [(i, b) for i, b in enumerate(blocks)
+                          if b.get("type") == "diagram" and str(b.get("asset_path", "")).lower().endswith(".svg")]
+            self.assertEqual(len(svg_blocks), 5)
+            for index, _block in svg_blocks:
+                rendered_svg = (out / "tex" / f"block{index:04d}.svg").read_text(encoding="utf-8")
                 self.assertIn("#E8EEF6", rendered_svg)
                 self.assertIn("#2563EB", rendered_svg)
                 self.assertNotIn("#F6F9FC", rendered_svg)
@@ -103,7 +135,6 @@ class ReplayCToElf(unittest.TestCase):
             except ImportError:
                 PdfReader = None
             if PdfReader is not None:
-                from render.latex import plain_title
                 reader = PdfReader(str(pdf))
                 flat = []
                 def flatten(items, depth=0):

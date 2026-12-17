@@ -1,5 +1,77 @@
 # StudyForge checkpoint — 18 December 2026
 
+## PDF quality skill, prompt v6 and V5 hardening (base fd6fdef)
+
+- **Evidence identified:** `out/replay-c-to-elf-v4-before/lesson.pdf` — 47 pages,
+  414,369 bytes, CreationDate 2026-12-18 01:37:17, Creator StudyForge / producer
+  xdvipdfmx; offline replay of `tests/fixtures/c_to_elf/attempt0.recovered.raw.txt`
+  (176 blocks), `meta.json` lesson `BAI_02_C_TO_ELF.md`, no `master_prompt.txt` in
+  replay dir; pre-V4-hotfix renderer base `f183368`. Also inspected
+  `out/replay-c-to-elf-v4/lesson.pdf` (44 pages, 412,586 bytes, base `36d69fc`).
+- **Defects confirmed in 47-page evidence:** D1 near-transcription (output/source
+  prose 6104/6542 = 0.93, sections 0.84–1.00); D2 25 placeholder-only
+  ai-generated terminal outputs (18 tags/punctuation only + 7 with paths/values;
+  all 35 ai outputs total contain 30 with `<...>` tags); D3 37 mixed
+  `AI-generated, chưa kiểm chứng` badges (v4 has 0 mixed / 37 localized); D4
+  whole-terminal AI badge despite source-verified input; D5 table `--gc-sections` /
+  `--build-id=none` rendered as en dashes (pp. 46/43); D6 `MemorySections_Init`
+  split `MemoryS / ections_Init` (pp. 44/41); D7 sections 4/6/7 orphaned at page
+  bottoms pp.14/21/27 (v4 still orphaned section 10 p.34); D8 panel spacing/table
+  font mismatch; D9 MSYS `/c/` variant kept beside Linux `$HOME` variant (b005);
+  D10 repeated `Văn bản · BAI_02_C_TO_ELF.md` labels on lesson excerpts; D11
+  WinAnsi TrueType subsets confirmed on diagram pages (14 unique fonts) with
+  visual correctness, but Vietnamese text is extractable via ToUnicode (all SVG
+  nodes present via `pdftotext`; non-extractability not reproduced).
+- **Prompt v6:** `PROMPT_VERSION = "6"`; deterministic editorial-budget layer
+  reads `config.toml` `[flow].prose_ratio_max = 0.75` (teach don't transcribe,
+  merge repetitive steps, prefer one worked example, move references to appendix);
+  terminal rule defaults to empty source output and bans placeholder-only output
+  / `<...>` templates; Linux-only mixed-OS tie-break stated in preamble,
+  `CLAUDE.md`, `profiles/coding.md` and `schema.SCHEMA_TEXT`.
+- **Validation/sanitization:** `schema.sanitize_blocks` deterministically strips
+  placeholder-only AI terminal outputs to `output=""`/`source` and drops non-Linux
+  OS variants when a Linux variant exists before validation; raw validation also
+  rejects both; Windows-only commands stay verbatim and render `Cần kiểm chứng`.
+- **Renderer fixes:** single localized marker from `LABELS` (unused `MARK`
+  removed); terminal marker/illustrative label on the output part only; TeX
+  `--`/quote ligature escaping in all non-verbatim text; identifier breaks only
+  at `_ . /` boundaries with column-width floors for longest allowed segments;
+  one `\sffamily` family per table; consistent `after skip=0.8em` code/terminal
+  spacing; top-level/section heading Needspace minimum 12 baselines; source
+  filename omitted for lesson-file code excerpts; SVG source assets untouched.
+- **Project skill:** `.opencode/skills/studyforge-pdf-quality/SKILL.md` (+
+  `references/checklist.md`, `references/defects.md`, `scripts/pdf_audit.py`)
+  created in verified OpenCode project path `.opencode/skills/<name>/SKILL.md`;
+  audit covers outline/bookmarks/links, localization, dash ligatures, identifier
+  splits, placeholders, missing glyphs, embedded/WinAnsi fonts, orphan headings,
+  length ratio from config and sampled rendered contrast on every page including
+  continuations. Short installed-skill audit table at `docs/skills-audit.md`.
+- **Offline replay v5:** `out/replay-c-to-elf-v5/lesson.pdf` — 43 pages,
+  407,189 bytes, 175 blocks/manifest entries (1 non-Linux variant dropped, 25
+  placeholder-only outputs stripped), 9 non-source blocks all badged, 68
+  bookmarks matching 68 source outlines, 68 internal links, 0 LaTeX errors/
+  overfull/missing characters, 0 renderer warnings. Audit reports saved at
+  `out/pdf-audit-v4-before.json` (6 failing checks) and
+  `out/replay-c-to-elf-v5/pdf-audit.json` (only D1 length fails at 0.933, expected
+  for captured pre-v6 blocks; contrast min sampled 10.94, fonts 14 WinAnsi with
+  no non-Latin Vietnamese mapping, 0 placeholder-only files, 0 orphan headings).
+- **Visual review:** two focused rounds; round 1 found new table header clipping
+  (`MemorySections_` overflowing narrow columns) and fixed column-width floors;
+  final contact sheet + representative full-res pages inspected natively and
+  stored under `docs/screenshots/pdf-quality-v5/` (cover, TOC, first terminal,
+  all five diagrams, terminal continuation, long table, references).
+- **Verification:** `compileall` passed; `pipeline.doctor` 20/20 OK; `qmllint`
+  clean; focused `tests.test_validation` + `tests.test_renderer` (43 tests),
+  `tests.test_replay` (3), `tests.test_pdf_audit` (4) passed; full offline suite
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+  → **98 tests passed**. No live provider request, fallback model, nested AI
+  session or historical `out/` overwrite occurred.
+- **Prepared, NOT executed live acceptance command (requires explicit user
+  authorization; costs one request with `[flow].review_rounds = 0`):**
+  `.venv/bin/python -m pipeline.run tests/fixtures/c_to_elf/lesson/BAI_02_C_TO_ELF.md`
+  (writes a new timestamped directory under `out/lesson/`; inspect length ratio,
+  placeholder absence and editorial quality, then authorize or reject).
+
 ## V4 focused hotfix — terminal colours, orphan headings, padding, localized provenance, diagram palette (base f183368)
 
 - Terminal continuation text now receives the foreground colour on every verbatim

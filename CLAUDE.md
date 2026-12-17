@@ -53,7 +53,11 @@ Ordered list of blocks: `heading | theory | code | terminal | diagram | table | 
 
 - Edit like a careful technical handbook author, not a transcriber: teach
   concepts clearly and concisely, cut redundant paragraphs and unnecessary
-  syntax narration, preserve all important facts, warnings and examples.
+  syntax narration, preserve all important facts, warnings and examples. Follow
+  the editorial budget: target at most `config.toml` `[flow].prose_ratio_max`
+  of the source's prose word count overall and per top-level section, merge
+  repetitive steps, prefer one worked example over parallel near-duplicates, and
+  move optional reference material to the appendix.
 - Structure each lesson on its own needs, never a rigid repeated template:
   bullets for enumerations, tables for comparisons, diagrams for processes
   when they clarify; group related commands, outputs, code and explanations
@@ -68,9 +72,15 @@ Ordered list of blocks: `heading | theory | code | terminal | diagram | table | 
 - Diagrams: embed the lesson's existing SVG/image by default. Recreate as TikZ ONLY when the lesson describes it in text and no usable source image exists; a TikZ recreation is AI-generated and must be marked. Embed usable photographs. Represent missing or unusable images with a captioned placeholder. Never recreate a photograph.
 - Understand the lesson, then condense, restructure, and explain its concepts clearly; adapt the document structure to the lesson. Never add or alter facts, specifications, measurements, register values, versions, or source references. Beyond source content, the only permitted content — each badged as AI — is: a supplementary explanation block (`theory`/`note`, provenance `ai-generated`) that clarifies or connects concepts the lesson already raises; an explicitly illustrative terminal output when the source omitted a genuinely needed result; and a TikZ recreation of a text-described diagram.
 - Never fabricate missing terminal results or present unexecuted output as
-  verified. Keep output empty when unavailable, or mark an illustrative output
+  verified. If the source supplies no real output, emit the command with empty
+  `output` and provenance `source`; never emit placeholder-only illustrative
+  output or `<...>` templates. Only when the source itself describes a genuinely
+  needed concrete result may a non-placeholder illustrative output be marked
   `ai-generated` with the unverified marker and no invented versions, paths,
   timings or device IDs.
+- Mixed-OS terminal variants: when the source has both Linux and
+  Windows/MSYS/PowerShell/cmd variants, keep only the Linux variant; when only a
+  non-Linux variant exists, keep it verbatim and mark it needs verification.
 - Keep supplementary AI explanation visibly separate from source-derived content; mark AI-inferred / AI-generated content distinctly.
 - Language: follow the source; do NOT translate.
 

@@ -31,16 +31,20 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 - Each block keeps BOTH input (the command) and output. Group a command, its
   output, and the explanation of what to observe and why into one coherent
   practical step instead of mechanically fragmenting every command.
-- Mixed-OS tie-break (#12): if a Linux variant exists, use it. If only a
+- Mixed-OS tie-break (#12): if a Linux variant exists, emit only the Linux
+  variant; never keep a parallel Windows/MSYS/PowerShell/cmd variant. If only a
   non-Linux variant exists, keep it as-is, mark it needs-verification, and do
   NOT invent a Linux translation.
-- Missing output (#13): never fabricate a result. Two allowed cases:
-  - (a) The source omitted output the command would really produce: leave
-    `"output": ""` with provenance source (rendered as no output, explained in
-    prose that the output is unavailable), or — only when the lesson genuinely
-    needs a concrete illustration — provide a clearly illustrative output with
-    provenance = ai-generated and the unverified marker. Never invent versions,
-    absolute paths, timings, device IDs or other exact values.
+- Missing output (#13): never fabricate a result.
+  - (a) If the source supplies no real output the command would produce, emit
+    the command with `"output": ""` with provenance source (rendered as no
+    output, explained in prose that the output is unavailable). Never emit
+    placeholder-only illustrative output or `<...>` template tokens such as
+    `<kích thước>` or `<ngày giờ>`. Only when the source itself describes a
+    genuinely needed concrete result may you provide a clearly illustrative
+    non-placeholder output with provenance = ai-generated and the unverified
+    marker; never invent versions, absolute paths, timings, device IDs or other
+    exact values.
   - (b) The command produces no stdout by nature (e.g. a GPIO write, `cp`,
     `mkdir`): use `"output": ""` with provenance source. The renderer shows
     "(no output)". Do not fabricate output or describe the effect as output.
@@ -74,7 +78,9 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 ### theory / note
 - Write a carefully edited technical handbook, not a transcription: short,
   clear, correct prose; no rambling, repeated warnings or mechanical narration
-  of obvious syntax.
+  of obvious syntax. Respect the editorial budget (`flow.prose_ratio_max`):
+  merge repetitive steps, prefer one worked example over parallel
+  near-duplicates, and move optional reference material to the appendix.
 - Use bullets for enumerations, tables for comparisons and diagrams for
   processes where they clarify; keep a flexible structure rather than one
   repeated lesson template. Mark core knowledge, practical exercises and

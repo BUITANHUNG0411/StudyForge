@@ -11,7 +11,7 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 | `heading` | `title` (exact source heading, provenance `source` only; no body) |
 | `theory`, `note` | text (inline Markdown subset, see `render.md`) |
 | `code` | `lang`, `source_file`, `text` |
-| `terminal` | `shell`, `input`, `output` (string; `""` allowed when the command prints nothing, then provenance is `source` and the renderer shows "(no output)") |
+| `terminal` | `shell`, `input`, `output` (string; `""` allowed when the command prints nothing, then provenance is `source` and the renderer shows "(no output)"). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; the renderer shows the unverified marker on the generated output part only |
 | `table` | header + rows |
 | `diagram` | `kind`, non-empty `caption`, see below |
 
@@ -25,11 +25,11 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 
 ## Provenance (finding 15)
 
-Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table. A test fails if any non-`source` block renders without its marker in the PDF. Canonical marker text is localized: "AI-generated, unverified" (English) / "Do AI tạo, chưa kiểm chứng" (Vietnamese); unverified content stays unmistakable.
+Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table (`render.latex.LABELS`) and shows one localized marker string per lesson language: "AI-generated, unverified" (English) / "Do AI tạo, chưa kiểm chứng" (Vietnamese); mixed-language badges are forbidden. A test fails if any non-`source` block renders without its marker in the PDF. Terminal provenance is split by construction: `input` is always verbatim source (validated independently of block provenance), block `provenance` describes the output, and the renderer places the marker on the output label (`Ví dụ minh họa, chưa chạy · <marker>`) rather than the terminal header, so a verbatim source command is not badged because its illustrative output is AI-generated. Unverified content stays unmistakable.
 
 ## Verbatim code check (finding 16)
 
-Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Mismatch = gate failure. Terminal `input` from the source is checked the same way. Preserve a non-Linux-only source command verbatim and display “Needs verification” independently of its provenance; AI-generated terminal `output` is exempt but must be `ai-generated`.
+Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Mismatch = gate failure. Terminal `input` from the source is checked the same way. Missing source output must stay empty with provenance `source`; never emit placeholder-only illustrative output or `<...>` template tokens. When the source has both a Linux and a Windows/MSYS/PowerShell/cmd variant, only the Linux variant is kept (deterministic sanitization drops non-Linux variants when a Linux variant exists, and raw validation flags them); a non-Linux-only source command is preserved verbatim and displays “Needs verification” independently of its provenance. AI-generated terminal `output` is exempt from verbatim matching but must carry `ai-generated` provenance and a visible marker.
 
 ## What "validate" checks (finding 18)
 
@@ -44,17 +44,24 @@ Semantic:
 - Source heading order is preserved in block order.
 - Every source heading hierarchy may be preserved with exact `title`/`level` metadata; a `heading` block represents a parent source heading that owns no direct body content. `heading` blocks must be `source` and carry no body; unknown/out-of-order source titles fail. The deterministic pipeline source outline supplies level lookup for older blocks without mutating them.
 - Output language matches the source (no translation).
+- Terminal outputs reject placeholder-only illustrative templates; non-Linux
+  OS variants are rejected when a Linux variant exists. `schema.sanitize_blocks`
+  runs before validation in the pipeline/replay path and strips placeholder-only
+  AI outputs to `output=""`/`source`, or drops non-Linux variants when Linux
+  exists, without another AI request.
 
-## Strict JSON envelope (prompt v5)
+## Strict JSON envelope (prompt v6)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
 comments, executable code and trailing commas are explicitly prohibited. Table
 rows must be nested JSON arrays of literal strings (a concise valid table block
-example is included in the contract). `parse_blocks` uses strict `json.loads`
-only; it never evaluates model output and rejects malformed responses at the
-review gate. The captured C-to-ELF malformed response and its separate offline
-recovery artifact are preserved under `tests/fixtures/c_to_elf/`.
+example is included in the contract). Prompt v6 also states the editorial budget
+target (from `config.toml`), the placeholder-only prohibition and the Linux-only
+mixed-OS tie-break contract; strict JSON parsing is unchanged. `parse_blocks` uses
+strict `json.loads` only; it never evaluates model output and rejects malformed
+responses at the review gate. The captured C-to-ELF malformed response and its
+separate offline recovery artifact are preserved under `tests/fixtures/c_to_elf/`.
 
 ## Model output parsing (finding 20)
 

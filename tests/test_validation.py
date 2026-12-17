@@ -71,15 +71,63 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual([h["parent"] for h in outline], [None, 0, 1, 0, 3])
         self.assertEqual([h["index"] for h in outline], [0, 1, 2, 3, 4])
 
-    def test_v5_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "5")
+    def test_v6_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "6")
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
         self.assertIn("carefully edited", stages.TEACHING_PREAMBLE)
         self.assertIn("Never fabricate a missing terminal result", stages.TEACHING_PREAMBLE)
+        self.assertIn("placeholder-only", stages.TEACHING_PREAMBLE)
+        self.assertIn("Mixed-OS tie-break", stages.TEACHING_PREAMBLE)
         self.assertIn("heading", schema.SCHEMA_TEXT)
         self.assertIn('"level"', schema.SCHEMA_TEXT)
         self.assertIn("never invent headings", schema.SCHEMA_TEXT)
         self.assertIn("Never fabricate a missing result", schema.SCHEMA_TEXT)
+        self.assertIn("placeholder-only", schema.SCHEMA_TEXT)
+        self.assertIn("Mixed-OS tie-break", schema.SCHEMA_TEXT)
+        # Editorial budget comes from config.toml and names the measurable target.
+        import tomllib
+        from pathlib import Path
+        cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config.toml").read_text())
+        ratio = cfg["flow"]["prose_ratio_max"]
+        self.assertGreater(ratio, 0)
+        self.assertLessEqual(ratio, 0.75)
+        master = stages.master_prompt("U", "P", ratio)
+        self.assertIn("Teach, do not transcribe", master)
+        self.assertIn(f"at most {round(ratio * 100)}%", master)
+        self.assertIn("Merge repetitive steps", master)
+        self.assertIn("prefer one worked example over parallel near-duplicates", master)
+        self.assertIn("move optional reference material to the appendix", master)
+        self.assertIn("at most 60%", stages.master_prompt("U", "P", 0.6))
+
+
+class SanitizeBlocks(unittest.TestCase):
+    SRC2 = {"lesson.md": "# T\n```sh\nmkdir -p build\ncd \"$HOME/proj\"\ncd \"/c/proj\"\n```\n"}
+
+    def test_placeholder_only_ai_output_is_stripped_and_rejected_raw(self):
+        b = {"id": "t", "type": "terminal", "provenance": "ai-generated", "shell": "sh",
+             "input": "mkdir -p build", "output": "<kích thước>\n<ngày giờ>"}
+        self.assertTrue(any("placeholder-only" in e for e in schema.validate([b], Path("."), self.SRC2)))
+        clean = schema.sanitize_blocks([b])
+        self.assertEqual(clean[0]["output"], "")
+        self.assertEqual(clean[0]["provenance"], "source")
+        self.assertEqual(schema.validate(clean, Path("."), self.SRC2), [])
+        real = dict(b, output="1\n2")
+        self.assertEqual(schema.validate([real], Path("."), self.SRC2), [])
+        self.assertEqual(schema.sanitize_blocks([real])[0]["output"], "1\n2")
+
+    def test_non_linux_variant_dropped_when_linux_exists_but_flagged_raw(self):
+        linux = {"id": "l", "type": "terminal", "provenance": "source", "shell": "sh",
+                 "input": 'cd "$HOME/proj"', "output": ""}
+        win = {"id": "w", "type": "terminal", "provenance": "source", "shell": "sh",
+               "input": 'cd "/c/proj"', "output": ""}
+        errs = schema.validate([linux, win], Path("."), self.SRC2)
+        self.assertTrue(any("non-Linux" in e for e in errs))
+        clean = schema.sanitize_blocks([linux, win])
+        self.assertEqual([b["id"] for b in clean], ["l"])
+        self.assertEqual(schema.validate(clean, Path("."), self.SRC2), [])
+        # Non-Linux-only content is kept verbatim and marked for verification at render time.
+        self.assertTrue(schema.is_non_linux_terminal(win))
+        self.assertEqual(schema.validate([win], Path("."), self.SRC2), [])
 
 class Retry(unittest.TestCase):
     def run_gate(self, replies):

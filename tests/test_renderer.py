@@ -83,6 +83,80 @@ class NativeBoundary(unittest.TestCase):
         for character in '$%&#_{}':
             self.assertEqual(esc(character), '\\' + character)
 
+    def test_dash_and_quote_ligatures_do_not_corrupt_identifiers(self):
+        escaped = esc('--gc-sections --- ``x\'\' !`')
+        self.assertIn('{-}{-}gc-sections', escaped)
+        self.assertIn('{-}{-}{-}', escaped)
+        self.assertNotIn('--', escaped)
+        self.assertNotIn('``', escaped)
+        self.assertNotIn("''", escaped)
+
+    def test_identifier_breaks_only_at_separator_boundaries(self):
+        from render.latex import esc_breakable
+        broken = esc_breakable('MemorySections_Init project/src/Memory.c')
+        self.assertIn(r'MemorySections\_\allowbreak{}Init', broken)
+        self.assertNotIn(r'MemoryS\allowbreak', broken)
+        self.assertIn(r'project/\allowbreak{}src/\allowbreak{}Memory.\allowbreak{}c', broken)
+
+    def test_table_uses_one_family_and_escaped_identifiers(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer([], out, out, cfg, 'vi')
+            table = renderer._table({
+                'id': 't', 'type': 'table', 'provenance': 'source',
+                'header': ['Cờ', 'MemorySections_Init'],
+                'rows': [['`--gc-sections` / KEEP', 'Giữ vector']]})
+            self.assertTrue(table.startswith(r'{\sffamily'))
+            self.assertIn(r'\textcolor{sfheading}{\bfseries', table)
+            self.assertNotIn(r'\sffamily\bfseries', table)
+            self.assertIn(r'{-}{-}gc-sections', table)
+            self.assertIn(r'MemorySections\_\allowbreak{}Init', table)
+
+    def test_terminal_marker_is_on_output_part_only_and_non_linux_flagged(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer([], out, out, cfg, 'vi')
+            generated = {'id': 'g', 'type': 'terminal', 'provenance': 'ai-generated',
+                         'shell': 'sh', 'input': 'ls', 'output': 'file.txt'}
+            tex = renderer.block(dict(generated))
+            self.assertIn(r'\begin{sfterminalboxu}{sh}', tex)
+            marker_at = tex.index('Do AI tạo, chưa kiểm chứng')
+            self.assertGreater(marker_at, tex.index('sfterminalout'))
+            self.assertTrue(renderer.manifest[0]['badged'])
+            source = dict(generated, provenance='source', id='s', output='')
+            tex = renderer.block(dict(source))
+            self.assertNotIn('Do AI tạo, chưa kiểm chứng', tex)
+            self.assertFalse(renderer.manifest[1]['badged'])
+            win = {'id': 'w', 'type': 'terminal', 'provenance': 'source', 'shell': 'sh',
+                   'input': 'cd "/c/project"', 'output': ''}
+            tex = renderer.block(dict(win))
+            self.assertIn('Cần kiểm chứng', tex)
+
+    def test_code_header_hides_redundant_lesson_source_label(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            (out / 'meta.json').write_text('{"lesson":"lesson.md"}')
+            renderer = Renderer([], out, out, cfg, 'vi')
+            same = {'id': 'c1', 'type': 'code', 'provenance': 'source', 'lang': 'c',
+                    'source_file': 'lesson.md', 'text': 'int x;'}
+            tex = renderer.block(dict(same))
+            self.assertNotIn('lesson.md', tex)
+            self.assertIn(r'\begin{sfcodeboxu}{C}', tex)
+            other = dict(same, id='c2', source_file='project/src/Memory.h')
+            tex = renderer.block(dict(other))
+            self.assertIn('project/src/Memory.h', tex)
+
+    def test_top_level_heading_minimum_needspace(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer([], out, out, cfg, 'vi')
+            tex = renderer._emit_heading('10. Xử lý lỗi', 2, 4)
+            self.assertIn(r'\Needspace{12\baselineskip}', tex)
+
 
     def test_duplicate_headings_render_distinct_bookmarks_and_toc_links(self):
         from pipeline import stages
