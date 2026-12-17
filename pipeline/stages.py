@@ -82,10 +82,12 @@ Previous answer:
 
 Return a corrected full answer in the same output format. Code and terminal input must be copied verbatim from the lesson."""
 
-def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=3):
+def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=3, *, on_round=None):
     base = stage2_message(master, md_text, manifest)
     msg, prev, errs = base, None, []
     for attempt in range(rounds + 1):  # initial + up to `rounds` fix rounds
+        if on_round is not None:
+            on_round(attempt)
         r = backend.run(msg, tools="", timeout=cfg["flow"]["stage2_timeout_s"], log=log)
         if r["session_id"] == s1_session:
             raise RuntimeError("Stage 2 did not get a fresh session")

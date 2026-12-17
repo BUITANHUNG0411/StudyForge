@@ -37,7 +37,9 @@ class Renderer:
         return rf"\VerbatimInput{{{name}}}" + "\n"
 
     def placeholder(self, b, why):
-        self.warnings.append(f"{b['id']}: diagram degraded to placeholder ({why})")
+        warning = f"{b['id']}: diagram degraded to placeholder ({why})"
+        self.warnings.append(warning)
+        self.log("WARNING: " + warning)
         return r"\placeholder{" + inline(b.get("caption", "")) + "}{" + esc(why) + "}\n"
 
     def diagram(self, b):

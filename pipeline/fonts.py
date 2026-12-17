@@ -7,7 +7,7 @@ def static(fam):
     files = {}
     for key, style in (("Upright", "Regular"), ("Bold", "Bold"), ("Italic", "Italic"), ("BoldItalic", "Bold Italic")):
         o = subprocess.run(["fc-match", f"{fam}:style={style}:variable=False", "-f", "%{family}|%{file}"],
-                           capture_output=True, text=True).stdout
+                           capture_output=True, text=True, timeout=10, check=True).stdout
         name, _, path = o.partition("|")
         if fam.lower() not in name.lower() or not path or "[" in path:
             return None
@@ -16,4 +16,4 @@ def static(fam):
     return files["Upright"].name, f"[Path={d}/,BoldFont={files['Bold'].name},ItalicFont={files['Italic'].name},BoldItalicFont={files['BoldItalic'].name}]"
 
 def installed(fam):
-    return bool(subprocess.run(["fc-list", f":family={fam}"], capture_output=True, text=True).stdout.strip())
+    return bool(subprocess.run(["fc-list", f":family={fam}"], capture_output=True, text=True, timeout=10, check=True).stdout.strip())

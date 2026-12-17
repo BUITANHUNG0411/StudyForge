@@ -1,13 +1,17 @@
 """Preflight check: report what is present/missing. Exit 1 if anything required is missing."""
 import shutil, subprocess, sys, tempfile, tomllib
+from typing import NamedTuple
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from backends import claude_code
 from pipeline import fonts as F
 
 ROOT = Path(__file__).resolve().parent.parent
 
 def font_ok(name):
-    out = subprocess.run(["fc-list", f":family={name}"], capture_output=True, text=True).stdout
+    out = subprocess.run(["fc-list", f":family={name}"], capture_output=True, text=True, timeout=10, check=True).stdout
     return bool(out.strip())
 
 TRIAL = r"""\documentclass{article}
@@ -33,46 +37,71 @@ def trial_compile():
         err = [l for l in r.stdout.splitlines() if l.startswith("!") or "not found" in l]
         return False, "; ".join(err[:3]) or "compile failed"
 
-def main():
+class Check(NamedTuple):
+    label: str
+    ok: bool
+    required: bool
+    detail: str
+
+
+def probe(action):
+    try:
+        return action(), ""
+    except subprocess.TimeoutExpired:
+        return None, "check timed out"
+    except (OSError, subprocess.CalledProcessError) as error:
+        return None, f"check unavailable ({type(error).__name__})"
+
+
+def checks():
+    """Yield preflight results in display order without printing or exiting."""
     cfg = tomllib.loads((ROOT / "config.toml").read_text())
     f = cfg["fonts"]
-    rows = []  # (label, ok, required, detail)
-    rows.append(("python>=3.11", sys.version_info >= (3, 11), True, sys.version.split()[0]))
-    for b in ("xelatex", "latexmk", "claude"):
-        p = shutil.which(b); rows.append((b, bool(p), True, p or ""))
+    yield Check("python>=3.11", sys.version_info >= (3, 11), True, sys.version.split()[0])
+    for name in ("xelatex", "latexmk", "claude"):
+        path = shutil.which(name)
+        yield Check(name, bool(path), True, path or "")
+    logged_in, detail = probe(claude_code.logged_in)
+    yield Check("Claude login", bool(logged_in), True, detail or ("" if logged_in else "authenticate Claude Code"))
     svg = shutil.which("rsvg-convert") or shutil.which("inkscape")
-    rows.append(("rsvg-convert|inkscape", bool(svg), True, svg or ""))
-    r = subprocess.run([sys.executable, "-c", "import PySide6, PySide6.QtPdf, PySide6.QtQml; print(PySide6.__version__)"],
-                       capture_output=True, text=True)
-    rows.append(("PySide6 (incl. QtPdf, QtQml)", r.returncode == 0,
-                 True, r.stdout.strip() or (r.stderr.strip().splitlines() or ["not installed"])[-1]))
-    for key in ("text", "sans", "mono"):
-        rows.append((f"font {f[key]}", font_ok(f[key]), False, "preferred"))
-    for key in ("fallback_text", "fallback_mono"):
-        rows.append((f"font {f[key]}", font_ok(f[key]), False, "fallback"))
-    # xdvipdfmx cannot embed variable fonts: require a STATIC (embeddable) file per role
-    text_ok = mono_ok = False
-    for role, prefs in (("text", [f["text"], f["fallback_text"]]), ("mono", [f["mono"], f["fallback_mono"]])):
-        found = None
-        for fam in prefs:
-            if F.static(fam): found = fam; break
-        if found and found != prefs[0]:
-            print(f"[warn   ] {role} font {prefs[0]!r} has no static (embeddable) files; using fallback {found!r}")
-        if role == "text": text_ok = bool(found)
-        else: mono_ok = bool(found)
-    rows.append(("embeddable static text font (preferred or fallback)", text_ok, True, ""))
-    rows.append(("embeddable static mono font (preferred or fallback)", mono_ok, True, ""))
-    ok, why = trial_compile()
-    rows.append(("xelatex trial (fontspec, polyglossia, tikz, fvextra, tabularx, graphicx, xcolor, preview)", ok, True, why))
+    yield Check("rsvg-convert|inkscape", bool(svg), True, svg or "")
+    qt, detail = probe(lambda: subprocess.run(
+        [sys.executable, "-c", "import PySide6, PySide6.QtPdf, PySide6.QtQml; print(PySide6.__version__)"],
+        capture_output=True, text=True, timeout=20, check=True))
+    yield Check("PySide6 (incl. QtPdf, QtQml)", qt is not None, True, qt.stdout.strip() if qt else detail)
+    for key in ("text", "sans", "mono", "fallback_text", "fallback_mono"):
+        ok, detail = probe(lambda: font_ok(f[key]))
+        yield Check(f"font {f[key]}", bool(ok), False, detail or "configured family")
+    for role in ("text", "mono"):
+        detail = "no static font found"
+        for name in (f[role], f["fallback_" + role]):
+            found, why = probe(lambda: F.static(name))
+            if found:
+                detail = name
+                break
+            if why:
+                detail = why
+        if found and name != f[role]:
+            yield Check(f"{role} preferred static font", False, False,
+                        f"{f[role]!r} has no static (embeddable) files; using fallback {name!r}")
+        yield Check(f"embeddable static {role} font (preferred or fallback)", bool(found), True, detail)
+    trial, why = probe(trial_compile)
+    ok, detail = trial or (False, why)
+    yield Check("xelatex trial", ok, True, detail)
     skill = Path.home() / ".claude/skills/prompt-master/SKILL.md"
-    rows.append(("prompt-master skill", skill.exists(), True, str(skill)))
-    samples = list((ROOT / "samples").glob("**/*.md")) if (ROOT / "samples").exists() else []
-    rows.append(("sample lesson under samples/", bool(samples), True, str(samples[0]) if samples else ""))
-    bad = False
-    for label, ok, req, detail in rows:
-        mark = "OK " if ok else ("MISSING" if req else "absent")
-        print(f"[{mark:7}] {label} {detail}")
-        bad |= (not ok and req)
-    sys.exit(1 if bad else 0)
+    yield Check("prompt-master skill", skill.is_file(), True, str(skill))
+    sample = next((ROOT / "samples").glob("**/*.md"), None)
+    yield Check("sample lesson under samples/", bool(sample), True, str(sample or ""))
 
-main()
+
+def main():
+    bad = False
+    for row in checks():
+        mark = "OK" if row.ok else ("MISSING" if row.required else "warn")
+        print(f"[{mark:7}] {row.label} {row.detail}")
+        bad |= row.required and not row.ok
+    return int(bad)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

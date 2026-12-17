@@ -30,3 +30,9 @@ Harness handling (finding 26):
 - Per-call timeouts (`stage1_timeout_s`, `stage2_timeout_s` in `config.toml`); backoff on rate limits.
 - A single clear "not logged in / not available" error.
 - A `doctor` check at startup verifying harness login and the Prerequisites in `CLAUDE.md`.
+
+## In-process pipeline interface
+
+Iterate `pipeline.doctor.checks()` to obtain rows with label, ok, required and detail. Stop before generation if any required check fails. The standalone doctor prints these rows and returns a process exit code.
+
+Call `pipeline.run.main(md_path, on_event=None, *, output_root=None)` on the worker thread. It returns the PDF Path or raises the original pipeline exception. A callback receives synchronous dictionaries with kind, stage, output_dir and log_path (paths can be absent during setup failure). Event kinds are stage, master_prompt (text), review_round (zero-based attempt), warning/error (message) and done (pdf_path). The terminal event is error or done. Callbacks should return promptly without raising.
