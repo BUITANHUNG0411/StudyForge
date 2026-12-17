@@ -1,7 +1,8 @@
 """blocks.json -> LaTeX -> PDF. Reads blocks only. Emits a manifest of rendered block ids + badge flags."""
 import json, re, shutil, subprocess
 from pathlib import Path
-from pipeline import fonts
+from pipeline import fonts, inputs
+from render.process import run
 
 MARK = "AI-generated, unverified"
 
@@ -19,8 +20,6 @@ def inline(s):
         else: out.append(esc(part))
     return "".join(out)
 
-def run(cmd, cwd, timeout):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
 
 class Renderer:
     def __init__(self, blocks, lesson_dir, out_dir, cfg, lang, log=print):
@@ -33,7 +32,7 @@ class Renderer:
 
     def listing(self, name, text, lang=None):
         """Verbatim, UTF-8 safe (fvextra). No syntax highlighting; `lang` is informational only."""
-        (self.tex_dir / name).write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+        (self.tex_dir / name).write_text(text.replace("\r\n", "\n"), encoding="utf-8")
         return rf"\VerbatimInput{{{name}}}" + "\n"
 
     def placeholder(self, b, why):
@@ -47,23 +46,41 @@ class Renderer:
         if k == "reference":
             return self.placeholder(b, "image not available; reference only")
         if k == "embedded":
-            src = self.lesson_dir / b["asset_path"]
+            src = (self.lesson_dir / b["asset_path"]).resolve()
+            if not src.is_relative_to(self.lesson_dir.resolve()):
+                raise ValueError("asset escapes staged directory")
             if not src.is_file(): return self.placeholder(b, f"asset missing: {b['asset_path']}")
+            if not inputs._usable_image(src, src.read_bytes(), self.cfg["input"]):
+                return self.placeholder(b, "image cannot be decoded")
+            staged = self.tex_dir / (b["id"] + src.suffix.lower())
+            shutil.copy(src, staged)
+            src = staged
             if src.suffix.lower() == ".svg":
                 dst = self.tex_dir / (b["id"] + ".pdf")
-                r = run(["rsvg-convert", "-f", "pdf", "-o", str(dst), str(src)], self.tex_dir, 60)
+                cmd = (["rsvg-convert", "-f", "pdf", "-o", str(dst), str(src)] if shutil.which("rsvg-convert") else
+                       ["inkscape", str(src), "--export-type=pdf", "--export-filename=" + str(dst)])
+                try:
+                    r = run(cmd, self.tex_dir, self.cfg["render"]["latex_build_timeout_s"])
+                except (OSError, subprocess.TimeoutExpired):
+                    return self.placeholder(b, "SVG conversion unavailable or timed out")
                 if r.returncode != 0 or not dst.exists(): return self.placeholder(b, "SVG conversion failed")
             else:
-                dst = self.tex_dir / (b["id"] + src.suffix); shutil.copy(src, dst)
+                dst = src
             return r"\figimg{" + dst.name + "}{" + inline(b["caption"]) + "}\n"
         # tikz: compile in isolation so one bad diagram cannot fail the build
         d = self.tex_dir / ("tikz_" + b["id"]); d.mkdir(exist_ok=True)
-        (d / "d.tex").write_text("\\documentclass{article}\n" + self.fontpre + "\n\\usepackage{tikz}\n\\usepackage[active,tightpage]{preview}\n\\PreviewEnvironment{tikzpicture}\n\\setlength\\PreviewBorder{4pt}\n\\pagestyle{empty}\n\\begin{document}\n" + b["tikz"] + "\n\\end{document}\n", encoding="utf-8")
-        try:
-            r = run(["xelatex", "-interaction=nonstopmode", "-halt-on-error", "d.tex"], d, 60)
-        except subprocess.TimeoutExpired:
-            return self.placeholder(b, "TikZ compile timed out")
-        if r.returncode != 0 or not (d / "d.pdf").exists(): return self.placeholder(b, "TikZ failed to compile")
+        (d / "d.tex").write_text("\\documentclass{article}\n" + self.fontpre + "\n\\usepackage{tikz}\n\\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc}\n\\usepackage[active,tightpage]{preview}\n\\PreviewEnvironment{tikzpicture}\n\\setlength\\PreviewBorder{4pt}\n\\pagestyle{empty}\n\\begin{document}\n" + b["tikz"] + "\n\\end{document}\n", encoding="utf-8")
+        for attempt in range(2):
+            try:
+                r = run(["xelatex", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "d.tex"], d,
+                        self.cfg["render"]["latex_build_timeout_s"])
+                (d / f"attempt{attempt}.log").write_text(r.stdout + r.stderr, encoding="utf-8")
+                if r.returncode == 0 and (d / "d.pdf").exists():
+                    break
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                (d / f"attempt{attempt}.log").write_text(str(exc), encoding="utf-8")
+        else:
+            return self.placeholder(b, "TikZ failed after two compile attempts")
         return r"\figimg{" + f"tikz_{b['id']}/d.pdf" + "}{" + inline(b["caption"]) + "}\n"
 
     def block(self, b):
@@ -73,8 +90,10 @@ class Renderer:
             body = inline(b["text"])
             s += (r"\begin{notebox}" + "\n" + self.badge(b) + body + "\n" + r"\end{notebox}" + "\n") if t == "note" else self.badge(b) + body + "\n\n"
         elif t == "code":
-            s += self.listing(f"{b['id']}.txt", b["text"], b["lang"])
+            s += self.badge(b) + self.listing(f"{b['id']}.txt", b["text"], b["lang"])
         elif t == "terminal":
+            if b["shell"].lower() in {"powershell", "pwsh", "cmd", "bat", "batch"}:
+                s += r"\termlabel{Needs verification}" + "\n"
             s += r"\termlabel{Input (" + esc(b["shell"]) + ")}" + "\n" + self.listing(f"{b['id']}_in.txt", b["input"])
             s += r"\termlabel{Output}" + "\n"
             s += (self.badge(b) + self.listing(f"{b['id']}_out.txt", b["output"])) if b["output"].strip() else r"{\small\emph{(no output)}}" + "\n\n"
@@ -98,7 +117,14 @@ class Renderer:
             raise RuntimeError(f"no static font among {prefs}")
         tname, topt = font([f["text"], f["fallback_text"]]); mname, mopt = font([f["mono"], f["fallback_mono"]])
         self.fontpre = rf"\usepackage{{fontspec}}\setmainfont{{{tname}}}{topt}\setmonofont{{{mname}}}{mopt}"
-        body = "".join(self.block(b) for b in self.blocks)
+        body_parts = []
+        for index, original in enumerate(self.blocks):
+            b = dict(original, id=f"block{index:04d}")
+            body_parts.append(self.block(b))
+            self.manifest[-1]["id"] = original["id"]
+        body = "".join(body_parts)
+        if any(m["provenance"] != "source" and not m["badged"] for m in self.manifest):
+            raise ValueError("missing provenance marker")
         lang = "vietnamese" if self.lang == "vi" else "english"
         pre = rf"""\documentclass[11pt,a4paper]{{article}}
 \usepackage[margin=2.2cm]{{geometry}}
@@ -116,8 +142,12 @@ class Renderer:
 \title{{{inline(title)}}}\date{{}}\maketitle
 """
         (self.tex_dir / "lesson.tex").write_text(pre + body + "\\end{document}\n", encoding="utf-8")
-        r = run(["latexmk", "-xelatex", "-interaction=nonstopmode", "-halt-on-error", "lesson.tex"], self.tex_dir, self.cfg["render"]["latex_build_timeout_s"])
         (self.out / "logs").mkdir(exist_ok=True)
+        try:
+            r = run(["latexmk", "-xelatex", "-latexoption=-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "lesson.tex"], self.tex_dir, self.cfg["render"]["latex_build_timeout_s"])
+        except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
+            (self.out / "logs" / "latexmk.log").write_text(str(exc), encoding="utf-8")
+            raise RuntimeError(f"LaTeX build failed: {exc}; see logs/latexmk.log") from exc
         (self.out / "logs" / "latexmk.log").write_text(r.stdout + r.stderr)
         pdf = self.tex_dir / "lesson.pdf"
         if r.returncode != 0 or not pdf.exists():

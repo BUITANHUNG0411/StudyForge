@@ -58,7 +58,7 @@ def checks():
     cfg = tomllib.loads((ROOT / "config.toml").read_text())
     f = cfg["fonts"]
     yield Check("python>=3.11", sys.version_info >= (3, 11), True, sys.version.split()[0])
-    for name in ("xelatex", "latexmk", "claude"):
+    for name in ("xelatex", "latexmk", "claude", "bwrap", "prlimit"):
         path = shutil.which(name)
         yield Check(name, bool(path), True, path or "")
     logged_in, detail = probe(claude_code.logged_in)

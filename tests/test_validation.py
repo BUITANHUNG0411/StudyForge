@@ -154,3 +154,12 @@ class IntegrityRegression(unittest.TestCase):
             self.assertTrue(schema.validate([blk(**{field: []})], Path("."), SRC))
         self.assertTrue(schema.validate([blk(type="code", lang="python", source_file=[], text="x")], Path("."), SRC))
         self.assertTrue(schema.validate([blk(type="terminal", shell="sh", input="ls", output=42, provenance="ai-generated")], Path("."), SRC))
+
+class VietnameseRegression(unittest.TestCase):
+    def test_combining_marks_and_token_accent_bypass(self):
+        import unicodedata
+        source = {'lesson.md': unicodedata.normalize('NFD', 'Điều khiển đèn LED bằng chân GPIO của vi điều khiển.')}
+        valid = unicodedata.normalize('NFD', 'Điều khiển đèn LED bằng chân GPIO.')
+        self.assertEqual(schema.validate([blk(text=valid)], Path('.'), source), [])
+        translated = 'This explains how to control an LED using a general purpose input output pin on the board. đ'
+        self.assertTrue(schema.validate([blk(text=translated)], Path('.'), source))

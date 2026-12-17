@@ -1,0 +1,69 @@
+"""Native containment and renderer integrity regression checks."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import tomllib
+import unittest
+from unittest.mock import patch
+from render.latex import Renderer, esc
+from render.process import run
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class NativeBoundary(unittest.TestCase):
+    def test_private_filesystem_and_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = run(['/usr/bin/env'], directory, 5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn('API_KEY', result.stdout)
+            result = run(['/usr/bin/test', '!', '-e', str(Path.home())], directory, 5)
+            self.assertEqual(result.returncode, 0)
+
+    def test_timeout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run(['/usr/bin/sleep', '10'], directory, 0.1)
+
+    def test_actual_pdf_and_manifest(self):
+        blocks = [dict(id='../untrusted', type='code', provenance='ai-generated', lang='python',
+                       text='# Tiếng Việt\n    value = 1  \n\n')]
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer(blocks, out, out, cfg, 'vi')
+            pdf = renderer.build('Kiểm tra tiếng Việt')
+            self.assertTrue(pdf.is_file())
+            self.assertEqual((out/'tex/block0000.txt').read_text(), blocks[0]['text'])
+            self.assertEqual(renderer.manifest[0]['id'], '../untrusted')
+            self.assertTrue(renderer.manifest[0]['badged'])
+            text = subprocess.run(['pdftotext', str(pdf), '-'], capture_output=True, text=True, check=True).stdout
+            self.assertIn('AI-generated, unverified', text)
+            self.assertIn('value = 1', text)
+
+    def test_escaping(self):
+        for character in '$%&#_{}':
+            self.assertEqual(esc(character), '\\' + character)
+
+    def test_diagram_retry_fallback(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            renderer = Renderer([], directory, directory, cfg, 'vi')
+            renderer.fontpre = ''
+            block = dict(id='safe', kind='tikz', caption='Sơ đồ', tikz='invalid')
+            with patch('render.latex.run', return_value=subprocess.CompletedProcess([], 1, 'failure', '')) as native:
+                result = renderer.diagram(block)
+            self.assertEqual(native.call_count, 2)
+            self.assertIn('placeholder', result)
+            self.assertTrue((Path(directory)/'tex/tikz_safe/attempt1.log').is_file())
+
+    def test_build_timeout_keeps_diagnostic(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            renderer = Renderer([], directory, directory, cfg, 'vi')
+            with patch('render.latex.run', side_effect=subprocess.TimeoutExpired('fixture', 1)):
+                with self.assertRaisesRegex(RuntimeError, 'LaTeX build failed'):
+                    renderer.build('Test')
+            self.assertTrue((Path(directory)/'logs/latexmk.log').is_file())
+            self.assertFalse((Path(directory)/'lesson.pdf').exists())

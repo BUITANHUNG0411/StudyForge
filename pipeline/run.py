@@ -2,7 +2,7 @@
 import json, re, sys, tempfile, tomllib
 from datetime import datetime
 from pathlib import Path
-from pipeline import inputs, stages
+from pipeline import inputs, stages, cancellation
 from pipeline.stages import redact
 from render.latex import Renderer
 
@@ -39,6 +39,7 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None):
 
     def change_stage(name):
         nonlocal stage
+        cancellation.check()
         stage = name
         emit("stage")
 

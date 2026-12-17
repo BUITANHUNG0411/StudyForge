@@ -1,0 +1,1 @@
+"""StudyForge desktop application."""

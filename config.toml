@@ -17,6 +17,10 @@ stage2_timeout_s = 600
 
 [render]
 latex_build_timeout_s = 120
+child_file_bytes = 67108864
+child_memory_bytes = 2147483648
+child_cpu_seconds = 120
+child_log_bytes = 2000000
 
 [fonts]
 # Defaults: Noto for text and code, DejaVu as fallback. `doctor` must verify a

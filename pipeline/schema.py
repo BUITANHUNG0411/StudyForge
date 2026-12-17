@@ -1,5 +1,6 @@
 """Block schema: defined once. Prompt text, validator, and renderers derive from here."""
 import re
+import unicodedata
 from pathlib import Path
 
 TYPES = {"theory", "code", "terminal", "diagram", "table", "note"}
@@ -55,7 +56,7 @@ def validate(blocks, lesson_dir, source_texts):
     errs, ids = [], set()
     src_all = {k: _norm(v) for k, v in source_texts.items()}
     raw_all = {k: _lines(v) for k, v in source_texts.items()}
-    src_vi = any(len(_VI.findall(v)) >= 5 for v in source_texts.values())
+    src_vi = any(len(_VI.findall(unicodedata.normalize("NFC", v))) >= 5 for v in source_texts.values())
     for i, b in enumerate(blocks):
         if not isinstance(b, dict):
             errs.append(f"block[{i}]: not an object"); continue
@@ -92,7 +93,7 @@ def validate(blocks, lesson_dir, source_texts):
                 if isinstance(b.get(f), str) and b[f].strip() and not any(_lines(b[f]) in s for s in raw_all.values()):
                     errs.append(f"{w}: terminal {f} is not verbatim from source but provenance is 'source'")
         if t in ("theory", "note") and src_vi and isinstance(b.get("text"), str) and len(b["text"]) > 30 \
-                and not _VI.search(b["text"]):
+                and len(_VI.findall(unicodedata.normalize("NFC", b["text"]))) / max(1, len(re.findall(r"[a-zA-ZÀ-ỹ]+", b["text"]))) < 0.15:
             errs.append(f"{w}: text does not keep the lesson language (Vietnamese source); do not translate")
         if t == "terminal" and isinstance(b.get("input"), str) and b["input"].strip() and not any(_lines(b["input"]) in s for s in raw_all.values()):
             errs.append(f"{w}: terminal input is not verbatim from source")

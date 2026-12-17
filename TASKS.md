@@ -65,3 +65,21 @@ Takeover verification update (17 December 2026): M1-C remains IMPLEMENTED with
 acceptance incomplete. Self-reviewed whitespace/type corrections and mocked
 provider cleanup regression tests pass in the cumulative 40-test suite.
 See CHECKPOINT.md; no additional milestone is declared DONE.
+
+
+## Autonomous takeover delivery — 17 December 2026
+
+This update supersedes the pause and provider-blocked statuses above. Owner
+instructions replace independent-agent review with a separate self-review pass.
+
+| Task | Current status | Evidence / remaining acceptance |
+|---|---|---|
+| M1-B | DONE | Live sample completed through desktop worker; final PDF inspected. |
+| M1-C | IMPLEMENTED | Typed/whitespace/language checks, retry and cleanup regression tests pass; language fidelity remains heuristic. Live validation passed. |
+| M1-D | IMPLEMENTED | Native sandbox, limits, generated names, image recheck, SVG converter fallback, TikZ retry/fallback, markers and exact listings implemented. Real PDF and containment tests pass; exhaustive converter cases remain unverified. |
+| M1-E | IMPLEMENTED | QML/QThread shell, preflight, repeat/double-start/cancel tests and runtime screenshots. Physical-desktop shutdown permutations unverified. |
+| M1-F | IMPLEMENTED | Typed path, native pickers, drops, shared folder loader. Native dialog/drop interaction acceptance remains unverified. |
+| M1-H | IMPLEMENTED | Immediate selectable prompt and Unicode clipboard tested. |
+| M1-J | IMPLEMENTED | Progress, rounds, diagnostics, retry and cancellation connected; failure/recovery tests pass. |
+| M1-K | IMPLEMENTED | QtPdf reader, navigation/zoom/fit/open actions; dynamic PDF load and page navigation tested. Corrupt-PDF acceptance remains unverified. |
+| M1-G | IMPLEMENTED | Live desktop pipeline PDF and recorded-response real-render regression pass. Exhaustive platform interaction matrix remains open; see CHECKPOINT. |

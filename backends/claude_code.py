@@ -1,5 +1,6 @@
 """Claude Code adapter (headless). The only place that knows claude CLI flags and output shape."""
-import json, os, signal, subprocess, tempfile
+import json, os, signal, subprocess, tempfile, time
+from pipeline import cancellation
 
 CONTEXT_FLOOR = 32000
 
@@ -35,7 +36,20 @@ def run(prompt, *, tools="", timeout, log=print):
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, cwd=cwd, start_new_session=True)
         try:
-            out, _err = proc.communicate(prompt, timeout=timeout)
+            deadline = time.monotonic() + timeout
+            pending = prompt
+            while True:
+                cancellation.check()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(cmd, timeout)
+                try:
+                    out, _err = proc.communicate(pending, timeout=min(0.2, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    pending = None
+                    if time.monotonic() >= deadline:
+                        raise
         except subprocess.TimeoutExpired:
             _reap(proc)
             raise RuntimeError(f"Claude generation timed out after {timeout}s.") from None
