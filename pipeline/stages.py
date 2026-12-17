@@ -87,7 +87,7 @@ Return a corrected full answer in the same output format. Code and terminal inpu
 def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=3, *, on_round=None):
     import json
     base = stage2_message(master, json.dumps(source_texts, ensure_ascii=False), manifest)
-    msg, prev, errs = base, None, []
+    msg, prev, errs, last_errs = base, None, [], None
     for attempt in range(rounds + 1):  # initial + up to `rounds` fix rounds
         if on_round is not None:
             on_round(attempt)
@@ -106,5 +106,8 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
             return blocks, attempt, r
         log(f"Review gate errors (attempt {attempt}): {errs}")
         (out_dir / "last_errors.txt").write_text("\n".join(errs))
+        if attempt and errs == last_errs:
+            raise RuntimeError("Review gate stopped: the same errors repeated unchanged. Last attempt and errors kept in %s:\n%s" % (out_dir, "\n".join(errs)))
+        last_errs = list(errs)
         prev = r["text"]; msg = fix_message(base, prev, errs)
     raise RuntimeError("Review gate failed after %d fix rounds. Last attempt and errors kept in %s:\n%s" % (rounds, out_dir, "\n".join(errs)))

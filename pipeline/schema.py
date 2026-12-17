@@ -41,8 +41,10 @@ def validate(blocks, lesson_dir, source_texts):
         w = f"block[{i}] id={b.get('id')!r}"
         if not isinstance(b, dict):
             errs.append(f"{w}: not an object"); continue
-        if not b.get("id") or b["id"] in ids: errs.append(f"{w}: id missing or duplicate")
-        ids.add(b.get("id"))
+        if not isinstance(b.get("id"), str) or not b["id"].strip() or b["id"] in ids:
+            errs.append(f"{w}: id missing, not a string or duplicate")
+        else:
+            ids.add(b["id"])
         t = b.get("type")
         if t not in TYPES: errs.append(f"{w}: invalid type {t!r}"); continue
         if b.get("provenance") not in PROVENANCE: errs.append(f"{w}: invalid provenance {b.get('provenance')!r}")
@@ -50,6 +52,14 @@ def validate(blocks, lesson_dir, source_texts):
                 "terminal": ["shell", "input"], "table": ["header", "rows"], "diagram": ["kind", "caption"]}[t]
         for f in need:
             if not b.get(f): errs.append(f"{w}: missing or empty field {f!r}")
+            elif f in ("header", "rows"):
+                if not isinstance(b[f], list): errs.append(f"{w}: field {f!r} must be a list")
+            elif not isinstance(b[f], str): errs.append(f"{w}: field {f!r} must be a string")
+        if t == "table" and isinstance(b.get("header"), list) and isinstance(b.get("rows"), list):
+            cells = b["header"] + [c for r in b["rows"] if isinstance(r, list) for c in r]
+            if any(not isinstance(r, list) for r in b["rows"]) or any(not isinstance(c, str) for c in cells):
+                errs.append(f"{w}: table cells must be strings in lists")
+        if "title" in b and not isinstance(b["title"], str): errs.append(f"{w}: title must be a string")
         if t == "terminal" and not isinstance(b.get("output"), str):
             errs.append(f"{w}: terminal needs an 'output' string (empty string if the command prints nothing)")
         if t == "terminal" and b.get("provenance") != "source" and not (b.get("output") or "").strip():
@@ -64,7 +74,8 @@ def validate(blocks, lesson_dir, source_texts):
                     errs.append(f"{w}: terminal {f} is not verbatim from source but provenance is 'source'")
         if t == "terminal" and b.get("input") and not any(_norm(b["input"]) in s for s in src_all.values()):
             errs.append(f"{w}: terminal input is not verbatim from source")
-        if t == "table" and b.get("header") and b.get("rows"):
+        if t == "table" and isinstance(b.get("header"), list) and isinstance(b.get("rows"), list) \
+                and all(isinstance(r, list) for r in b["rows"]):
             n = len(b["header"])
             if any(len(r) != n for r in b["rows"]): errs.append(f"{w}: row length differs from header length")
         if t == "diagram":
@@ -84,5 +95,9 @@ def validate(blocks, lesson_dir, source_texts):
 def check_heading_order(blocks, md_text):
     heads = [re.sub(r"^#+\s*", "", l).strip() for l in md_text.splitlines() if re.match(r"^#{1,6}\s", l)]
     titles = [b["title"] for b in blocks if isinstance(b, dict) and b.get("title")]
-    pos = [heads.index(t) for t in titles if t in heads]
+    titles = [t for t in titles if isinstance(t, str)]
+    unknown = [t for t in titles if t not in heads]
+    if unknown:
+        return [f"block titles do not match any source heading: {unknown}"]
+    pos = [heads.index(t) for t in titles]
     return [] if pos == sorted(pos) else [f"block titles are out of source heading order: {titles}"]

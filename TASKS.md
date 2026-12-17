@@ -52,7 +52,7 @@ All checks in each row must pass. The state and evidence ledger follows.
 | M0-G | DONE | Review /root/audit found the circular approval instruction. Fresh /root/recheck passed the corrected approval-order check on 8346940. Final /root/graph_regression passed on 737c29f (12 IDs, all dependencies, 18 links, ignore rules, prerequisites and diff scope). README and handoff reviewed. |
 | M1-A | DONE | Exact tree f6f4859. /root/review_a_final and /root/a_regression passed after warning fixes. Nine tests, 17 doctor rows, two-page real CLI sample, nine ordered blocks, source listings and visible badge. See CHECKPOINT. |
 | M1-B | BLOCKED | Implementation da1fcd2 (tree e99a163). /root/b_hint_recheck passed source review. /root/b_regression passed 19 tests, 17 doctor checks, compilation/imports, recorded-response CLI and real PDF inspection. Live Stage 2 hit Claude quota during development. Final-revision live sample remains open. Resume from docs/CHECKPOINT.md. |
-| M1-C | TODO | — |
+| M1-C | IN PROGRESS | Deterministic part on top of da1fcd2: typed fields, unknown titles, early stop on repeated errors, process-group reap on timeout; 25 tests pass. Independent review, regression and live gate pending; M1-B still BLOCKED. |
 | M1-D | TODO | — |
 | M1-E | TODO | — |
 | M1-F | TODO | — |

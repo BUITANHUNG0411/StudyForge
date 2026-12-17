@@ -1,5 +1,5 @@
 """Claude Code adapter (headless). The only place that knows claude CLI flags and output shape."""
-import json, subprocess, tempfile
+import json, os, signal, subprocess, tempfile
 
 CONTEXT_FLOOR = 32000
 
@@ -16,6 +16,15 @@ def logged_in():
     return isinstance(status, dict) and status.get("loggedIn") is True
 
 
+def _reap(proc):
+    """Kill the provider's whole process group and collect it."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        proc.kill()
+    proc.communicate()
+
+
 def run(prompt, *, tools="", timeout, log=print):
     """One fresh, non-persisted session. Returns dict(text, session_id, context_window).
     tools: "" disables all tools; otherwise a comma list (e.g. "Skill")."""
@@ -23,7 +32,17 @@ def run(prompt, *, tools="", timeout, log=print):
     if not tools:
         cmd.append("--disable-slash-commands")
     with tempfile.TemporaryDirectory() as cwd:  # neutral cwd: no project files visible
-        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, cwd=cwd, start_new_session=True)
+        try:
+            out, _err = proc.communicate(prompt, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _reap(proc)
+            raise RuntimeError(f"Claude generation timed out after {timeout}s.") from None
+        except BaseException:
+            _reap(proc)
+            raise
+    r = subprocess.CompletedProcess(cmd, proc.returncode, out, "")
     if r.returncode != 0:
         raise RuntimeError(f"Claude generation failed (exit {r.returncode}). Check Claude login and provider availability.")
     d = json.loads(r.stdout)
