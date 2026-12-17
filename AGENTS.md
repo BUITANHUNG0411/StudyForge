@@ -1,5 +1,3 @@
-@/home/thinkpadx13gen6/.codex/RTK.md
-
 # StudyForge session entry
 
 Start with Git status, branch and HEAD, then read [the checkpoint](docs/CHECKPOINT.md) and [task graph](TASKS.md). Establish the task's baseline before editing. Preserve user changes. Implementation starts only after explicit approval of initialization.
