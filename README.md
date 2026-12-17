@@ -26,8 +26,12 @@ To process your own trusted lesson, pass the path to a UTF-8 Markdown file in pl
 
 ## Troubleshooting and limitations
 
-Start with doctor. It checks executable presence, fonts, a trial compile, Qt imports and the skill file. Use Claude Code's login check if generation fails after doctor succeeds. When a preferred font cannot be embedded, check for the static fallback families in config.toml.
+Start with doctor. It checks Claude authentication, executable presence, fonts, a trial compile, Qt imports and the skill file. Use Claude Code's login check if generation fails after doctor succeeds. When a preferred font cannot be embedded, check for the static fallback families in config.toml.
 
 For missing images, inspect paths relative to the lesson. The sample deliberately references a missing board photo and produces a captioned placeholder. For rejected blocks, inspect the run's attempt files and last_errors.txt. For TeX failures, inspect logs/latexmk.log if written. Large lessons that exceed the estimated context budget stop before Stage 2.
 
 Use trusted local material for this prototype. Input caps, root confinement, SVG rejection and confinement of generated TeX still have implementation gaps. The supported backend and profile today are Claude Code and coding. Planned capabilities include OpenCode, public GitHub input, subject detection and profiles, lesson splitting, run history, caching, attribution, PDF typography improvements, verified diagrams and packaging. See [open decisions and gaps](docs/BACKLOG.md).
+
+## Pipeline integration and tests
+
+Iterate `pipeline.doctor.checks()` to preflight in-process. Pass an optional callback to `pipeline.run.main(path, on_event)` to receive ordered stage, prompt, round, warning and terminal events. On success it returns the PDF path. Run the deterministic suite with `python3 -m unittest discover -s tests -v`. See [pipeline events](docs/flow.md).

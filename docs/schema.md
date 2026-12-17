@@ -1,22 +1,22 @@
 # Block schema
 
-Single source of truth. Define the schema ONCE in code (e.g. JSON Schema); the review gate, prompts, and both renderers derive from it. Field names below are the contract; keep them in one file.
+Single source of truth. Define the schema ONCE in code (e.g. JSON Schema); the review gate, prompts, and the renderer derive from it. Field names below are the contract; keep them in one file.
 
 ## Block
 
-Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`, `content`.
+Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Content is stored in flat per-type fields as listed below.
 
 | type | extra fields |
 |---|---|
 | `theory`, `note` | text (inline Markdown subset, see `render.md`) |
-| `code` | `lang`, `source_file` |
+| `code` | `lang`, `source_file`, `text` |
 | `terminal` | `shell`, `input`, `output` (string; `""` allowed when the command prints nothing, then provenance is `source` and the renderer shows "(no output)") |
 | `table` | header + rows |
-| `diagram` | `kind`, see below |
+| `diagram` | `kind`, non-empty `caption`, see below |
 
 ## Diagram (findings 1, 2, 3)
 
-- `kind: embedded`: requires `asset_path`, optional `caption`. Default.
+- `kind: embedded`: requires `asset_path` and `caption`. Default.
 - `kind: tikz`: requires `tikz` source; `provenance` MUST be `ai-generated`.
 - Real photos (PNG/JPG) are `embedded` too, with a caption note. Reference-only (no embed, caption note) applies only when the file is missing or unusable, and is represented as `kind: reference` (caption only, no `asset_path`).
 - "Usable image": file exists, decodes, and is SVG, PNG, or JPG. Anything else is unusable.
