@@ -2,7 +2,7 @@
 
 ## UI: PySide6 + QML desktop app, Plan A
 
-The UI is a local single-user PySide6 + QML desktop app that runs the pipeline in-process on a `QThread` and displays the generated PDF in-app (QtPdf). The PDF is the only file output; there is no HTML/web renderer. This supersedes the earlier FastAPI + vanilla JS + `/status` polling choice (and the `dvisvgm` TikZ->SVG web path). Details: `ui.md`.
+The UI is a local single-user PySide6 + QML desktop app that runs the pipeline in-process on a `QThread` and displays the generated PDF in-app (QtPdf). The PDF is the primary reading deliverable. Retain structured blocks, prompts, logs and manifests for reproducibility and debugging; there is no HTML/web renderer. This supersedes the earlier FastAPI + vanilla JS + `/status` polling choice (and the `dvisvgm` TikZ->SVG web path). Details: `ui.md`.
 
 ## Automation vs human review (finding 39)
 

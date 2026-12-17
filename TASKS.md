@@ -6,7 +6,7 @@ Complete M0 during initialization. Start M1 only after explicit user approval, t
 
 The implementation GOAL column defines the expected behavior and in-scope deliverables. Each verification GOAL is a standalone assignment to reproduce that behavior from the diff. Scope excludes other rows, backlog features, new orchestration infrastructure and specification rewrites. Dependencies must be DONE before starting. Specification filenames below refer to docs/ unless otherwise indicated. All rows inherit AGENTS.md and docs/rules/*.md.
 
-For each implementation row, add task-specific automated tests from its checks column under tests/, using unittest discovery and temporary files. Begin with syntax and import checks, run the focused test module, then run the cumulative suite with `python3 -m unittest discover -s tests -v`. Use `python3 -m compileall -q pipeline backends render` and include the desktop package when created. Exercise the CLI sample for pipeline changes. Use actual Qt event loops, QtTest signals/interaction and runtime screenshots for frontend work. For M0 rows use the documentation checks specified in their rows. Record the actual commands, counts, outcomes, artifact references and reviewer IDs as evidence. A zero-test run does not pass a product test gate.
+Start the automated suite in M1-A. For each implementation row, add task-specific automated tests from its checks column under tests/, using unittest discovery and temporary files. Begin with syntax and import checks, run the focused test module, then run the cumulative suite with `python3 -m unittest discover -s tests -v`. Use `python3 -m compileall -q pipeline backends render` and include the desktop package when created. Exercise the CLI sample for pipeline changes. Use actual Qt event loops, QtTest signals/interaction and runtime screenshots for frontend work. For M0 rows use the documentation checks specified in their rows. Record the actual commands, counts, outcomes, artifact references and reviewer IDs as evidence. A zero-test run does not pass a product test gate.
 
 For every row, apply the relevant security checks below and the mandatory trust boundaries in rules/security.md. Run all earlier regression checks in addition to its own. Follow rules/workflow.md for separate fresh review and regression sessions, debugging and recheck. Update README or record its review, TASKS and CHECKPOINT before DONE. Status vocabulary is TODO, IN_PROGRESS, IMPLEMENTED, REVIEWING, REGRESSION, DEBUGGING, BLOCKED and DONE. Use IMPLEMENTED → REVIEWING → REGRESSION before DONE. Pending rows have no completion evidence.
 
@@ -50,7 +50,7 @@ All checks in each row must pass. The state and evidence ledger follows.
 |---|---|---|
 | M0-A | DONE | Review /root/audit passed on 5bb4adf. Regression /root/baseline_regression found the missing geometry dependency. Fresh /root/prereq_recheck passed on 737c29f after correction, including comparison of all nine renderer packages, doctor, imports, links and PDF. README reviewed. |
 | M0-G | DONE | Review /root/audit found the circular approval instruction. Fresh /root/recheck passed the corrected approval-order check on 8346940. Final /root/graph_regression passed on 737c29f (12 IDs, all dependencies, 18 links, ignore rules, prerequisites and diff scope). README and handoff reviewed. |
-| M1-A | TODO | — |
+| M1-A | IN_PROGRESS | Approved. Baseline f4ab772. Doctor CLI passed. No pre-existing automated tests. |
 | M1-B | TODO | — |
 | M1-C | TODO | — |
 | M1-D | TODO | — |

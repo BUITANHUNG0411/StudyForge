@@ -46,14 +46,14 @@ Details: `docs/flow.md`, `docs/input.md`.
 
 ## Block format (summary)
 
-Ordered list of blocks: `theory | code | terminal | diagram | table | note`, each with content and a required `provenance` (`source` | `ai-inferred` | `ai-generated`). `code`/`terminal` carry a language/shell label; `terminal` holds both input and output. A `diagram` has `kind`: `embedded` (with `asset_path`, the default) or `tikz` (implies `ai-generated`); real photos are embedded or referenced with a caption note. Full schema: `docs/schema.md`.
+Ordered list of blocks: `theory | code | terminal | diagram | table | note`, each with content and a required `provenance` (`source` | `ai-inferred` | `ai-generated`). `code`/`terminal` carry a language/shell label; `terminal` holds both input and output. A `diagram` has `kind`: `embedded` (with `asset_path`, the default) or `tikz` (implies `ai-generated`); embed usable source images, including photographs. Missing or unusable images get captioned placeholders. Full schema: `docs/schema.md`.
 
 ## Universal content rules (all subjects)
 
 - Theory: short, clear, correct. No rambling, no duplicated warnings.
 - Preserve the source's topic order.
 - Keep worked examples, exercises, self-test Q&A, and high-value reference tables.
-- Diagrams: embed the lesson's existing SVG/image by default. Recreate as TikZ ONLY when the lesson describes it in text and no usable source image exists; a TikZ recreation is AI-generated and must be marked. Real photos cannot be recreated: reference with a caption note.
+- Diagrams: embed the lesson's existing SVG/image by default. Recreate as TikZ ONLY when the lesson describes it in text and no usable source image exists; a TikZ recreation is AI-generated and must be marked. Embed usable photographs. Represent missing or unusable images with a captioned placeholder. Never recreate a photograph.
 - Condense and restructure only. Never add facts, notes, or explanations that are not in the lesson. The only permitted non-source content is a genuinely omitted terminal output and a TikZ recreation of a text-described diagram, each badged.
 - Mark AI-inferred / AI-generated content distinctly from source-derived content.
 - Language: follow the source; do NOT translate.
@@ -62,7 +62,7 @@ Ordered list of blocks: `theory | code | terminal | diagram | table | note`, eac
 
 One self-contained file per subject in `profiles/`; Stage 1 picks exactly one per lesson. Adding a subject = adding a profile, nothing else changes.
 
-- `profiles/coding.md`: defined (verbatim code, Linux-only terminal, register tables).
+- `profiles/coding.md`: defined (verbatim code, source OS variant selection, register tables).
 - Math, science, etc.: not defined yet; add `profiles/<subject>.md` in the same shape as `coding.md`.
 
 ## UI

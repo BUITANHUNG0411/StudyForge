@@ -29,13 +29,12 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 
 ### terminal
 - Each block keeps BOTH input (the command) and output.
-- Keep ONLY the Linux (Ubuntu/Debian) variant. Drop Windows/PowerShell and macOS.
 - Mixed-OS tie-break (#12): if a Linux variant exists, use it. If only a
   non-Linux variant exists, keep it as-is, mark it needs-verification, and do
   NOT invent a Linux translation.
 - Missing output (#13), two cases:
   - (a) The source omitted an output the command would really produce: generate a
-    plausible Linux output, set provenance = ai-generated, and render the
+    plausible output for that source command, set provenance = ai-generated, and render the
     "AI-generated, unverified" marker. Prefer deterministic output over invented
     specifics (versions, absolute paths, timings, device IDs); mark placeholders
     rather than guessing exact values.
@@ -57,7 +56,7 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   text and there is no usable source image; a TikZ recreation is ai-generated
   content and is marked as such. Typical text-described cases: connection
   diagrams, memory maps, sequence diagrams, error trees.
-- Real photos (board/chip PNG/JPG): reference with a caption note; never recreate.
+- Embed usable source photographs with captions. Use a captioned placeholder for a missing or unusable image. Never recreate a photograph.
 
 ### No unprompted content
 - Only condense and restructure what is in the lesson. Never add facts, notes, or
@@ -68,7 +67,7 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 ### theory / note
 - Follow the universal theory rule (short, clear, correct, no rambling).
 - Coding addition: when a term a learner at this level may not know appears
-  (a register name, a protocol, a flag), define it briefly on first use; do not
+  (a register name, a protocol, a flag), use a brief source-supported definition on first use; do not
   pad with background the lesson itself did not cover.
 
 ## Provenance

@@ -4,7 +4,7 @@
 
 A local, single-user PySide6 + QML desktop app that drives the existing pipeline and shows the result. It is NOT a web app: no HTTP server, no browser, no HTML renderer.
 
-## Plan A: the PDF is the only file output
+## Primary reading view
 
 The app displays the generated `lesson.pdf` in-app (QtPdf). The reading view IS the PDF. There is no separate in-app block renderer and no HTML renderer. The block list stays the single source of truth; the LaTeX renderer is its only consumer.
 
@@ -31,7 +31,7 @@ The app displays the generated `lesson.pdf` in-app (QtPdf). The reading view IS 
 1. Pick a lesson, press Run.
 2. `doctor` check first; on failure show what is missing and stop.
 3. Worker thread runs the pipeline; signals fill Panel 1 (master prompt), then Panel 2 (progress).
-4. Success: show the PDF inline plus paths. Failure (doctor fail, review gate failing after 3 rounds, LaTeX build fail): show the error clearly, with the first error line and the log path. For a gate failure, offer "retry" or "accept with warnings" (see `flow.md`).
+4. Success: show the PDF inline plus paths. Failure (doctor fail, review gate failing after 3 rounds, LaTeX build fail): show the error clearly, with the first error line and the log path. Offer retry for a failed gate. Offer advisory acceptance only after mandatory checks pass (see `flow.md`).
 
 ## Dependencies
 

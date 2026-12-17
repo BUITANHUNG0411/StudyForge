@@ -18,7 +18,7 @@ Stages are separate modules with plain data in/out (files, JSON).
 
 - Validate per `schema.md`. On failure, send the fix prompt and retry; max 3 rounds.
 - **Fix prompt template (finding 24):** errors verbatim + the previous output + the schema reminder. Track whether the error set shrinks; stop early if it repeats unchanged.
-- **After 3 failed rounds (finding 19):** keep the last attempt and its errors in the run directory. The run ends as `failed-validation`; the app offers "retry" or "accept with warnings" (render the last attempt, flagged). Never silently succeed.
+- **After 3 failed rounds (finding 19):** keep the last attempt and its errors in the run directory. The run ends as `failed-validation`; retry starts a validated attempt. Security, schema, provenance and source-integrity failures are terminal. “Accept with warnings” applies only after all mandatory gates pass and only to non-critical advisories, such as a missing image with a captioned placeholder.
 
 ## Backend interface
 

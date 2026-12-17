@@ -1,16 +1,8 @@
 # Decisions and gaps
 
-## Decisions to resolve before the affected behavior ships
+## Remaining schema decision
 
-| Sources | Conflict or ambiguity | Interim handling / owner decision |
-|---|---|---|
-| flow.md, ui.md vs mandatory validation | “Accept with warnings” would render a rejected last attempt. | Keep hard failures terminal. Retry through the gate. Owner may define advisory-only categories in a documented amendment before M1-J. |
-| schema.md, profiles/coding.md, CLAUDE.md | Schema embeds usable photos with a caption. Profile says reference real photos. | Owner to clarify embed versus reference for a usable photograph before the relevant diagram acceptance. Keep the missing-photo fixture. |
-| schema.md vs pipeline/schema.py | Common content field versus flat per-type fields, optional embedded caption versus required caption. | Preserve existing readable blocks. Decide the canonical field/caption contract before M1-C changes it. |
-| CLAUDE.md, profiles/coding.md vs schema.md | Inferred wording has a marker but the permitted additions are tightly limited. Profile calls for definitions and a needs-verification label for non-Linux-only commands without a clear representation. | Owner to clarify allowed inferred wording and label representation. Preserve source facts and mandatory markers. |
-| decisions.md, ui.md vs render.md | “PDF is the only file output” coexists with required JSON, prompt and log artifacts. Renderer “reads nothing else” coexists with referenced image/code assets and a title read from the Markdown. | Plan uses PDF as the reading deliverable, diagnostics as supporting artifacts and validated data plus staged assets as render inputs. Confirm before changing persisted shape or deleting artifacts. |
-| input.md vs proposed SVG sanitization | Existing policy rejects SVG with scripts or external references. | Enforce rejection in M1-B. Sanitize-and-render is a future decision requiring explicit approval. |
-| CLAUDE.md, decisions.md, flow.md vs milestone scope | Repo fetch, caching, attribution, OpenCode, subject detection and splitting appear in design descriptions. | Explicitly deferred by the current contract. No provider replacement or new orchestration harness. |
+Before M1-C changes the persisted shape, reconcile the common content field and optional embedded caption in schema.md with the flat per-type fields and required caption used by pipeline/schema.py. Preserve existing readable blocks. The approved image, terminal, advisory and artifact policies live in the product specifications.
 
 ## Implementation gaps by owner task
 

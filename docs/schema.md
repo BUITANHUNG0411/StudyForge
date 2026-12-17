@@ -28,7 +28,7 @@ Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads mar
 
 ## Verbatim code check (finding 16)
 
-Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Mismatch = gate failure. Terminal `input` from the source is checked the same way; AI-generated terminal `output` is exempt but must be `ai-generated`.
+Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Mismatch = gate failure. Terminal `input` from the source is checked the same way. Preserve a non-Linux-only source command verbatim and display “Needs verification” independently of its provenance; AI-generated terminal `output` is exempt but must be `ai-generated`.
 
 ## What "validate" checks (finding 18)
 

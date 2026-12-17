@@ -1,6 +1,6 @@
 # Rendering
 
-The LaTeX renderer is the only consumer of `blocks.json`; it reads nothing else.
+The ordered blocks define the lesson content. The renderer uses validated referenced assets and document metadata to produce the primary reading PDF. Retain the block list, manifest and diagnostic logs alongside it.
 
 ## Completeness check (finding 27)
 
@@ -17,7 +17,7 @@ The renderer emits a manifest of block ids it rendered (and whether each non-sou
 - Code (finding 30): `fvextra` (fancyvrb) under `xelatex` with the document's UTF-8 mono font, via `\VerbatimInput` from a file so code stays byte-identical. No syntax highlighting. Reason: `listings` corrupts Vietnamese combining diacritics. `fvextra` needs no Pygments or `--shell-escape`. `minted` is an optional upgrade ONLY if syntax highlighting is wanted later (needs Python, Pygments, `--shell-escape`).
 - Smoke test: the Vietnamese sample lesson is the first smoke test; Vietnamese in code comments must render correctly.
 - Escaping (finding 31): inline Markdown is a defined subset (emphasis, inline code, links, lists) converted through ONE function. Escape `$ _ % & # ^ ~ \ { }` everywhere; fuzz-test this. Vietnamese text passes through as UTF-8.
-- SVG (finding 33): convert SVG->PDF with `rsvg-convert` or Inkscape before including it.
+- SVG (finding 33): reject SVGs containing scripts or external references before conversion. Convert accepted SVG->PDF with `rsvg-convert` or Inkscape before including it.
 - Diagram failure (finding 14): compile each TikZ block on its own at the gate. On failure, retry once, then degrade to a captioned placeholder; the PDF build must never fail because of one diagram.
 
 ## Display
