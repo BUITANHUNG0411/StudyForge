@@ -26,18 +26,24 @@ Stack and structure rules for the desktop app. See `docs/ui.md` for the layout a
 
 ## Resizable workspace
 
-- Outer `SplitView` resizes sidebar vs reading workspace horizontally; an inner
-  reading `SplitView` resizes outline vs PDF reader horizontally; the workspace
-  vertical `SplitView` resizes reading area vs Master Prompt; the side rail
-  vertical `SplitView` resizes History vs Model & usage.
-- Persist key dimensions (`railWidth`, `outlineWidth`, `promptHeight`,
-  `usageHeight`) with debounced writes after drag/size changes; load them at
-  startup with clamping to valid ranges. Collapse/reopen states remain explicit
-  window properties and restore the remembered size. Resizing the PDF reader
-  must preserve the current page (restore after refit when needed).
+- Outer `SplitView` resizes the left column vs the centre view horizontally; the
+  workspace vertical `SplitView` resizes the centre view vs Master Prompt. While
+  reading, the outline lives in the left column; the Read state adds a right
+  context pane with collapsible sections. Model & usage is compact when idle.
+- Persist key dimensions (`railWidth`, `promptHeight`) with debounced writes
+  after drag/size changes; load them at startup with clamping to valid ranges.
+  Collapse/reopen states remain explicit window properties and restore the
+  remembered size. Resizing the PDF reader must preserve the current page
+  (restore after refit when needed). Remember the last page per PDF in
+  QSettings through typed Controller slots.
 - Provide a reset-layout action (Settings button and shortcut) that clears the
   stored layout values and restores default widths/heights and collapsed panel
   states.
+- The centre view has three automatic states (`mainView`: Home / Run / Read)
+  in the Controller: Run when the worker is busy, Read when a PDF is open
+  unless the user chose Trang chủ, otherwise Home. Home keeps a large drop zone,
+  step cards and a recent grid with cached off-thread QtPdf thumbnails;
+  status chips and run fields render only when their data exists.
 
 ## Lifecycle state
 

@@ -58,3 +58,17 @@
   only prove layout at 1×.
 - **Live acceptance:** no live StudyForge generation or AI request was run for
   this UI-only change; all verification used offline/mocked data.
+
+## Three-state main view follow-ups — 18 December 2026
+
+- **Phase B Run timeline:** add the step timeline (Đọc bài → Lắp master prompt →
+  AI viết → Kiểm tra → Dàn trang) with real status/detail/duration, short event
+  log and master prompt on the right; only after the PDF branch is merged and
+  this branch is rebased. Add the smallest pipeline event if a step needs new
+  data; no percentages or time estimates.
+- **Phase C Read quality pane:** quality section from the `pdf_audit` report
+  (pages, bookmarks, LaTeX errors, AI block count, prose ratio) with "Nhảy tới
+  khối AI tiếp theo"; multiple PDF tabs only if they remain a small change.
+- **Physical review:** verify Home/Read navigation, compact Model & usage,
+  thumbnail cache, reading-progress restore and fractional scaling on physical
+  Fedora KDE Wayland; offscreen screenshots prove layout only.

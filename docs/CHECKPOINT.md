@@ -797,3 +797,60 @@ PYTHON=.venv/bin/python packaging/install-local.sh
   No live provider, AI request, network or nested session was used.
 - Remaining: reserved states need pipeline events; physical KDE Wayland
   fractional-scaling/dialog/drop checks remain unverified.
+
+## Three-state main view — Phase A (base 436538b, branch ui-mascot)
+
+- Added left-column navigation (Trang chủ / Thư viện / Đang đọc) above the
+  constant Workshop panel. Controller now exposes automatic `mainView`
+  (`Home`/`Run`/`Read`), `showHome`/`showRead`, per-PDF reading progress
+  (`lastPage`/`setLastPage` with QSettings keys derived from the resolved PDF
+  path), `environmentStatus` from doctor events, and `latexErrors` from run
+  summaries. History items carry `pageCount`, cached thumbnail URI, `lastPage`,
+  `progress`, `validationErrors` and `latexErrors`.
+- Home state (`HomeView.qml`) implements heading/explanation/actions (Chọn bài,
+  Chọn thư mục, Mở PDF), a large drop zone reusing the window-wide DropArea,
+  three step cards (Chọn bài → Rèn → Đọc & kiểm tra), a Gần đây grid of history
+  cards with first-page QtPdf thumbnails, title, page count, date and reading
+  progress, conditional status chips only when data exists, visible Ctrl+O /
+  Ctrl+Enter hints, and failure/cancellation diagnostics without placeholder
+  rows. `Ctrl+O` opens the lesson picker; the master prompt panel stays available
+  on Run/Read and on failure/cancellation Home diagnostics.
+- Run state is an honest Phase A shell (lifecycle chip, status line, Cancel,
+  one-request reminder). Read state keeps the existing QtPdf reader and moves
+  the outline into the left column; adds a right context pane
+  (`ReadContextPane.qml`) with collapsible **Lần chạy** (only existing fields) and
+  **Xưởng** (compact Bit), plus a bottom bar with page x / y, reading progress
+  bar and zoom/fit controls. The last page per PDF is saved on page change and
+  restored after document ready (verified across a fresh QML engine/window).
+- Thumbnails are rendered with `QPdfDocument.render` on an opaque white page in
+  the background `HistoryLoader` QThread and cached on disk under
+  `$XDG_CACHE_HOME/StudyForge/thumbnails` (path+mtime+size hash, atomic replace);
+  cached files are reused without rerendering. Idle Model & usage collapses to
+  model name plus environment status only if a doctor result is already
+  available; full run fields live in the Read pane only when present, with no
+  `—` placeholder rows.
+- Verification (all offline, no live provider/AI request):
+  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
+    passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean.
+  - Focused new tests passed: main-view context switching/nav, last-page
+    persistence/restore, thumbnail cache off-UI-thread/reuse, idle placeholder
+    absence + Theme-token-only QML scan, doctor environment status.
+  - Full offline suite run once:
+    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
+    → **97 tests passed, 1 pre-existing skip** (recorded live response absent).
+  - `desktop/capture.py --main-view` generated `docs/screenshots/main-view/`
+    (`home-light.png`, `home-dark.png`, `read-light.png`, `read-dark.png`,
+    1180×760) from the recorded real renderer output (doctor checks mocked
+    empty, so the optional environment-status row is absent in screenshots;
+    its behavior is covered by a unit test). Older `docs/screenshots/desktop/`
+    and `mascot/` evidence was preserved. Native image inspection: round 1
+    found transparent dark thumbnail + prompt panel hiding Home progress card;
+    fixed white thumbnail fill and Home prompt visibility; round 2 clean across
+    both themes.
+- Assumptions / remaining limits: the user's canvas boards "Ý tưởng 1–3" are
+  not present in the repository, so layout follows the written Phase A brief;
+  Run is intentionally only the Phase A shell (Phase B timeline and Phase C
+  quality pane are deferred pending the PDF branch merge/rebase); physical KDE
+  Wayland dialogs/drop/fractional scaling and native vision of physical desktop
+  remain unverified. No pipeline/, backends/, render/, config.toml or dependency
+  changes were made.

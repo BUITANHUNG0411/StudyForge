@@ -86,6 +86,30 @@ class Base(unittest.TestCase):
         self.controllers.append(controller)
         return engine, window, controller
 
+    @staticmethod
+    def write_pdf(path, pages=3):
+        from PySide6.QtCore import QMarginsF
+        from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        writer = QPdfWriter(str(path))
+        writer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait,
+                                         QMarginsF(10, 10, 10, 10)))
+        painter = QPainter(writer)
+        for page in range(pages):
+            painter.drawText(100, 100, f'Page {page + 1}')
+            if page < pages - 1:
+                writer.newPage()
+        painter.end()
+        return path
+
+    @staticmethod
+    def click_item(window, item):
+        point = item.mapToScene(QPointF(item.property('width') / 2,
+                                        item.property('height') / 2))
+        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+        QTest.qWait(120)
+
 
 class DesktopShell(Base):
     def test_isolated_qsettings_cannot_touch_production(self):
@@ -516,30 +540,20 @@ class DesktopShell(Base):
 
 
     def test_native_splitters_drag_persist_collapse_reset_and_keep_page(self):
-        from PySide6.QtCore import QMetaObject, Q_ARG
+        from PySide6.QtCore import QMetaObject, Q_ARG, QPoint
         engine, window, controller = self.make_engine()
         controller.setOutputRoot(str(self.root))
-        from PySide6.QtCore import QMarginsF
-        from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
-        sample = self.root.parent / 'multi-page.pdf'
-        writer = QPdfWriter(str(sample))
-        writer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait,
-                                         QMarginsF(10, 10, 10, 10)))
-        painter = QPainter(writer)
-        for page in range(3):
-            painter.drawText(100, 100, f'Page {page + 1}')
-            if page < 2:
-                writer.newPage()
-        painter.end()
+        sample = self.write_pdf(self.root.parent / 'multi-page.pdf', pages=3)
         controller.openLocalPdf(str(sample.resolve()))
         reader = window.findChild(object, 'pdfReader')
         self.wait_until(lambda: reader.property('visible') is True, timeout=10)
         doc = window.findChild(object, 'pdfDocument')
         self.wait_until(lambda: doc.property('pageCount') == 3, timeout=10)
         QTest.qWait(150)
-        window.setProperty('outlineOpen', True)
-        QTest.qWait(250)
+        # The outline lives in the left column while reading.
+        self.assertTrue(window.property('outlineOpen'))
         self.assertTrue(window.findChild(object, 'outlinePanel').property('visible'))
+        self.assertIsNone(window.findChild(object, 'outlineSplitHandle'))
 
         def drag(name, dx, dy):
             handle = window.findChild(object, name)
@@ -549,21 +563,16 @@ class DesktopShell(Base):
                                              handle.property('height') / 2))
             QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
             QTest.qWait(30)
-            QTest.mouseMove(window, point.toPoint() + __import__('PySide6.QtCore', fromlist=['QPoint']).QPoint(dx, dy), 30)
+            QTest.mouseMove(window, point.toPoint() + QPoint(dx, dy), 30)
             QTest.qWait(30)
             QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier,
-                               point.toPoint() + __import__('PySide6.QtCore', fromlist=['QPoint']).QPoint(dx, dy))
+                               point.toPoint() + QPoint(dx, dy))
             QTest.qWait(350)
 
         rail_before = window.property('railWidth')
         drag('mainSplitHandle', 60, 0)
         self.assertGreater(window.property('railWidth'), rail_before)
         self.assertEqual(controller.setting('railWidth', ''), str(round(window.property('railWidth'))))
-
-        outline_before = window.property('outlineWidth')
-        drag('outlineSplitHandle', -50, 0)
-        self.assertLess(window.property('outlineWidth'), outline_before)
-        self.assertEqual(controller.setting('outlineWidth', ''), str(round(window.property('outlineWidth'))))
 
         QMetaObject.invokeMethod(reader, 'goToPage', Q_ARG('QVariant', 1))
         self.wait_until(lambda: reader.property('currentPage') == 1, timeout=3)
@@ -586,29 +595,20 @@ class DesktopShell(Base):
         QTest.qWait(180)
         self.assertAlmostEqual(window.findChild(object, 'promptPanel').property('height'), saved_prompt, delta=4)
 
-        usage_before = window.findChild(object, 'usagePanel').property('height')
-        drag('railSplitHandle', 0, -50)
-        self.assertGreater(window.findChild(object, 'usagePanel').property('height'), usage_before)
-        self.assertEqual(controller.setting('usageHeight', ''),
-                         str(round(window.findChild(object, 'usagePanel').property('height'))))
-
         # Persisted dimensions survive a fresh QML engine/window.
-        saved = (round(window.property('railWidth')), round(window.property('outlineWidth')),
-                 round(window.property('promptHeight')))
+        saved = (round(window.property('railWidth')), round(window.property('promptHeight')))
         controller.shutdown()
         window.close()
         QTest.qWait(100)
         engine2, window2, controller2 = self.make_engine()
         QTest.qWait(250)
-        self.assertEqual((round(window2.property('railWidth')), round(window2.property('outlineWidth')),
-                          round(window2.property('promptHeight'))), saved)
+        self.assertEqual((round(window2.property('railWidth')), round(window2.property('promptHeight'))), saved)
         self.assertEqual(controller2.setting('railWidth', ''), str(saved[0]))
         QMetaObject.invokeMethod(window2, 'resetWorkspace')
         QTest.qWait(250)
         self.assertEqual(window2.property('railWidth'), 300)
-        self.assertEqual(window2.property('outlineWidth'), 244)
         self.assertEqual(window2.property('promptHeight'), 200)
-        self.assertFalse(window2.property('outlineOpen'))
+        self.assertTrue(window2.property('outlineOpen'))
         self.assertFalse(window2.property('promptOpen'))
         self.assertEqual(controller2.setting('railWidth', '300'), '300')
         window2.close()
@@ -626,6 +626,185 @@ class DesktopShell(Base):
         doc = window.findChild(object, 'pdfDocument')
         self.wait_until(lambda: bool(doc.property('error')), timeout=5)
         window.close()
+
+
+    def test_main_view_context_switching_and_navigation(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        QTest.qWait(120)
+        home = window.findChild(object, 'homeView')
+        run_view = window.findChild(object, 'runView')
+        read_view = window.findChild(object, 'readView')
+        self.assertIsNotNone(home)
+        self.assertEqual(controller.mainView, 'Home')
+        self.assertTrue(home.property('visible'))
+        self.assertFalse(run_view.property('visible'))
+        self.assertFalse(read_view.property('visible'))
+
+        def generate(path, callback, output_root=None):
+            while True:
+                cancellation.check()
+                time.sleep(0.01)
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=generate):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait_until(lambda: controller.mainView == 'Run')
+            self.wait_until(lambda: run_view.property('visible'))
+            self.assertFalse(home.property('visible'))
+            controller.cancel()
+            self.wait(controller)
+        self.assertEqual(controller.mainView, 'Home')
+        self.wait_until(lambda: home.property('visible'))
+
+        pdf = self.write_pdf(self.root.parent / 'state.pdf', pages=2)
+        controller.openLocalPdf(str(pdf.resolve()))
+        self.assertEqual(controller.mainView, 'Read')
+        self.wait_until(lambda: read_view.property('visible'))
+        self.assertFalse(home.property('visible'))
+
+        nav_home = window.findChild(object, 'navHome')
+        self.assertIsNotNone(nav_home)
+        self.click_item(window, nav_home)
+        self.assertEqual(controller.mainView, 'Home')
+        self.wait_until(lambda: home.property('visible'))
+        self.assertFalse(read_view.property('visible'))
+
+        nav_library = window.findChild(object, 'navLibrary')
+        self.assertIsNotNone(nav_library)
+        self.click_item(window, nav_library)
+        self.assertEqual(controller.mainView, 'Home')
+        self.assertEqual(window.property('navSection'), 'library')
+
+        nav_read = window.findChild(object, 'navRead')
+        self.assertIsNotNone(nav_read)
+        self.assertTrue(nav_read.property('enabled'))
+        self.click_item(window, nav_read)
+        self.assertEqual(controller.mainView, 'Read')
+        self.wait_until(lambda: read_view.property('visible'))
+        reader = window.findChild(object, 'pdfReader')
+        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+        window.close()
+
+    def test_last_page_persisted_and_restored_per_pdf(self):
+        from PySide6.QtCore import QMetaObject, Q_ARG
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        run_dir = self.root / 'bài' / 'run-pages'
+        pdf = self.write_pdf(run_dir / 'lesson.pdf', pages=4)
+        (run_dir / 'meta.json').write_text(json.dumps({'lesson': 'bài.md'}))
+        (run_dir / 'summary.json').write_text(json.dumps({
+            'model': 'm', 'ai_requests': 1, 'warnings': []}))
+        controller.reload_history()
+        self.wait_until(lambda: len(controller.history) == 1)
+        source = pdf.resolve().as_uri()
+        self.assertEqual(controller.lastPage(source, 4), -1)
+        controller.setLastPage(source, 2)
+        self.assertEqual(controller.lastPage(source, 4), 2)
+        self.assertEqual(controller.history[0]['lastPage'], 2)
+        self.assertAlmostEqual(controller.history[0]['progress'], 0.75)
+
+        controller.openHistory(0)
+        reader = window.findChild(object, 'pdfReader')
+        doc = window.findChild(object, 'pdfDocument')
+        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+        self.wait_until(lambda: doc.property('pageCount') == 4, timeout=10)
+        self.wait_until(lambda: reader.property('currentPage') == 2, timeout=5)
+        QMetaObject.invokeMethod(reader, 'goToPage', Q_ARG('QVariant', 3))
+        self.wait_until(lambda: reader.property('currentPage') == 3)
+        self.wait_until(lambda: controller.lastPage(source, 4) == 3)
+        controller.shutdown()
+        window.close()
+        QTest.qWait(100)
+
+        engine2, window2, controller2 = self.make_engine()
+        controller2.setOutputRoot(str(self.root))
+        self.wait_until(lambda: len(controller2.history) == 1)
+        self.assertEqual(controller2.history[0]['lastPage'], 3)
+        controller2.openHistory(0)
+        reader2 = window2.findChild(object, 'pdfReader')
+        doc2 = window2.findChild(object, 'pdfDocument')
+        self.wait_until(lambda: reader2.property('visible') is True, timeout=10)
+        self.wait_until(lambda: doc2.property('pageCount') == 4, timeout=10)
+        self.wait_until(lambda: reader2.property('currentPage') == 3, timeout=5)
+        window2.close()
+
+    def test_thumbnail_cache_rendered_off_ui_thread_and_reused(self):
+        import desktop.controller as controller_module
+        from PySide6.QtCore import QUrl
+        controller = self.make_controller()
+        run_dir = self.root / 'lesson' / 'thumb'
+        self.write_pdf(run_dir / 'lesson.pdf', pages=3)
+        (run_dir / 'meta.json').write_text(json.dumps({'lesson': 'thumb.md'}))
+        original = controller_module._pdf_preview
+        threads = []
+
+        def wrapped(path):
+            threads.append(threading.get_ident())
+            return original(path)
+
+        with patch('desktop.controller._pdf_preview', side_effect=wrapped):
+            controller.reload_history()
+            self.wait_until(lambda: len(controller.history) == 1)
+            self.assertEqual(controller.history[0]['pageCount'], 3)
+            uri = controller.history[0]['thumbnail']
+            self.assertTrue(uri.startswith('file://'))
+            thumb = Path(QUrl(uri).toLocalFile())
+            self.assertTrue(thumb.is_file())
+            self.assertGreater(thumb.stat().st_size, 0)
+            self.assertTrue(threads)
+            self.assertNotIn(threading.get_ident(), threads)
+            mtime = thumb.stat().st_mtime_ns
+            loaded = []
+            controller.historyChanged.connect(lambda: loaded.append(True))
+            controller.reload_history()
+            self.wait_until(lambda: loaded)
+            self.assertEqual(controller.history[0]['thumbnail'], uri)
+            self.assertEqual(thumb.stat().st_mtime_ns, mtime)
+            self.assertNotIn(threading.get_ident(), threads[1:])
+
+    def test_idle_usage_has_no_placeholder_rows_and_tokens_only(self):
+        import re
+        from PySide6.QtCore import QObject
+        engine, window, controller = self.make_engine()
+        QTest.qWait(150)
+        usage = window.findChild(object, 'usagePanel')
+        self.assertIsNotNone(usage)
+        texts = [child.property('text') for child in usage.findChildren(QObject)
+                 if isinstance(child.property('text'), str)]
+        self.assertTrue(any('Model' in text for text in texts))
+        for text in texts:
+            self.assertNotIn('—', text)
+            self.assertNotIn('–', text)
+        env_row = window.findChild(object, 'environmentRow')
+        self.assertIsNotNone(env_row)
+        self.assertFalse(env_row.property('visible'))
+        self.assertEqual(controller.environmentStatus, '')
+        qml_dir = Path(__file__).resolve().parent.parent / 'desktop' / 'qml' / 'StudyForge'
+        for path in qml_dir.glob('*.qml'):
+            if path.name == 'Theme.qml':
+                continue
+            self.assertIsNone(re.search(r'#[0-9A-Fa-f]{6}\b', path.read_text()), path.name)
+        window.close()
+
+    def test_environment_status_from_doctor_events(self):
+        controller = self.make_controller()
+        pdf = self.write_pdf(self.root / 'lesson' / 'env' / 'lesson.pdf', pages=1)
+        with patch('desktop.controller.doctor.checks',
+                   return_value=[Check('xelatex', True, True, '/usr/bin/xelatex')]), \
+                patch('desktop.controller.run.main', return_value=[pdf]):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait(controller)
+        self.assertEqual(controller.stateName, 'Done')
+        self.assertEqual(controller.environmentStatus, 'OK')
+        with patch('desktop.controller.doctor.checks',
+                   return_value=[Check('xelatex', False, True, 'missing')]), \
+                patch('desktop.controller.run.main') as generate:
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait(controller)
+            generate.assert_not_called()
+        self.assertEqual(controller.stateName, 'Failed')
+        self.assertEqual(controller.environmentStatus, 'Lỗi: xelatex')
 
 
 class MascotAndPalette(Base):

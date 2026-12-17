@@ -3,6 +3,7 @@
 Everything Qt lives here; the pipeline stays Qt-free. The pipeline runs on one
 QThread worker and reaches the GUI only through queued signals.
 """
+import hashlib
 import json
 import os
 import threading
@@ -52,6 +53,70 @@ def _default_output_root():
     return str(Path(base) / "StudyForge" / "out")
 
 
+def _thumbnail_cache_dir():
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "StudyForge" / "thumbnails"
+
+
+def _pdf_preview(pdf_path):
+    """First-page QtPdf thumbnail (cached on disk) and page count.
+
+    Called from the history loader thread so rendering stays off the UI thread.
+    """
+    try:
+        resolved = Path(pdf_path).resolve()
+        stat = resolved.stat()
+    except OSError:
+        return 0, ""
+    cache = _thumbnail_cache_dir()
+    digest = hashlib.sha1(
+        f"v2|{resolved}|{stat.st_mtime_ns}|{stat.st_size}".encode("utf-8")
+    ).hexdigest()[:32]
+    thumb = cache / f"{digest}.png"
+    page_count = 0
+    try:
+        from PySide6.QtCore import QSize, Qt
+        from PySide6.QtGui import QImage
+        from PySide6.QtPdf import QPdfDocument, QPdfDocumentRenderOptions
+        doc = QPdfDocument()
+        doc.load(str(resolved))
+        if doc.status() == QPdfDocument.Status.Ready:
+            page_count = doc.pageCount()
+            if page_count > 0 and not (thumb.is_file() and thumb.stat().st_size > 0):
+                point = doc.pagePointSize(0)
+                width = 480
+                height = (max(1, round(width * point.height() / point.width()))
+                          if point.width() > 0 else 680)
+                image = doc.render(0, QSize(width, height), QPdfDocumentRenderOptions(),
+                                   QImage.Format_ARGB32, Qt.white)
+                if not image.isNull():
+                    cache.mkdir(parents=True, exist_ok=True)
+                    tmp = thumb.with_name(
+                        f".{digest}.{os.getpid()}.{threading.get_ident()}.tmp.png")
+                    if image.save(str(tmp), "PNG"):
+                        os.replace(tmp, thumb)
+                    elif tmp.exists():
+                        tmp.unlink()
+        doc.close()
+    except Exception:
+        page_count = 0
+    return page_count, (thumb.as_uri() if page_count > 0 and thumb.is_file() else "")
+
+
+def _latex_error_count(summary):
+    if not isinstance(summary, dict):
+        return 0
+    value = summary.get("latex_errors")
+    if isinstance(value, list):
+        return len(value)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return max(0, value)
+    value = summary.get("latex_error_count")
+    if isinstance(value, int) and not isinstance(value, bool):
+        return max(0, value)
+    return 0
+
+
 def _scan_history(output_root):
     """List persisted runs under output_root. No database, no symlink following."""
     root = Path(output_root)
@@ -98,9 +163,33 @@ def _scan_history(output_root):
                 "_mtime": pdf.stat().st_mtime,
             })
     items.sort(key=lambda item: item["_mtime"], reverse=True)
+    items = items[:100]
     for item in items:
+        page_count, thumbnail = _pdf_preview(item["pdfPath"])
+        item["pageCount"] = page_count
+        item["thumbnail"] = thumbnail
         item.pop("_mtime", None)
-    return items[:100]
+    return items
+
+
+def _local_source(raw):
+    text = str(raw or "")
+    url = QUrl(text)
+    if url.isLocalFile():
+        return url.toLocalFile()
+    if url.scheme():
+        return ""
+    return text
+
+
+def _resolved_local(raw):
+    local = _local_source(raw)
+    if not local.strip():
+        return ""
+    try:
+        return str(Path(local).expanduser().resolve())
+    except (OSError, ValueError):
+        return ""
 
 
 class HistoryLoader(QThread):
@@ -223,6 +312,8 @@ class Controller(QObject):
     busyChanged = Signal()
     lessonPathChanged = Signal()
     stateChanged = Signal()
+    mainViewChanged = Signal()
+    environmentChanged = Signal()
     promptChanged = Signal()
     statusChanged = Signal()
     errorChanged = Signal()
@@ -251,6 +342,11 @@ class Controller(QObject):
         self._output_root = self._settings.value("ui/outputRoot", default_root, type=str) or default_root
         self._lesson_path = ""
         self._state = Controller.Lifecycle.Idle
+        self._main_view = "Home"
+        self._home_forced = False
+        self._environment_status = ""
+        self._doctor_checked = False
+        self._doctor_failed = ""
         self._prompt = ""
         self._status = "Choose a Markdown lesson or folder."
         self._error = ""
@@ -272,6 +368,7 @@ class Controller(QObject):
         self._reported_cost = -1.0
         self._validation_errors = []
         self._warnings = []
+        self._latex_errors = 0
         app = QGuiApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self.shutdown)
@@ -284,6 +381,9 @@ class Controller(QObject):
     mascotManifest = Property("QVariantMap", lambda self: self._mascot_manifest, constant=True)
     mascotAssetBase = Property(str, lambda self: MASCOT_DIR.as_uri() + "/", constant=True)
     busy = Property(bool, lambda self: self._worker is not None, notify=busyChanged)
+    mainView = Property(str, lambda self: self._main_view, notify=mainViewChanged)
+    environmentStatus = Property(str, lambda self: self._environment_status, notify=environmentChanged)
+    latexErrors = Property(int, lambda self: self._latex_errors, notify=usageChanged)
     lessonPath = Property(str, lambda self: self._lesson_path, notify=lessonPathChanged)
     state = Property(int, lambda self: int(self._state), notify=stateChanged)
     stateName = Property(str, lambda self: self._state.name, notify=stateChanged)
@@ -323,6 +423,112 @@ class Controller(QObject):
             self._status = (self._status + "\n" + line).strip()
             self.statusChanged.emit()
 
+    def _refresh_main_view(self):
+        if self._worker is not None:
+            view = "Run"
+        elif self._pdf_source and not self._home_forced:
+            view = "Read"
+        else:
+            view = "Home"
+        if view != self._main_view:
+            self._main_view = view
+            self.mainViewChanged.emit()
+
+    def _set_environment(self, value):
+        if value != self._environment_status:
+            self._environment_status = value
+            self.environmentChanged.emit()
+
+    def _progress_key(self, source):
+        local = _resolved_local(source)
+        if not local:
+            return ""
+        return "progress/" + hashlib.sha1(local.encode("utf-8")).hexdigest()
+
+    def _stored_page(self, source):
+        key = self._progress_key(source)
+        if not key:
+            return -1
+        try:
+            page = int(self._settings.value(key, -1))
+        except (TypeError, ValueError):
+            return -1
+        return page if page >= 0 else -1
+
+    @staticmethod
+    def _clamp_page(page, page_count):
+        if page < 0:
+            return -1
+        if page_count > 0:
+            return min(page, max(0, page_count - 1))
+        return page
+
+    def _decorate_history(self, items):
+        decorated = []
+        for raw in items:
+            item = dict(raw)
+            page_count = int(item.get("pageCount", 0) or 0)
+            last = self._clamp_page(self._stored_page(item.get("pdfPath", "")), page_count)
+            item["lastPage"] = last
+            if last >= 0 and page_count > 0:
+                item["progress"] = float(last + 1) / page_count
+            else:
+                item["progress"] = 0.0
+            summary = item.get("summary") if isinstance(item.get("summary"), dict) else {}
+            errors = summary.get("validation_errors")
+            item["validationErrors"] = ([str(e) for e in errors if str(e).strip()]
+                                        if isinstance(errors, list) else [])
+            item["latexErrors"] = _latex_error_count(summary)
+            decorated.append(item)
+        return decorated
+
+    @Slot(str, int, result=int)
+    def lastPage(self, source, pageCount=0):
+        page = self._clamp_page(self._stored_page(source), int(pageCount))
+        return page
+
+    @Slot(str, int)
+    def setLastPage(self, source, page):
+        key = self._progress_key(source)
+        if not key:
+            return
+        try:
+            page = max(0, int(page))
+        except (TypeError, ValueError):
+            return
+        if self._stored_page(source) == page:
+            return
+        self._settings.setValue(key, page)
+        self._settings.sync()
+        local = _resolved_local(source)
+        changed = False
+        updated = []
+        for raw in self._history:
+            item = dict(raw)
+            if _resolved_local(item.get("pdfPath", "")) == local:
+                page_count = int(item.get("pageCount", 0) or 0)
+                last = self._clamp_page(page, page_count)
+                item["lastPage"] = last
+                item["progress"] = (float(last + 1) / page_count
+                                    if last >= 0 and page_count > 0 else 0.0)
+                changed = True
+            updated.append(item)
+        if changed:
+            self._history = updated
+            self.historyChanged.emit()
+
+    @Slot()
+    def showHome(self):
+        self._home_forced = True
+        self._refresh_main_view()
+
+    @Slot()
+    def showRead(self):
+        if not self._pdf_source:
+            return
+        self._home_forced = False
+        self._refresh_main_view()
+
     def _append_warning(self, message):
         self._warnings = [*self._warnings, message]
         self.warningsChanged.emit()
@@ -358,6 +564,7 @@ class Controller(QObject):
         errors = summary.get("validation_errors")
         if isinstance(errors, list):
             self._validation_errors = [str(e) for e in errors if str(e).strip()]
+        self._latex_errors = _latex_error_count(summary)
         self.usageChanged.emit()
         self.errorChanged.emit()
 
@@ -398,7 +605,7 @@ class Controller(QObject):
     def _history_loaded(self, generation, items):
         if generation != self._history_generation:
             return
-        self._history = items
+        self._history = self._decorate_history(items)
         self.historyChanged.emit()
 
     # ---- settings ----
@@ -505,6 +712,7 @@ class Controller(QObject):
             return
         self._lesson_path = str(candidate.absolute())
         self.lessonPathChanged.emit()
+        self._home_forced = False
         self._prompt = ""
         self._status = "Checking prerequisites…"
         self._error = ""
@@ -525,6 +733,10 @@ class Controller(QObject):
         self._elapsed_s = -1.0
         self._reported_cost = -1.0
         self._validation_errors = []
+        self._latex_errors = 0
+        self._doctor_checked = False
+        self._doctor_failed = ""
+        self._set_environment("")
         self._set_state(Controller.Lifecycle.Doctor)
         self.promptChanged.emit()
         self.statusChanged.emit()
@@ -540,9 +752,11 @@ class Controller(QObject):
         worker.finishedRun.connect(self._outcome)
         worker.finished.connect(self._cleanup)
         self.busyChanged.emit()
+        self._refresh_main_view()
         worker.start()
 
     def _fail_input(self, message):
+        self._home_forced = False
         self._prompt = ""
         self._pdf_source = ""
         self._pdf_path = ""
@@ -555,11 +769,19 @@ class Controller(QObject):
         self.pdfSourceChanged.emit()
         self.errorChanged.emit()
         self.statusChanged.emit()
+        self._refresh_main_view()
 
     @Slot(object)
     def _consume(self, event):
         kind = event.get("kind")
+        if kind != "doctor" and self._doctor_checked and not self._doctor_failed:
+            self._set_environment("OK")
         if kind == "doctor":
+            self._doctor_checked = True
+            if event.get("required") and not event.get("ok"):
+                self._doctor_failed = str(event.get("label") or "doctor")
+            if self._doctor_failed:
+                self._set_environment("Lỗi: " + self._doctor_failed)
             mark = "OK" if event.get("ok") else ("MISSING" if event.get("required") else "warn")
             self._set_status(f"[{mark}] {event.get('label')}: {event.get('detail')}")
         elif kind == "stage":
@@ -628,6 +850,8 @@ class Controller(QObject):
     @Slot(object)
     def _outcome(self, outcome):
         kind = outcome.get("kind")
+        if self._doctor_checked and not self._doctor_failed:
+            self._set_environment("OK")
         if kind == "done":
             self._set_state(Controller.Lifecycle.Done)
             self._set_status("Finished. The PDF is ready to read.")
@@ -663,6 +887,7 @@ class Controller(QObject):
         if worker is not None:
             worker.deleteLater()
         self.busyChanged.emit()
+        self._refresh_main_view()
         if self._pending_close and self._worker is None:
             self._pending_close = False
             self.closeReady.emit()
@@ -721,6 +946,7 @@ class Controller(QObject):
             self._set_status("The selected file is not a local PDF.")
             return
         resolved = candidate.resolve()
+        self._home_forced = False
         self._local_pdf_path = str(resolved)
         self._pdf_path = str(resolved)
         self._pdf_source = resolved.as_uri()
@@ -729,11 +955,24 @@ class Controller(QObject):
         self._error = ""
         self._error_kind = ""
         self._validation_errors = []
+        self._warnings = []
+        self._actual_model = ""
+        self._requests = -1
+        self._auxiliary_requests = -1
+        self._context_window = 0
+        self._fix_rounds = -1
+        self._tokens = {"input": -1, "output": -1, "reasoning": -1, "cache_read": -1, "cache_write": -1}
+        self._elapsed_s = -1.0
+        self._reported_cost = -1.0
+        self._latex_errors = 0
         self.pdfSourceChanged.emit()
         self.outputDirChanged.emit()
         self.logPathChanged.emit()
         self.errorChanged.emit()
+        self.warningsChanged.emit()
+        self.usageChanged.emit()
         self._set_state(Controller.Lifecycle.Done)
+        self._refresh_main_view()
         self._set_status("Opened local PDF: " + resolved.name)
 
     @Slot(str)
@@ -750,6 +989,7 @@ class Controller(QObject):
         if not pdf_path.is_file() or not self._within_root(pdf_path):
             self._set_status("That PDF is no longer available.")
             return
+        self._home_forced = False
         self._pdf_path = str(pdf_path)
         self._pdf_source = pdf_path.resolve().as_uri()
         self._local_pdf_path = ""
@@ -765,6 +1005,7 @@ class Controller(QObject):
         self._elapsed_s = -1.0
         self._reported_cost = -1.0
         self._validation_errors = []
+        self._latex_errors = 0
         self._model = item.get("model") or _default_model()
         self._requests = item.get("requests", -1)
         self._context_window = item.get("contextWindow", 0)
@@ -779,6 +1020,7 @@ class Controller(QObject):
         self.warningsChanged.emit()
         self.usageChanged.emit()
         self._set_state(Controller.Lifecycle.Done)
+        self._refresh_main_view()
         self._set_status("Opened: " + str(item.get("title", "lesson")))
 
     @Slot()

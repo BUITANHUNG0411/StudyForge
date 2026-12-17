@@ -29,6 +29,9 @@ Module {
         Property { name: "lessonPath"; type: "QString"; isReadonly: true; read: "lessonPath"; notify: "lessonPathChanged" }
         Property { name: "state"; type: "int"; isReadonly: true; read: "state"; notify: "stateChanged" }
         Property { name: "stateName"; type: "QString"; isReadonly: true; read: "stateName"; notify: "stateChanged" }
+        Property { name: "mainView"; type: "QString"; isReadonly: true; read: "mainView"; notify: "mainViewChanged" }
+        Property { name: "environmentStatus"; type: "QString"; isReadonly: true; read: "environmentStatus"; notify: "environmentChanged" }
+        Property { name: "latexErrors"; type: "int"; isReadonly: true; read: "latexErrors"; notify: "usageChanged" }
         Property { name: "prompt"; type: "QString"; isReadonly: true; read: "prompt"; notify: "promptChanged" }
         Property { name: "statusText"; type: "QString"; isReadonly: true; read: "statusText"; notify: "statusChanged" }
         Property { name: "errorText"; type: "QString"; isReadonly: true; read: "errorText"; notify: "errorChanged" }
@@ -59,6 +62,8 @@ Module {
         Signal { name: "busyChanged" }
         Signal { name: "lessonPathChanged" }
         Signal { name: "stateChanged" }
+        Signal { name: "mainViewChanged" }
+        Signal { name: "environmentChanged" }
         Signal { name: "promptChanged" }
         Signal { name: "statusChanged" }
         Signal { name: "errorChanged" }
@@ -86,6 +91,20 @@ Module {
         Method { name: "openLocalPdf"; type: "void"; Parameter { name: "path"; type: "string" } }
         Method { name: "copyText"; type: "void"; Parameter { name: "text"; type: "string" } }
         Method { name: "openHistory"; type: "void"; Parameter { name: "index"; type: "int" } }
+        Method {
+            name: "lastPage"
+            type: "int"
+            Parameter { name: "source"; type: "string" }
+            Parameter { name: "pageCount"; type: "int" }
+        }
+        Method {
+            name: "setLastPage"
+            type: "void"
+            Parameter { name: "source"; type: "string" }
+            Parameter { name: "page"; type: "int" }
+        }
+        Method { name: "showHome"; type: "void" }
+        Method { name: "showRead"; type: "void" }
         Method {
             name: "setting"
             type: "string"

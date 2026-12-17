@@ -33,6 +33,8 @@ OUT = ROOT / "docs" / "screenshots" / "desktop"
 OUT.mkdir(parents=True, exist_ok=True)
 OUT_MASCOT = ROOT / "docs" / "screenshots" / "mascot"
 OUT_MASCOT.mkdir(parents=True, exist_ok=True)
+OUT_MAIN = ROOT / "docs" / "screenshots" / "main-view"
+OUT_MAIN.mkdir(parents=True, exist_ok=True)
 
 
 def wait_until(predicate, timeout=15000):
@@ -129,6 +131,77 @@ def capture_mascot(root):
 
     controller.shutdown()
     window.close()
+
+
+def capture_main_view():
+    """Capture Home and Read in light/dark with a recorded real PDF."""
+    temp = tempfile.TemporaryDirectory()
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+    app.setOrganizationName("StudyForgeCapture")
+    app.setApplicationName("StudyForgeCapture")
+    from desktop.__main__ import create_engine
+    from backends import opencode
+    from pipeline import run
+    from PySide6.QtCore import QMetaObject, Q_ARG
+
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    root = Path(temp.name) / "out"
+    root.mkdir()
+    controller.setOutputRoot(str(root))
+    controller.setShowMascot(True)
+    if controller.property("dark"):
+        controller.toggleTheme()
+    window.resetWorkspace()
+    QTest.qWait(250)
+
+    blocks = (ROOT / "samples" / "vi-gpio" / "blocks.golden.json").read_text()
+
+    def reply(prompt, **kwargs):
+        opencode._requests += 1
+        return dict(text="<<<BLOCKS\n" + blocks + "\nBLOCKS>>>",
+                    session_id="fixture-stage2", context_window=1000000,
+                    model="opencode-go/deepseek-v4.1-flash")
+
+    original = run.main
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("pipeline.stages.backend.run", side_effect=reply), \
+            patch("desktop.controller.run.main",
+                  side_effect=lambda path, callback, output_root=None: original(
+                      path, callback, output_root=output_root)):
+        controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+        wait_until(lambda: not controller.property("busy"), 30000)
+
+    reader = window.findChild(object, "pdfReader")
+    wait_until(lambda: reader.property("visible") is True, 10000)
+    wait_until(lambda: len(controller.property("history")) >= 1, 5000)
+    item = controller.property("history")[0]
+    page = min(2, max(0, int(item.get("pageCount", 1)) - 1))
+    controller.setLastPage(item["path"], page)
+
+    controller.showHome()
+    QTest.qWait(700)
+    grab(window, "home-light.png", OUT_MAIN)
+    controller.toggleTheme()
+    QTest.qWait(250)
+    grab(window, "home-dark.png", OUT_MAIN)
+    controller.toggleTheme()
+    QTest.qWait(200)
+
+    controller.showRead()
+    window.setProperty("outlineOpen", True)
+    QTest.qWait(300)
+    QMetaObject.invokeMethod(reader, "goToPage", Q_ARG("QVariant", page))
+    QTest.qWait(500)
+    grab(window, "read-light.png", OUT_MAIN)
+    controller.toggleTheme()
+    QTest.qWait(250)
+    grab(window, "read-dark.png", OUT_MAIN)
+
+    controller.shutdown()
+    window.close()
+    temp.cleanup()
 
 
 def main():
@@ -267,4 +340,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--main-view" in sys.argv:
+        capture_main_view()
+    else:
+        main()

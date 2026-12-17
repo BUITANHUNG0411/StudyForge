@@ -40,16 +40,19 @@ Visual and interaction rules. The concrete token values and the UX journey live 
   Collapsing and reopening a panel restores its previous size. Resizing must keep
   the reader's current page/reading position.
 - Panel dimensions persist in `QSettings` and a visible reset action restores the
-  default layout. Default sizes must show all Model & usage rows without clipping.
+  default layout. Idle Model & usage collapses to model name and (when present)
+  environment status; full fields appear only in the Read context pane and only
+  when their data exists, never as placeholder rows.
 
 ## Accessibility and keyboard
 
 - Every interactive control has an accessible name and a visible keyboard focus
   indicator. Tab order is logical and complete; the whole primary journey is
   operable without a mouse.
-- Provide key actions for Run, Cancel, theme toggle, prompt inspector toggle,
-  outline toggle, layout reset, and PDF page/zoom navigation. Do not trap focus;
-  dialogs return focus on close.
+- Provide key actions for Open lesson (`Ctrl+O`), Run (`Ctrl+Enter`), Cancel,
+  theme toggle, prompt inspector toggle, outline toggle, layout reset, and PDF
+  page/zoom navigation. Show the Home shortcut hints (`Ctrl+O`, `Ctrl+Enter`)
+  visibly. Do not trap focus; dialogs return focus on close.
 - The mascot is decorative (`Accessible.ignored: true`) and never the sole status
   signal; visible state labels and the existing status text remain the
   accessible source of truth. It must never trigger work or network access.

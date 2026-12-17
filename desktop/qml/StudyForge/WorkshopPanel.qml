@@ -9,6 +9,8 @@ Rectangle {
     objectName: "workshopPanel"
     property var app
     property bool expanded: true
+    property bool showHeader: true
+    property int mascotScale: 6
     property string mascotObjectName: "mascot"
     readonly property alias mascot: mascotItem
     readonly property color tone: Theme.stateTone(mascotItem.currentState)
@@ -65,6 +67,7 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: panel.showHeader
             spacing: Theme.s1
             IconButton {
                 objectName: panel.mascotObjectName === "mascot" ? "workshopToggle" : "drawerWorkshopToggle"
@@ -100,6 +103,7 @@ Rectangle {
                 assetBase: panel.app ? panel.app.mascotAssetBase : ""
                 reducedMotion: panel.app ? panel.app.reducedMotion : false
                 lifecycle: panel.app ? panel.app.stateName : "Idle"
+                scaleFactor: panel.mascotScale
             }
 
             ColumnLayout {

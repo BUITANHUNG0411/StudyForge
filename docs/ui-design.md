@@ -97,20 +97,30 @@ action wakes it. The **Show mascot** setting persists in QSettings (default on);
 reserved `validating`, `diagram` and `imagegen` sprites ship unwired pending
 pipeline events.
 
+## Three-state centre view
+
+The top bar and left column (navigation + Workshop with Bit) stay constant. The centre area is one view with three automatic states:
+
+- **Home** (no document open, or after clicking **Trang chủ**): heading, one-line explanation, actions (**Chọn bài…**, **Chọn thư mục…**, **Mở PDF…**), large drop zone reusing the window drop handler, three short step cards (**Chọn bài → Rèn → Đọc & kiểm tra**) and a **Gần đây** grid. Cards show a cached first-page QtPdf thumbnail, title, page count, date, and reading progress from the last saved page per PDF; status chips appear only when run data exists. Shortcut hints **Ctrl+O** and **Ctrl+Enter** stay visible. **Thư viện** opens Home and scrolls to the recent grid, reusing the history list in the left column.
+- **Run** (worker busy): compact working card with lifecycle state, honest status line and Cancel; **Lần chạy** timeline details arrive in Phase B pending the PDF branch merge.
+- **Read** (PDF open): PDF reader fills the centre, the collapsible **outline moves to the left column**, a right context pane holds collapsible **Lần chạy** (only existing run fields, never placeholder rows) and **Xưởng** (compact Bit) sections, and a bottom bar shows page x / y, reading progress and zoom/fit.
+
+Idle **Model & usage** collapses to the model name plus environment status when a doctor result is already available; full details live in the Read pane. **Đang đọc** returns to Read when a PDF is open. Light and dark themes share the same tokens and computed ≥ 4.5:1 contrast pairs.
+
 ## Responsive behavior
-- Wide (≥ 900 px): three regions — slim top import bar, collapsible left rail (collapsible Workshop / History / resizable Model & usage split vertically), dominant PDF reading area with resizable outline, and a vertically resizable Master Prompt panel. Native `SplitView` handles persist dimensions in QSettings, support collapse/reopen and reset-layout, and preserve the reader's current page when resizing.
-- Narrow (< 900 px): the left rail collapses to a toggle; the PDF stays primary. No horizontal scrolling of chrome; controls wrap, never clip.
+- Wide (≥ 900 px): slim constant top bar, collapsible left column (navigation, Workshop, contextual outline/history, compact Model & usage), and a dominant centre view with a vertically resizable Master Prompt panel. Native `SplitView` handles persist rail/prompt dimensions in QSettings, support collapse/reopen and reset-layout, and preserve the reader's current page when resizing.
+- Narrow (< 900 px): the left column collapses to a drawer toggle; the centre view stays primary. No horizontal scrolling of chrome; controls wrap, never clip.
 
 ## User journey
 
 Import lesson → Configure → Generate → Monitor → Read → Export / reopen.
 
-1. **Import.** Drag-drop a `.md` file or lesson folder onto a large drop target, or use native File/Folder pickers, or type a local path. One lesson at a time.
+1. **Home / Import.** Drag-drop a `.md` file or lesson folder onto the large drop zone, use **Chọn bài…** (`Ctrl+O`), **Chọn thư mục…**, or **Mở PDF…**, or type a local path. One lesson at a time.
 2. **Configure (minimal).** Show the active subject profile (read-only while only `coding` exists) and the model id. Settings sheet holds theme, output location and the model id; most knobs stay in `config.toml`.
 3. **Generate.** One Run → one AI request by default. `doctor` runs first; on failure, show what is missing and stop.
-4. **Monitor.** Panel shows the lifecycle state (Doctor → Stage 1 → Stage 2 → Render), warnings, and a Cancel control. The checked master prompt appears in a collapsible inspector as soon as Stage 1 is ready.
-5. **Read.** The generated PDF fills the reading area (QtPdf) with page navigation, zoom and fit-width. Model id, request count and token/cost usage show alongside.
-6. **Export / reopen.** Open PDF, open output folder, and reopen any past run from History (listed from the output root — no separate database).
+4. **Monitor.** The Run state shows lifecycle state, status and Cancel. The checked master prompt appears in a collapsible inspector as soon as Stage 1 is ready and stays visible on failure.
+5. **Read.** The PDF fills the reading area (QtPdf) with outline in the left column, page/zoom/fit bottom bar and right context pane. Model/request/token/elapsed/cost fields and warnings show only when reported; the last page per PDF is restored on reopen.
+6. **Export / reopen.** Open PDF, open output folder, and reopen any past run from **Gần đây** or **Thư viện** (listed from the output root — no separate database).
 
 ### UX cautions
 - Stage 2 can take tens of seconds: keep progress honest and Cancel responsive.
