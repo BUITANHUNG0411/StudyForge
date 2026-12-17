@@ -22,4 +22,4 @@ Record source URL and commit in `meta`, and show them in the PDF footer. Fetched
 
 ## Chrome-string localization (finding 40)
 
-Fixed UI/PDF strings (e.g. "AI-generated, unverified", labels) live in one strings file, English by default. Lesson content is never translated. Localizing the strings is a future option, not in scope now.
+Fixed UI/PDF strings (e.g. "AI-generated, unverified", labels) live in one strings file. Vietnamese output carries fully localized Vietnamese provenance labels (`Do AI tạo, chưa kiểm chứng`). Lesson content is never translated.

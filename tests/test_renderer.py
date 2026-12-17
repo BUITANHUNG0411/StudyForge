@@ -39,8 +39,45 @@ class NativeBoundary(unittest.TestCase):
             self.assertEqual(renderer.manifest[0]['id'], '../untrusted')
             self.assertTrue(renderer.manifest[0]['badged'])
             text = subprocess.run(['pdftotext', str(pdf), '-'], capture_output=True, text=True, check=True).stdout
-            self.assertIn('AI-generated, chưa kiểm chứng', text)
+            self.assertIn('Do AI tạo, chưa kiểm chứng', text)
+            self.assertNotIn('AI-generated', text)
             self.assertIn('value = 1', text)
+
+    def test_vietnamese_provenance_marker_is_fully_localized(self):
+        from render.latex import LABELS
+        self.assertEqual(LABELS['vi']['marker'], 'Do AI tạo, chưa kiểm chứng')
+        self.assertNotIn('AI-generated', LABELS['vi']['marker'])
+        self.assertEqual(LABELS['en']['marker'], 'AI-generated, unverified')
+
+    def test_colored_verbatim_sets_colour_each_line_and_keeps_artifact(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer([], out, out, cfg, 'vi')
+            text = 'a {x}\\y\nsecond'
+            command = renderer._verbatim_command('term.txt', text, color='sfterminalout')
+            self.assertEqual((out / 'tex' / 'term.txt').read_text(), text)
+            colored = (out / 'tex' / 'term.txt.col').read_text()
+            self.assertIn(r'\color{sfterminalout}a \{x\}\textbackslash{}y', colored)
+            self.assertIn(r'\color{sfterminalout}second', colored)
+            self.assertIn('commandchars=\\\\\\{\\}', command)
+            self.assertIn('term.txt.col', command)
+
+    def test_svg_semantic_recolor_keeps_technical_content(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer([], out, out, cfg, 'vi')
+            svg = ('<svg><rect fill="#F6F9FC" stroke="#7F93A8"/>'
+                   '<path fill="#426B94" marker-end="url(#arrow)"/>'
+                   '<text fill="#1F2933">main.o → firmware.elf</text></svg>')
+            recolored = renderer._recolor_svg(svg)
+            self.assertIn('fill="#E8EEF6"', recolored)
+            self.assertIn('stroke="#64748B"', recolored)
+            self.assertIn('fill="#2563EB"', recolored)
+            self.assertIn('fill="#1E293B"', recolored)
+            self.assertIn('main.o → firmware.elf', recolored)
+            self.assertNotIn('#F6F9FC', recolored)
 
     def test_escaping(self):
         for character in '$%&#_{}':

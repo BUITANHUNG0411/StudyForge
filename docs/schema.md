@@ -25,7 +25,7 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 
 ## Provenance (finding 15)
 
-Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table. A test fails if any non-`source` block renders without its marker in the PDF. Canonical marker text is localized: "AI-generated, unverified" (English) / "AI-generated, chưa kiểm chứng" (Vietnamese); unverified content stays unmistakable.
+Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table. A test fails if any non-`source` block renders without its marker in the PDF. Canonical marker text is localized: "AI-generated, unverified" (English) / "Do AI tạo, chưa kiểm chứng" (Vietnamese); unverified content stays unmistakable.
 
 ## Verbatim code check (finding 16)
 

@@ -65,15 +65,17 @@ output and its in-app reader. Rendering mechanics live in
   running section context or leave headers missing on body pages. Cover
   unnumbered; contents roman; body arabic from 1.
 - Avoid orphan headings: protect headings with `\Needspace{...}` sized to the
-  next block (especially short tables/diagrams) and keep short tables together
-  when practical. Use `\raggedbottom`, widow/club penalties and non-breaking short
-  code/terminal boxes. Long code, terminal and table content may span pages with
-  localized continuation labels and repeated headers; labels stay with content.
+  heading chain (parent + first subsection) and the next meaningful block
+  (especially short tables/diagrams), never reserving space for the heading
+  alone; keep short tables together when practical. Use `\raggedbottom`,
+  widow/club penalties and non-breaking short code/terminal boxes. Long code,
+  terminal and table content may span pages with localized continuation labels
+  and repeated headers; labels stay with content.
 - Localize visible chrome labels to Vietnamese when the document is Vietnamese
   (cover label, Contents, Input/Output, illustrative output, Continued, Note,
   Supplementary explanation, Diagram placeholder, Needs verification, No output,
   language names). Localize the provenance marker too (Vietnamese
-  `AI-generated, chưa kiểm chứng`; English `AI-generated, unverified`) while
+  `Do AI tạo, chưa kiểm chứng`; English `AI-generated, unverified`) while
   keeping unverified content unmistakable.
 
 ## Components
@@ -96,17 +98,23 @@ output and its in-app reader. Rendering mechanics live in
 - **Terminal:** one coherent dark terminal container per block with command and
   corresponding output visually grouped inside the same frame. Header shows the
   shell once; internal labels distinguish command vs output without repeating the
-  shell. Command text uses `#F1F5F9`, output `#CBD5E1` on `#17212E`. Verified output
+  shell. Command text uses `#F1F5F9`, output `#CBD5E1` on `#17212E`; apply the
+  foreground colour on every verbatim line so continuation text stays readable
+  across page breaks. Avoid unnecessary Verbatim vertical spacing/padding inside
+  terminal boxes. Verified output
   uses clear labels; generated/illustrative output uses compact localized amber
-  marker on the dark header (`AI-generated, chưa kiểm chứng` /
+  marker on the dark header (`Do AI tạo, chưa kiểm chứng` /
   `AI-generated, unverified`) and an illustrative-output label; never claim an
   unverified command executed. Non-Linux PowerShell/cmd inputs carry localized
   “Needs verification”.
-- **Diagrams:** preserve original embedded assets; scale for readability
-  (near full text width, capped height), light frame, centered caption and
-  semantic colours; captions stay in the same figure. Generated TikZ uses design
-  colour definitions and remains marked. Invalid/missing diagrams degrade to a
-  captioned placeholder; never fail the whole PDF.
+- **Diagrams:** preserve original embedded assets and never edit the source SVG
+  file; scale for readability (near full text width, capped height), light frame,
+  centered caption and semantic V4 palette colours (the render-time SVG copy maps
+  generic fills/strokes/markers to semantic config tokens: surface, border,
+  accent, heading) without changing technical labels or geometry; captions stay
+  in the same figure. Generated TikZ uses design colour definitions and remains
+  marked. Invalid/missing diagrams degrade to a captioned placeholder; never fail
+  the whole PDF.
 - **Notes and supplementary explanations:** concepts/notes use the restrained
   teal concept surface (`#E7F2F0`/`#0F766E`); non-source supplementary
   theory/notes use the same calm surface with an amber accent/badge so they stay

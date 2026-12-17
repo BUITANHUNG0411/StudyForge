@@ -30,7 +30,7 @@ LABELS = {
         "placeholder": "Sơ đồ thay thế",
         "language": "Ngôn ngữ",
         "terminal": "Terminal",
-        "marker": "AI-generated, chưa kiểm chứng",
+        "marker": "Do AI tạo, chưa kiểm chứng",
         "illustrative": "Ví dụ minh họa, chưa chạy",
     },
     "en": {
@@ -445,6 +445,19 @@ class Renderer:
         color = "sfamberlight" if dark else "sfamber"
         return r"\textcolor{" + color + r"}{\sffamily\footnotesize " + esc_text(self.mark) + "}"
 
+    def _colored_verbatim(self, text, color):
+        """Prefix every line with the foreground colour so a page break inside a
+        breakable box cannot reset continuation text to the dark body colour."""
+        if not text:
+            return ""
+        lines = text.split("\n")
+        if lines and lines[-1] == "":
+            lines.pop()
+        def escape_line(line):
+            return "".join({"\\": r"\textbackslash{}", "{": r"\{", "}": r"\}"}.get(c, c) for c in line)
+        out = [r"\color{" + color + "}" + escape_line(line) for line in lines]
+        return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
     def _verbatim_command(self, name, text, lang=None, color=None):
         text = text.replace("\r\n", "\n")
         fname = name
@@ -452,6 +465,11 @@ class Renderer:
         hl = highlight_text(text, lang) if lang else None
         formatcom = (rf"formatcom=\color{{{color}}}," if color else "")
         if hl is None:
+            if color and text:
+                col_name = fname + ".col"
+                (self.tex_dir / col_name).write_text(self._colored_verbatim(text, color), encoding="utf-8")
+                return (rf"\VerbatimInput[commandchars=\\\{{\}},breaklines=true,breakanywhere=true,fontsize=\small]{{{col_name}}}"
+                        + "\n")
             return rf"\VerbatimInput[{formatcom}breaklines=true,breakanywhere=true,fontsize=\small]{{{fname}}}" + "\n"
         hl_name = fname + ".hl"
         (self.tex_dir / hl_name).write_text(hl, encoding="utf-8")
@@ -476,6 +494,17 @@ class Renderer:
                 + r"{\sffamily\footnotesize\color{sfmuted}" + reason + "}\n"
                 + r"\end{sfplaceholderbox}" + "\n")
 
+    _DIAGRAM_COLORS = {"#F6F9FC": "code_bg", "#7F93A8": "muted", "#426B94": "blue", "#1F2933": "heading"}
+
+    def _recolor_svg(self, text):
+        """Normalize generic SVG palette roles to the semantic V4 tokens in the
+        render-time copy only; the lesson asset itself is never edited."""
+        mapping = {src.lstrip("#").upper(): self._colors[token] for src, token in self._DIAGRAM_COLORS.items()}
+        def repl(match):
+            value = mapping.get(match.group(2).upper())
+            return f'{match.group(1)}="#{value}"' if value else match.group(0)
+        return re.sub(r'\b(fill|stroke)="#([0-9A-Fa-f]{6})"', repl, text)
+
     def diagram(self, b):
         k = b["kind"]
         if k == "reference":
@@ -491,6 +520,7 @@ class Renderer:
             shutil.copy(src, staged)
             src = staged
             if src.suffix.lower() == ".svg":
+                src.write_text(self._recolor_svg(src.read_text(encoding="utf-8")), encoding="utf-8")
                 dst = self.tex_dir / (b["id"] + ".pdf")
                 cmd = (["rsvg-convert", "-f", "pdf", "-o", str(dst), str(src)] if shutil.which("rsvg-convert") else
                        ["inkscape", str(src), "--export-type=pdf", "--export-filename=" + str(dst)])
@@ -750,7 +780,9 @@ class Renderer:
         for index, original in enumerate(self.blocks):
             heads = self._plan_before.get(index, [])
             if heads:
-                need = self._block_need_lines(original)
+                # Reserve room for the whole parent->first-subsection chain and its
+                # following block so a parent heading never sits orphaned at the foot.
+                need = min(18, self._block_need_lines(original) + 2 * len(heads))
                 for pos, heading in enumerate(heads):
                     body_parts.append(self._canonical_heading(heading, need if pos == 0 else 3))
             b = dict(original, id=f"block{index:04d}")
@@ -797,14 +829,14 @@ class Renderer:
 \setlength{\parindent}{0pt}\setlength{\parskip}{0.54em}\tolerance=2000\setlength{\emergencystretch}{3em}
 \clubpenalty=1000\widowpenalty=1000\displaywidowpenalty=1000\raggedbottom
 \captionsetup{font={small},textfont={color=sfheading},justification=centering,skip=6pt,labelformat=empty}
-\fvset{fontsize=\small,breaklines=true,breakanywhere=true,numbers=none}
+\fvset{fontsize=\small,breaklines=true,breakanywhere=true,numbers=none,vspace=0pt}
 \newcommand{\sflabel}[2]{\par\noindent{\sffamily\footnotesize\bfseries\color{#1}#2}\par\nopagebreak\vspace{0.5pt}}
 \tcbset{sfcodebase/.style={colback=sfcodebg,colframe=sftableborder,coltitle=sfheading,colbacktitle=sfcodeheader,
   fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.55em,
   boxrule=0.5pt,arc=1.5pt,left=6pt,right=6pt,top=2pt,bottom=4pt,fontupper=\small\color{sftext}},
   sftermbase/.style={colback=sfterminalbg,colframe=sfterminalheader,coltitle=sfterminalcmd,colbacktitle=sfterminalheader,
-  fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.55em,
-  boxrule=0.55pt,arc=1.5pt,left=6pt,right=6pt,top=3pt,bottom=4pt,fontupper=\small\color{sfterminalcmd}}}
+  fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.3em,after skip=0.45em,
+  boxrule=0.55pt,arc=1.5pt,left=6pt,right=6pt,top=2pt,bottom=3pt,fontupper=\small\color{sfterminalcmd}}}
 \newtcolorbox{sfcodebox}[1]{breakable,sfcodebase,title={#1},
   title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}}}
 \newtcolorbox{sfcodeboxu}[1]{sfcodebase,title={#1}}

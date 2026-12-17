@@ -166,3 +166,11 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Balanced PDF V4 design | DONE | Exact palette, blue-gray code + dark terminals, localized markers, strong tables, Needspace orphan control, balanced cover, running headers, diagram frame; 47-page replay 0 LaTeX errors/overfull/missing; visual rounds 1–3 evidence under `docs/screenshots/v4/`. |
 | Resizable desktop workspace | DONE | Native SplitViews + visible SplitterHandle; collapse/reopen, QSettings persistence, reset layout; dark/outline contrast; actual mouse-drag test + real-drag screenshots; reader page preserved on resize. |
 | Rules + visual review | DONE | Existing rule/docs files consolidated; native vision path verified offline; every PDF page rendered + contact sheets/full-res inspected; desktop before/after screenshots saved; 83 tests pass; doctor 20/20; qmllint clean. |
+
+## V4 focused hotfix — 18 December 2026 (base f183368)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Terminal colour/padding and orphan heading fixes | DONE | Per-line `.col` verbatim preserves readable colours across page breaks while `.txt` artifacts stay byte-identical; `vspace=0pt` + compact terminal spacing; heading-chain Needspace keeps 4/6/7 with 4.1/6.1/7.1 and body content. |
+| Localized provenance + diagram palette | DONE | Vietnamese marker `Do AI tạo, chưa kiểm chứng` (English unchanged); render-time SVG copy maps generic fills/strokes to V4 tokens; source assets and technical labels untouched. |
+| Offline replay + verification | DONE | `out/replay-c-to-elf-v4/lesson.pdf` 44 pages, 176 manifest entries, 68 bookmarks, 37 localized markers, 0 LaTeX errors/overfull/missing; evidence `docs/screenshots/v4-hotfix/`; 86 offline tests pass; doctor 20/20; baseline V4 and v1–v3 preserved. |

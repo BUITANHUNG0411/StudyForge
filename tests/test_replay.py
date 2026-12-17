@@ -74,7 +74,27 @@ class ReplayCToElf(unittest.TestCase):
             self.assertIn("Mục lục", second)
             self.assertIn("→", full)
             self.assertIn("(tiếp theo)", full)
-            self.assertGreaterEqual(full.count("AI-generated, chưa kiểm chứng"), 35)
+            self.assertGreaterEqual(full.count("Do AI tạo, chưa kiểm chứng"), 35)
+            self.assertNotIn("AI-generated", full)
+            tex = (out / "tex" / "lesson.tex").read_text(encoding="utf-8")
+            self.assertIn("vspace=0pt", tex)
+            self.assertIn("top=2pt,bottom=3pt", tex)
+            self.assertIn("commandchars=\\\\\\{\\}", tex)
+            for name, color in (("block0160_out.txt.col", "sfterminalout"),
+                                ("block0171_out.txt.col", "sfterminalout")):
+                lines = (out / "tex" / name).read_text(encoding="utf-8").splitlines()
+                self.assertTrue(lines)
+                self.assertTrue(all(line.startswith(r"\color{" + color + "}") for line in lines))
+            self.assertNotIn(r"formatcom=\color{sfterminalout}", tex)
+            # Embedded SVG assets keep their source bytes while the render copy
+            # uses the V4 semantic palette.
+            original_svg = (FIXTURE / "lesson" / "assets" / "svg" / "h01-chuoi-bien-dich.svg").read_text(encoding="utf-8")
+            self.assertIn("#F6F9FC", original_svg)
+            for name in ("block0018.svg", "block0101.svg", "block0108.svg", "block0123.svg", "block0164.svg"):
+                rendered_svg = (out / "tex" / name).read_text(encoding="utf-8")
+                self.assertIn("#E8EEF6", rendered_svg)
+                self.assertIn("#2563EB", rendered_svg)
+                self.assertNotIn("#F6F9FC", rendered_svg)
             for url in ("https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html",
                         "https://www.st.com/resource/en/programming_manual/cd00228163.pdf"):
                 self.assertIn(url.replace("https://", "").split("/")[0], full)
@@ -102,6 +122,21 @@ class ReplayCToElf(unittest.TestCase):
                 self.assertEqual([d for d, _, _ in flat],
                                  [h["level"] - 1 for h in expected])
                 self.assertTrue(all(pg >= 4 for _, _, pg in flat))
+                pages = {t: pg for _, t, pg in flat}
+                def norm(s):
+                    return " ".join(s.split())
+                for parent, child, body_hint in (
+                    ("4. Compile: chuyển C thành assembly",
+                     "4.1. Tạo hai tệp assembly từ chính .i", "arm-none-eabi-gcc"),
+                    ("6. Startup và linker script",
+                     "6.1. Tạo object startup", "platform/startup_stm32f103.S"),
+                    ("7. Link: tạo ELF và MAP từ ba object",
+                     "7.1. Nhập lệnh linker trực tiếp", "arm-none-eabi-ld"),
+                ):
+                    self.assertEqual(pages[parent], pages[child])
+                    page_text = norm(reader.pages[pages[parent] - 1].extract_text() or "")
+                    self.assertIn(child, page_text)
+                    self.assertIn(body_hint, page_text)
                 for parent in ("1. Chuẩn bị Terminal và thư mục", "3. Preprocess: xử lý header và macro",
                                "4. Compile: chuyển C thành assembly", "5. Assemble: tạo object từ assembly",
                                "6. Startup và linker script", "7. Link: tạo ELF và MAP từ ba object",

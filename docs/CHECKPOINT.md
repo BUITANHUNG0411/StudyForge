@@ -1,5 +1,40 @@
 # StudyForge checkpoint — 18 December 2026
 
+## V4 focused hotfix — terminal colours, orphan headings, padding, localized provenance, diagram palette (base f183368)
+
+- Terminal continuation text now receives the foreground colour on every verbatim
+  line via a staged `.col` file (`\color{sfterminalout}` etc. with
+  `commandchars=\\\{\}`), so continuation pages stay readable across page breaks;
+  original `.txt` artifacts remain byte-identical. Terminal padding reduced with
+  `vspace=0pt` and compact `sftermbase` spacing.
+- Orphan protection reserves `min(18, block_need + 2 * len(heading_chain))`
+  baselineskip for the parent→first-subsection chain plus its following block;
+  headings 4/6/7 now share pages with 4.1/6.1/7.1 and body content.
+- Vietnamese provenance marker fully localized to
+  `Do AI tạo, chưa kiểm chứng` (English unchanged `AI-generated, unverified`)
+  across renderer, rules, schema/render docs, README, decisions and tests.
+- Embedded SVG render copies map generic colours to semantic V4 tokens
+  (`#F6F9FC→#E8EEF6`, `#7F93A8→#64748B`, `#426B94→#2563EB`,
+  `#1F2933→#1E293B`); source fixture SVG files and technical content/geometry are
+  untouched.
+- Offline replay of `tests/fixtures/c_to_elf/attempt0.recovered.raw.txt` (no live
+  AI request): `out/replay-c-to-elf-v4/lesson.pdf` — 44 pages, 412,586 bytes,
+  176 manifest entries, 0 renderer warnings, 68 bookmarks, 37 localized markers,
+  0 `AI-generated` markers, 0 LaTeX errors/overfull/missing chars; baseline V4
+  preserved at `out/replay-c-to-elf-v4-before/lesson.pdf` (47 pages), and
+  v1–v3 PDFs unchanged. Visual evidence:
+  `docs/screenshots/v4-hotfix/` (before/after orphan and diagram pages,
+  terminal continuation/marker pages).
+- Targeted regression tests added in `tests/test_renderer.py` and
+  `tests/test_replay.py` (localized marker, per-line coloured verbatim, SVG
+  recolor, orphan-chain page sharing, terminal padding). Verification:
+  `compileall` passed, `pipeline.doctor` 20/20 OK, full offline suite
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
+  → **86 tests passed**.
+- Remaining limitations: live teaching-quality acceptance still needs a
+  separately authorized generation; physical desktop checks remain unverified;
+  no live provider/fallback/nested session was used.
+
 ## Acceptance rework V4 — canonical headings, editorial prompt, balanced PDF, resizable workspace (base 4ae3541)
 
 ### Phase 1 — deterministic heading hierarchy
@@ -49,7 +84,7 @@
   card, single page), dark terminal containers with readable command/output
   contrast and single shell header, blue-gray syntax-highlighted code containers,
   concept boxes with amber supplementary distinction, localized provenance marker
-  (`AI-generated, chưa kiểm chứng` vi / `AI-generated, unverified` en), strong
+  (`Do AI tạo, chưa kiểm chứng` vi / `AI-generated, unverified` en), strong
   bordered tables with short-table non-breaking minipages and longtable headers,
   `\Needspace` orphan protection, top-level running headers, narrower-break logic
   for identifiers/URLs, larger readable diagrams with light frame/captions, and
