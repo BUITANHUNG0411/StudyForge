@@ -1,54 +1,128 @@
 # StudyForge
 
-StudyForge turns a local Markdown lesson into a printable PDF in the lesson's language. The application includes a PySide6/QML desktop PDF reader and a Python command-line pipeline.
+StudyForge turns a local Markdown lesson (with optional code, SVG/PNG assets and relative files) into a printable PDF rendered from LaTeX in the lesson's language. It includes a local PySide6/QML desktop application with an integrated QtPdf reader and a Python command-line pipeline.
+
+The desktop application is a document-focused learning workspace: import a lesson, run one generation request, inspect the checked master prompt, read the generated PDF, and reopen past documents from history. Everything is local; there is no web server.
+
+## Features
+
+- Native file/folder pickers, typed local paths and single-file drag-and-drop.
+- One AI generation request per Run by default (no automatic retries or model fallback). A validation failure shows the first cause, log path and a user-initiated **Retry (new request)**.
+- Preflight **doctor** check before generation; required failures stop the run clearly.
+- Honest lifecycle stages (`Doctor`, `Stage 1`, `Stage 2`, `Render`, `Done`, `Failed`, `Cancelled`) with cancellation and safe close-while-busy (cancel, wait for cleanup, then exit).
+- Checked master prompt inspector (collapsible, read-only, selectable, Unicode clipboard copy).
+- QtPdf reading workspace: page navigation, zoom, fit-width, resize refit, **Open PDF** and **Open output folder** (only validated local outputs).
+- Document history scanned from the output root (no separate database) and minimal persistent settings (`QSettings`: theme and output root).
+- Light and dark themes with shared semantic design tokens, accessible labels, visible focus rings and keyboard shortcuts.
+- Packaging: local user installer, desktop launcher, scalable icon and Fedora `noarch` RPM spec/build script.
+
+## Prerequisites
+
+Required local installs:
+
+- Python 3.11+.
+- TeX distribution with `xelatex`, `latexmk`, `fontspec`, `polyglossia` (Vietnamese), `geometry`, `preview`, `tabularx`, `graphicx`, `xcolor`, `fvextra`, TikZ/PGF.
+- Fonts: static Noto Serif, Noto Sans and Noto Sans Mono, or the configured DejaVu fallbacks. `doctor` checks a Vietnamese-capable text font and a mono font.
+- `rsvg-convert` (librsvg) or Inkscape for SVG assets.
+- `bubblewrap` (`bwrap`) and util-linux `prlimit` for the mandatory Linux render sandbox.
+- PySide6 6.8+ with QtQuick, QtQml and QtPdf.
+- Python packages from `requirements.txt`: `markdown-it-py`, `Pillow`.
+- OpenCode CLI (`opencode`), authenticated with `opencode auth login`, running the paid model configured in `config.toml` (`[backend].model`, default `opencode-go/deepseek-v4.1-flash`). This is the single AI runtime: no planner, no hidden call, no automatic fallback to another provider.
+
+On Fedora, install the TeX/font/sandbox/rsvg packages from the distribution and install the Python requirements into a virtual environment with `--system-site-packages` if PySide6 is provided by the system.
 
 ## Run from a checkout
 
-1. Install Python 3.11+ and a TeX distribution providing XeLaTeX, latexmk, fontspec, polyglossia with Vietnamese, TikZ, geometry, preview, tabularx, graphicx, xcolor and fvextra. On Fedora these are available through the distribution package manager. Install Pillow for PNG/JPEG decoding (Fedora package `python3-pillow`). Install fontconfig and static Noto Serif and Noto Sans Mono fonts, or their configured DejaVu fallbacks.
-2. Install librsvg's `rsvg-convert` for SVG lessons. Inkscape is also supported. Install bubblewrap (`bwrap`) and util-linux (`prlimit`) for the mandatory Linux rendering sandbox.
-3. Install and authenticate Claude Code. Configure the Claude skill at `~/.claude/skills/prompt-master/SKILL.md`. StudyForge invokes the local CLI and requires its provider access. It has no direct paid API integration.
-4. Install PySide6 with QtQml and QtPdf for the preflight check (for example, use a compatible system PySide6 package or `python3 -m pip install PySide6` in an activated virtual environment). Run from the repository root with that interpreter.
-
 ```sh
 python3 -m venv --system-site-packages .venv
-source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-python3 -m pipeline.doctor
-python3 -m desktop
-# Or run without the desktop:
-python3 -m pipeline.run samples/vi-gpio/lesson.md
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pipeline.doctor
+.venv/bin/python -m desktop
+# CLI alternative (one lesson or a folder):
+.venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md
 ```
 
-Pass a local Markdown file or folder in place of the sample. Folder runs process Markdown lessons in filename order with a separate output for each. UTF-8 and BOM-marked Unicode inputs are supported. Launch with `python3 -m desktop`. Choose a file or folder, then Run. The prompt and progress appear during processing; the result opens inline with page, zoom, fit and external-open controls. Cancel stops active generation or rendering; wait for cleanup before closing.
+Run artifacts go to `<output-root>/<lesson-dir>/<timestamp>/` containing `master_prompt.txt`, `blocks.json`, `summary.json`, `manifest.latex.json`, `logs/run.log` and `lesson.pdf`. The CLI default output root is `out/` in the repository; the desktop application defaults to `$XDG_DATA_HOME/StudyForge/out` (`~/.local/share/StudyForge/out`) and can be changed in Settings.
 
-## Current behavior
+Folder inputs process Markdown lessons in deterministic filename order with a separate output directory per lesson. UTF-8 and BOM-marked Unicode inputs are supported. Symlinks, escapes and URL fetches are rejected at the input boundary.
 
-- Stage 1 uses the coding profile, universal rules and lesson hints to request an instruction prompt. It checks the prompt for consecutive source words. Stage 2 sends the lesson text and image inventory to a fresh Claude CLI session with tools disabled.
-- The pipeline parses ordered theory, code, terminal, diagram, table and note blocks. Failed validation can trigger up to three correction rounds. Code and terminal text are checked against the Markdown. Code matching preserves complete lines and whitespace, allowing newline normalization.
-- Markdown can contain fenced code, terminal examples and relative image references. The intended image formats are SVG, PNG and JPEG. The sample exercises SVG, a missing photo and a generated TikZ diagram. Sibling source files and linked local code are included. Referenced local images are staged per lesson. Subject selection and additional providers are pending.
-- The LaTeX renderer builds from the blocks, using XeLaTeX through latexmk and fvextra for code. Find the PDF, master prompt, blocks, manifest, summary and build logs under `out/<lesson-directory>/<timestamp>/` after success.
-- The live Vietnamese GPIO sample has completed through the desktop worker and produced a visually inspected two-page PDF with real XeLaTeX. The QThread worker, signals and QtPdf reader are implemented. Native dialog and OS drop interactions still need physical-desktop acceptance. See [the development graph](TASKS.md).
+## Desktop usage
 
-## Troubleshooting and limitations
+1. Choose a `.md` file or a lesson folder with **File…**, **Folder…**, drag-and-drop, or type a local path.
+2. Press **Run** (or `Ctrl+Enter`). `doctor` runs first; required failures stop before any AI request.
+3. Watch the lifecycle strip; **Cancel** (or `Esc`) stops generation or rendering cooperatively. Closing while busy cancels and exits after cleanup.
+4. When Stage 1 is ready, expand **Master prompt (read-only)** (or `Ctrl+P`) to inspect/copy the exact checked prompt. It stays visible on later failure.
+5. On success the PDF fills the reading area. Use the toolbar or `Alt+Left`/`Alt+Right` for pages and `Ctrl+=`/`Ctrl+-` for zoom; **Open PDF** and **Open output folder** launch local paths only.
+6. History in the side rail lists generated PDFs under the current output root; click one to reopen it. On narrow windows (<900 px) the rail moves into a drawer.
+7. Settings holds the theme (`Ctrl+D` also toggles), configured model and output folder. Model, request count, context window and fix rounds come from the run summary; token/cost fields are omitted because the provider adapter does not report them.
 
-Start with doctor. It checks Claude authentication, executable presence, fonts, a trial compile, Qt imports and the skill file. Use Claude Code's login check if generation fails after doctor succeeds. When a preferred font cannot be embedded, check for the static fallback families in config.toml.
+Keyboard shortcuts: `Ctrl+Enter` run/retry, `Esc` cancel, `Ctrl+D` theme, `Ctrl+P` prompt inspector, `Ctrl+=`/`Ctrl+-` zoom, `Alt+Left`/`Alt+Right` page navigation.
 
-For missing images, inspect paths relative to the lesson. The sample deliberately references a missing board photo and produces a captioned placeholder. For rejected blocks, inspect the run's attempt files and last_errors.txt. For TeX failures, inspect logs/latexmk.log if written. Large lessons that exceed the estimated context budget stop before Stage 2.
+## Install and package (Fedora)
 
-Use trusted local material for this prototype. Generated TeX and native converters run in a mandatory bubblewrap sandbox with resource limits and no network or home-directory access. The supported backend and profile today are Claude Code and coding. Planned capabilities include OpenCode, public GitHub input, subject detection and profiles, lesson splitting, run history, caching, attribution, PDF typography improvements, verified diagrams and packaging. See [open decisions and gaps](docs/BACKLOG.md).
+### Local user install (no root)
 
-## Pipeline integration and tests
+```sh
+PYTHON=.venv/bin/python packaging/install-local.sh
+# or install with the default python3:
+packaging/install-local.sh
+# custom prefix:
+PYTHON=.venv/bin/python packaging/install-local.sh "$HOME/.local"
+```
 
-Iterate `pipeline.doctor.checks()` to preflight in-process. Pass an optional callback to `pipeline.run.main(path, on_event)` to receive ordered stage, prompt, round, warning and terminal events. On success it returns a PDF path for a file or an ordered list of PDF paths for a folder. Run the deterministic suite with `python3 -m unittest discover -s tests -v`. See [pipeline events](docs/flow.md).
+This installs the application under `<prefix>/share/studyforge`, a launcher at `<prefix>/bin/studyforge`, the desktop entry at `<prefix>/share/applications/studyforge.desktop`, and the icon at `<prefix>/share/icons/hicolor/scalable/apps/studyforge.svg`. Launch with `studyforge` or from the application menu.
 
+Uninstall:
 
-## Desktop verification
+```sh
+packaging/uninstall-local.sh
+```
 
-Run `QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v` for
-Qt event-loop, pipeline and real native-renderer regression checks. The native
-checks require the same TeX and sandbox packages as the application. The current
-sandbox targets Linux; other platforms are not supported yet. A close request
-while busy is deferred until cancellation or completion cleans up the worker.
-Vietnamese language checks normalize combining marks and reject low Vietnamese
-character density; this is a conservative validation heuristic, not a proof of
-semantic language fidelity.
+The launcher uses `STUDYFORGE_PYTHON` if set, otherwise the interpreter chosen at install time (or `python3`). The interpreter must be able to import PySide6, `markdown_it` and `PIL`.
+
+### RPM
+
+```sh
+packaging/build_rpm.sh
+# Output: build/rpm/RPMS/noarch/studyforge-0.1.0-1.<dist>.noarch.rpm
+```
+
+The spec installs the application under `/usr/share/studyforge`, `/usr/bin/studyforge`, the desktop entry and the icon. It is `noarch`; the runtime prerequisites above still need to be installed and available to the system `python3` interpreter (including `markdown_it`, `Pillow` and PySide6 with QtPdf/QtQml).
+
+## Verification
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m compileall -q pipeline backends render desktop
+qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml
+.venv/bin/python -m pipeline.doctor
+.venv/bin/python desktop/capture.py   # screenshots -> docs/screenshots/desktop/
+```
+
+Tests are offline/mocked-provider; renderer and desktop tests use the real TeX, fonts, `bwrap`, `prlimit` and Qt packages. The recorded-provider test drives the real pipeline and renderer through the desktop worker without a live AI request. Production screenshots are captured offscreen in light/dark themes at wide and narrow sizes with a recorded block list; see [docs/screenshots/desktop](docs/screenshots/desktop).
+
+## Current pipeline behavior
+
+- Stage 1 is deterministic prompt assembly in Python (`PROMPT_VERSION`), with leak check and no AI call.
+- Stage 2 sends the lesson and master prompt to a fresh, tool-free OpenCode session. Output is parsed into the ordered block schema (`theory`, `code`, `terminal`, `diagram`, `table`, `note`) with required provenance.
+- Validation checks schema, types, provenance, source heading order, language fidelity and verbatim source code/terminal input. One generation request by default; optional correction rounds exist only when `review_rounds > 0` is explicitly set in `config.toml`.
+- Rendering reads only the validated block list and builds XeLaTeX via `latexmk` inside the bubblewrap sandbox. Non-source blocks must show the "AI-generated, unverified" marker; unusable diagrams degrade to captioned placeholders.
+- `out/` and `build/` are local artifacts; no generated content is committed.
+
+## Documentation
+
+- [CLAUDE.md](CLAUDE.md): product invariants and universal content rules.
+- [AGENTS.md](AGENTS.md): development workflow and boundaries.
+- [docs/ui.md](docs/ui.md), [docs/ui-design.md](docs/ui-design.md): desktop contract and design system.
+- [docs/flow.md](docs/flow.md), [docs/input.md](docs/input.md), [docs/schema.md](docs/schema.md), [docs/render.md](docs/render.md): pipeline contracts.
+- [TASKS.md](TASKS.md), [docs/CHECKPOINT.md](docs/CHECKPOINT.md): status and verified evidence.
+- [docs/BACKLOG.md](docs/BACKLOG.md): open gaps and deferred work.
+
+## Limitations and troubleshooting
+
+- Platform target is Fedora KDE Wayland/Linux. Offscreen Qt screenshots and tests verify layout and behavior; physical-desktop native dialogs, OS drag-and-drop and KDE fractional-scaling (125/150%) acceptance must still be checked on a real desktop session. Other platforms are unsupported.
+- Live provider access, `opencode auth login` and the configured paid model are required to generate new lessons. Automated tests never call the live provider; no quota timers or automatic retries exist.
+- Token/cost statistics are not available from the current adapter and are intentionally not simulated.
+- Large lessons that exceed the estimated context budget stop before Stage 2 (lesson splitting is not implemented).
+- The native sandbox requires Linux; the PDF renderer uses the real XeLaTeX/font/bwrap stack, so missing prerequisites show up in `doctor` or as a clear render failure with the log path.
+- `README.md` and status docs are authoritative for this checkout; the historical `prototype/` directory remains an isolated reference and is not imported by production code.

@@ -131,3 +131,18 @@ Research-approved frontend work (no production UI/backend change). All offline.
 
 Launch: `.venv/bin/python prototype/main.py`. Screenshots: `prototype/screenshots/`.
 Not integrated into production; awaiting user approval.
+
+
+## Production frontend delivery — 17 December 2026
+
+Production desktop integrated from the approved prototype direction, with
+recorded/mocked-provider verification only. The isolated `prototype/` remains as
+reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
+
+| Phase | Status | Evidence / remaining acceptance |
+|---|---|---|
+| 1 — Production frontend foundation | IMPLEMENTED | Typed `@QmlElement` Controller, explicit Lifecycle enum, QThread worker with queued events, semantic QML token module and components, light/dark themes, responsive rail/drawer. `qmllint` clean via module entrypoint. |
+| 2 — Generation workspace | IMPLEMENTED | File/folder pickers, typed path, drop, doctor preflight, honest stage strip, cancellation, close-while-busy, collapsible selectable prompt inspector, structured error kinds, user-initiated retry, real summary metadata. |
+| 3 — PDF reading and document management | IMPLEMENTED | QtPdf reader with navigation/zoom/fit, history from output root, persistent QSettings theme/output root, validated external open actions, empty/loading/success/failure/corrupt-PDF states. |
+| 4 — Visual quality and performance | IMPLEMENTED | Offscreen light/dark wide/narrow screenshots inspected and defects fixed (prompt text rendering, reader toolbar overlap, elision/focus); 64 offline tests pass including keyboard shortcuts, zoom/resize and history click. Physical Wayland/fractional scaling unverified. |
+| 5 — Final acceptance and Fedora release | IMPLEMENTED (v0.1.0 RC) | Local install/launch/uninstall verified in temp prefix; `noarch` RPM + SRPM built and inspected; desktop entry and SVG icon validated; README updated. System RPM install, physical desktop dialogs/drop and live provider run remain unverified/blocked by environment and policy. |

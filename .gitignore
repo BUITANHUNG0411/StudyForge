@@ -12,3 +12,6 @@ venv/
 # Use these directories for private lesson inputs and local scratch work.
 /local-lessons/
 /tmp/
+
+# Packaging build output
+/build/
