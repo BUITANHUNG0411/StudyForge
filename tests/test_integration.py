@@ -38,6 +38,18 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(rows["xelatex trial"].detail, "check timed out")
         self.assertFalse(rows["xelatex trial"].ok)
 
+    def test_missing_render_packages_are_required_failure(self):
+        with patch.object(doctor, "missing_packages", return_value=["tcolorbox.sty"]), \
+             patch.object(doctor, "font_ok", return_value=True), \
+             patch.object(doctor.F, "static", return_value=True), \
+             patch.object(opencode, "logged_in", return_value=True), \
+             patch.object(doctor, "trial_compile", return_value=(True, "")):
+            rows = {row.label: row for row in doctor.checks()}
+        row = rows["LaTeX renderer packages"]
+        self.assertFalse(row.ok)
+        self.assertTrue(row.required)
+        self.assertIn("tcolorbox.sty", row.detail)
+
     def test_static_fallback_is_an_advisory(self):
         with patch.object(doctor.F, "static", side_effect=lambda name: name.startswith("DejaVu")), \
              patch.object(doctor, "font_ok", return_value=True), \

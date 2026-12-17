@@ -4,10 +4,11 @@ Single source of truth. Define the schema ONCE in code (e.g. JSON Schema); the r
 
 ## Block
 
-Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Content is stored in flat per-type fields as listed below.
+Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Content is stored in flat per-type fields as listed below.
 
 | type | extra fields |
 |---|---|
+| `heading` | `title` (exact source heading, provenance `source` only; no body) |
 | `theory`, `note` | text (inline Markdown subset, see `render.md`) |
 | `code` | `lang`, `source_file`, `text` |
 | `terminal` | `shell`, `input`, `output` (string; `""` allowed when the command prints nothing, then provenance is `source` and the renderer shows "(no output)") |
@@ -41,9 +42,10 @@ Structural:
 Semantic:
 - Verbatim code check (above).
 - Source heading order is preserved in block order.
+- Every source heading hierarchy may be preserved with exact `title`/`level` metadata; a `heading` block represents a parent source heading that owns no direct body content. `heading` blocks must be `source` and carry no body; unknown/out-of-order source titles fail. The deterministic pipeline source outline supplies level lookup for older blocks without mutating them.
 - Output language matches the source (no translation).
 
-## Strict JSON envelope (prompt v3)
+## Strict JSON envelope (prompt v4)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,

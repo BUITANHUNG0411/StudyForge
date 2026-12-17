@@ -3,7 +3,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-TYPES = {"theory", "code", "terminal", "diagram", "table", "note"}
+TYPES = {"theory", "code", "terminal", "diagram", "table", "note", "heading"}
 PROVENANCE = {"source", "ai-inferred", "ai-generated"}
 KINDS = {"embedded", "tikz", "reference"}
 
@@ -12,8 +12,9 @@ SCHEMA_TEXT = """Return ONE strict, literal JSON object between the delimiters <
 {"blocks": [ ... ]}
 BLOCKS>>>
 The envelope MUST be valid standard JSON that a strict JSON parser accepts literally: double-quoted keys and strings, commas between elements, no trailing commas, and no comments. Output data only, not code. Do NOT use JavaScript expressions or executable syntax anywhere in the JSON, including method calls such as .map(), functions or arrow functions, template literals, comments, variables, or evaluated expressions. Do not return anything outside the delimiters.
-Every block has: "id" (unique string), "type", "provenance" ("source" | "ai-inferred" | "ai-generated"). Optional on any block: "title" (a section heading copied from the source heading it belongs to; put it on the first block of that section).
+Every block has: "id" (unique string), "type", "provenance" ("source" | "ai-inferred" | "ai-generated"). Optional on any block: "title" (a source heading copied verbatim from the heading it belongs to; put it on the first block of that section) and "level" (integer 1-6, the source Markdown heading depth: #=1, ##=2, ###=3, ...). Preserve every source heading and its hierarchy in source order; never invent headings and never drop a parent heading. If a source heading has no directly owned body content before its first child heading, emit a heading block such as {"id":"h1","type":"heading","provenance":"source","title":"1. Chuẩn bị...","level":2} so the parent heading is represented.
 Types and extra fields:
+- heading: "title" (required exact source heading) and optional "level" (1-6); provenance MUST be "source"; carries no body content.
 - theory / note: "text" (inline Markdown subset only: `code`, **bold**, *italic*)
 - code: "lang", "source_file" (e.g. "lesson.md"), "text" (verbatim)
 - terminal: "shell", "input" (command, verbatim), "output" (string). If the source omitted an output the command would really print, generate a plausible one with provenance "ai-generated". If the command prints nothing by nature (e.g. a GPIO write), use "output": "" with provenance "source": never describe or invent output for it.
@@ -21,6 +22,7 @@ Types and extra fields:
   {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
 - diagram: "kind" + "caption". kind "embedded": "asset_path" (an asset that exists, relative to the lesson). kind "tikz": "tikz" (a complete tikzpicture, no preamble) and provenance MUST be "ai-generated". kind "reference": for an image that is missing or unusable: caption only, no asset_path.
 Provenance: "source" for content copied or faithfully condensed from the lesson; "ai-generated" for content you write; "ai-inferred" for trivial restructuring wording. Supplementary explanation channel: a "theory" or "note" block with provenance "ai-generated" that clarifies or connects concepts the lesson already raises. It renders with a visible "AI-generated" marker, so keep it clearly separate from source material. It must NEVER introduce facts, specifications, measurements, register values, versions, or source references absent from the lesson, and must never be attributed to the source. The other allowed non-source content is a genuinely omitted terminal output and a TikZ recreation of a text-described diagram. Give a supplementary block its own short "title" (not a source heading); keep source blocks under their source headings in source order."""
+
 
 def parse_blocks(text):
     m = re.search(r"<<<BLOCKS\s*(.*?)\s*BLOCKS>>>", text, re.S)
@@ -71,7 +73,8 @@ def validate(blocks, lesson_dir, source_texts):
         if not isinstance(t, str) or t not in TYPES: errs.append(f"{w}: invalid type {t!r}"); continue
         if not isinstance(b.get("provenance"), str) or b.get("provenance") not in PROVENANCE: errs.append(f"{w}: invalid provenance {b.get('provenance')!r}")
         need = {"theory": ["text"], "note": ["text"], "code": ["lang", "text", "source_file"],
-                "terminal": ["shell", "input"], "table": ["header", "rows"], "diagram": ["kind", "caption"]}[t]
+                "terminal": ["shell", "input"], "table": ["header", "rows"], "diagram": ["kind", "caption"],
+                "heading": ["title"]}[t]
         for f in need:
             if not b.get(f): errs.append(f"{w}: missing or empty field {f!r}")
             elif f in ("header", "rows"):
@@ -82,6 +85,14 @@ def validate(blocks, lesson_dir, source_texts):
             if any(not isinstance(r, list) for r in b["rows"]) or any(not isinstance(c, str) for c in cells):
                 errs.append(f"{w}: table cells must be strings in lists")
         if "title" in b and not isinstance(b["title"], str): errs.append(f"{w}: title must be a string")
+        if "level" in b:
+            lvl = b["level"]
+            if not isinstance(lvl, int) or isinstance(lvl, bool) or not 1 <= lvl <= 6:
+                errs.append(f"{w}: level must be an integer from 1 to 6")
+            elif not isinstance(b.get("title"), str) or not b["title"].strip():
+                errs.append(f"{w}: level requires a non-empty source title")
+        if t == "heading" and b.get("provenance") != "source":
+            errs.append(f"{w}: heading blocks must have provenance 'source'")
         if t == "terminal" and not isinstance(b.get("output"), str):
             errs.append(f"{w}: terminal needs an 'output' string (empty string if the command prints nothing)")
         if t == "terminal" and b.get("provenance") != "source" and isinstance(b.get("output"), str) and not b["output"].strip():

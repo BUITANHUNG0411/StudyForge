@@ -222,7 +222,8 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state):
     title = next((l[2:].strip() for l in md_text.splitlines() if l.startswith("# ")), md.stem)
     lang = "vi" if re.search(r"[ăâđêôơưĂÂĐÊÔƠƯ]", md_text) else "en"
     change_stage("render")
-    rd = Renderer(blocks, lesson_dir, out, cfg, lang, log)
+    outline = stages.source_outline(md_text)
+    rd = Renderer(blocks, lesson_dir, out, cfg, lang, log, source_outline=outline)
     pdf = rd.build(title)
     bad = [m for m in rd.manifest if m["provenance"] != "source" and not m["badged"]]
     assert [m["id"] for m in rd.manifest] == [b["id"] for b in blocks], "manifest differs from blocks.json"

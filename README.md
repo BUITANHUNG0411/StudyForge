@@ -23,7 +23,7 @@ The desktop application is a document-focused learning workspace: import a lesso
 Required local installs:
 
 - Python 3.11+.
-- TeX distribution with `xelatex`, `latexmk`, `fontspec`, `polyglossia` (Vietnamese), `geometry`, `preview`, `tabularx`, `graphicx`, `xcolor`, `fvextra`, TikZ/PGF.
+- TeX distribution with `xelatex`, `latexmk` and local packages `fontspec`, `polyglossia` (Vietnamese), `geometry`, `preview`, `tabularx`, `graphicx`, `xcolor`/`colortbl`, `longtable`, `array`, `ragged2e`, `fvextra`, `tcolorbox`, `float`, `caption`, `titletoc`, `titlesec`, `hyperref`, `xurl`, `tikz`/PGF. `pipeline.doctor` checks these packages with `kpsewhich` and the trial compile.
 - Fonts: static Noto Serif, Noto Sans and Noto Sans Mono, or the configured DejaVu fallbacks. `doctor` checks a Vietnamese-capable text font and a mono font.
 - `rsvg-convert` (librsvg) or Inkscape for SVG assets.
 - `bubblewrap` (`bwrap`) and util-linux `prlimit` for the mandatory Linux render sandbox.
@@ -105,7 +105,7 @@ Tests are offline/mocked-provider; renderer and desktop tests use the real TeX, 
 
 ## Current pipeline behavior
 
-- Stage 1 is deterministic prompt assembly in Python (`PROMPT_VERSION = "3"`), with leak check and no AI call. The output contract requires strict literal JSON, forbids JavaScript expressions/`.map()`/functions/comments/trailing commas, and includes a valid table block example.
+- Stage 1 is deterministic prompt assembly in Python (`PROMPT_VERSION = "4"`), with leak check and no AI call. The output contract requires strict literal JSON, forbids JavaScript expressions/`.map()`/functions/comments/trailing commas, includes a valid table block example, and preserves source heading hierarchy with optional `title`/`level` metadata and `heading` blocks. The renderer also receives a deterministic source outline for level lookup.
 - Stage 2 sends the lesson and master prompt to a fresh, tool-free OpenCode session. Output is parsed into the ordered block schema (`theory`, `code`, `terminal`, `diagram`, `table`, `note`) with required provenance. The adapter extracts actual model/provider and token/cost usage from OpenCode JSON events when present; deterministic `--title` and sandbox `small_model` pinning avoid auxiliary title drift.
 - Validation checks schema, types, provenance, source heading order, language fidelity and verbatim source code/terminal input. One generation request by default; optional correction rounds exist only when `review_rounds > 0` is explicitly set in `config.toml`.
 - Rendering reads only the validated block list and builds XeLaTeX via `latexmk` inside the bubblewrap sandbox. Non-source blocks must show the "AI-generated, unverified" marker; unusable diagrams degrade to captioned placeholders.

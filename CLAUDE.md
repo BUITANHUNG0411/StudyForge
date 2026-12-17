@@ -46,12 +46,17 @@ Details: `docs/flow.md`, `docs/input.md`.
 
 ## Block format (summary)
 
-Ordered list of blocks: `theory | code | terminal | diagram | table | note`, each with content and a required `provenance` (`source` | `ai-inferred` | `ai-generated`). `code`/`terminal` carry a language/shell label; `terminal` holds both input and output. A `diagram` has `kind`: `embedded` (with `asset_path`, the default) or `tikz` (implies `ai-generated`); embed usable source images, including photographs. Missing or unusable images get captioned placeholders. Full schema: `docs/schema.md`.
+Ordered list of blocks: `heading | theory | code | terminal | diagram | table | note`, each with a required `provenance` (`source` | `ai-inferred` | `ai-generated`); `heading` blocks preserve source headings with no direct body content. `code`/`terminal` carry a language/shell label; `terminal` holds both input and output. A `diagram` has `kind`: `embedded` (with `asset_path`, the default) or `tikz` (implies `ai-generated`); embed usable source images, including photographs. Missing or unusable images get captioned placeholders. Full schema: `docs/schema.md`.
 
 ## Universal content rules (all subjects)
 
-- Theory: short, clear, correct. No rambling, no duplicated warnings.
-- Preserve the source's topic order.
+- Theory: short, clear, correct. No rambling, no duplicated warnings. Teach as a
+  technical teacher: coherent progression, concepts before complex practical
+  steps where the source supports it, grouped command/output/explanation, clear
+  observations, concise paragraphs without losing facts, adaptive structure,
+  no arbitrary expansion.
+- Preserve the source's topic order and complete heading hierarchy; never invent
+  or drop source headings.
 - Keep worked examples, exercises, self-test Q&A, and high-value reference tables.
 - Diagrams: embed the lesson's existing SVG/image by default. Recreate as TikZ ONLY when the lesson describes it in text and no usable source image exists; a TikZ recreation is AI-generated and must be marked. Embed usable photographs. Represent missing or unusable images with a captioned placeholder. Never recreate a photograph.
 - Understand the lesson, then condense, restructure, and explain its concepts clearly; adapt the document structure to the lesson. Never add or alter facts, specifications, measurements, register values, versions, or source references. Beyond source content, the only permitted content — each badged as AI — is: a supplementary explanation block (`theory`/`note`, provenance `ai-generated`) that clarifies or connects concepts the lesson already raises; a genuinely omitted terminal output; and a TikZ recreation of a text-described diagram.

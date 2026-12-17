@@ -28,7 +28,9 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   (see docs/schema.md, #16)
 
 ### terminal
-- Each block keeps BOTH input (the command) and output.
+- Each block keeps BOTH input (the command) and output. Keep a command, its
+  output, and the explanation of what to observe together as one coherent
+  teaching unit instead of mechanically fragmenting every command.
 - Mixed-OS tie-break (#12): if a Linux variant exists, use it. If only a
   non-Linux variant exists, keep it as-is, mark it needs-verification, and do
   NOT invent a Linux translation.
@@ -71,9 +73,15 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 
 ### theory / note
 - Follow the universal theory rule (short, clear, correct, no rambling).
+- Teach in context: explain a concept before the complex commands that depend
+  on it when the source supports that order; after practical steps, say what
+  the learner should observe in the output and how it connects to the concept.
 - Coding addition: when a term a learner at this level may not know appears
   (a register name, a protocol, a flag), use a brief source-supported definition on first use; do not
   pad with background the lesson itself did not cover.
+- Preserve the source's full heading hierarchy: include every source heading
+  (use a `heading` block for a parent heading with no directly owned body
+  content) with its exact title and optional `level`; never invent headings.
 
 ## Provenance
 

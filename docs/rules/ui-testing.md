@@ -16,8 +16,10 @@ How the desktop UI is verified offline. Live desktop checks keep separate eviden
 
 ## Screenshot evidence
 
-- Capture representative screenshots in both light and dark themes for each major surface, from the offscreen app, and store them under a fixed location outside `out/`.
-- Inspect captures for clipping, alignment, contrast, scaling and spacing defects; fix and recapture. Record the display platform, theme, window size and what was inspected. Headless screenshots are evidence of layout, not of live-desktop behavior.
+- Before visual implementation, verify the selected OpenCode model metadata reports image input (`modalities.input` includes `image`/`attachment`) and the CLI documents local file attachment (`opencode run --file/-f`), without issuing a live provider request.
+- After every meaningful visual change: generate the real PDF from captured lesson data (no live provider), render PDF pages to PNG, and capture relevant offscreen Qt/QML screenshots for desktop changes. Store visual evidence under a fixed location outside `out/` and preserve before/after images.
+- Directly inspect the actual images with the current model's native vision capabilities: use contact sheets for overall consistency across all pages and full-resolution images for detailed page review. Do not claim visual inspection unless the images were received and analyzed.
+- Inspect typography, colours, heading hierarchy, spacing, tables, code, terminal presentation, diagrams, pagination, clipping, alignment, contrast and scaling; fix the implementation, rerender/recapture and visually verify. Use at most three focused correction rounds per visual phase and report remaining defects honestly. Unit tests and zero compiler warnings do not establish visual quality. Record the display platform, theme, window size and what was inspected. Headless screenshots prove layout, not live-desktop behavior.
 
 ## Performance checks
 

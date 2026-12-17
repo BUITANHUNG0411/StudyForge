@@ -28,7 +28,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "3")
+        self.assertEqual(stages.PROMPT_VERSION, "4")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
@@ -46,7 +46,9 @@ class ReplayCToElf(unittest.TestCase):
         with __import__("tempfile").TemporaryDirectory() as directory:
             out = Path(directory).resolve()
             (out / "meta.json").write_text('{"lesson":"BAI_02_C_TO_ELF.md"}')
-            renderer = Renderer(blocks, FIXTURE / "lesson", out, self.cfg, "vi", lambda _m: None)
+            outline = stages.source_outline(self.lesson.sources[self.lesson.path.name])
+            renderer = Renderer(blocks, FIXTURE / "lesson", out, self.cfg, "vi", lambda _m: None,
+                                source_outline=outline)
             pdf = renderer.build("Bài 02. Từ mã C đến ELF và BIN")
             self.assertTrue(pdf.is_file())
             self.assertEqual(len(renderer.manifest), 176)

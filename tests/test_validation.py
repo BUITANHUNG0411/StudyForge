@@ -42,6 +42,32 @@ class Validation(unittest.TestCase):
         self.assertEqual(schema.check_heading_order([blk(title="A")], MD), [])
 
 
+
+class HeadingSchema(unittest.TestCase):
+    def test_heading_block_and_levels(self):
+        h = {"id": "h", "type": "heading", "provenance": "source", "title": "A", "level": 2}
+        self.assertEqual(schema.validate([h], Path("."), SRC), [])
+        self.assertTrue(schema.validate([dict(h, provenance="ai-generated")], Path("."), SRC))
+        self.assertTrue(schema.validate([dict(h, level=0)], Path("."), SRC))
+        self.assertTrue(schema.validate([dict(h, level=True)], Path("."), SRC))
+        self.assertTrue(schema.validate([{"id": "h", "type": "heading", "provenance": "source", "level": 2}], Path("."), SRC))
+        self.assertTrue(schema.validate([blk(level=3)], Path("."), SRC))
+        self.assertEqual(schema.validate([blk(title="A", level=3)], Path("."), SRC), [])
+
+    def test_source_outline_ignores_code_fences_and_keeps_depth(self):
+        md = "# T\n## A\n```sh\n# not a heading\n```\n#### Deep\n### B\n"
+        self.assertEqual(stages.source_outline(md), [
+            {"title": "T", "level": 1}, {"title": "A", "level": 2},
+            {"title": "Deep", "level": 4}, {"title": "B", "level": 3},
+        ])
+
+    def test_v4_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "4")
+        self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
+        self.assertIn("heading", schema.SCHEMA_TEXT)
+        self.assertIn('"level"', schema.SCHEMA_TEXT)
+        self.assertIn("never invent headings", schema.SCHEMA_TEXT)
+
 class Retry(unittest.TestCase):
     def run_gate(self, replies):
         calls = []

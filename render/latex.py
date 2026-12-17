@@ -7,8 +7,9 @@ from render.process import run
 MARK = "AI-generated, unverified"
 
 DEFAULT_COLORS = {
-    "navy": "#17365D", "blue": "#2563EB", "teal": "#0F766E",
-    "amber": "#D97706", "red": "#DC2626", "slate": "#475569", "light": "#F1F5F9",
+    "heading": "#1E293B", "text": "#1E293B", "muted": "#64748B", "blue": "#2563EB",
+    "teal": "#0F766E", "amber": "#92400E", "red": "#DC2626", "border": "#E2E8F0",
+    "code_bg": "#F8FAFC", "light": "#F1F5F9",
 }
 
 LABELS = {
@@ -216,10 +217,10 @@ def highlight_text(text, lang):
             if in_block_comment:
                 j = line.find("*/", i)
                 if j < 0:
-                    out.append(_hl_segment("slate", line[i:]))
+                    out.append(_hl_segment("muted", line[i:]))
                     i = n
                 else:
-                    out.append(_hl_segment("slate", line[i:j + 2]))
+                    out.append(_hl_segment("muted", line[i:j + 2]))
                     i = j + 2
                     in_block_comment = False
                 continue
@@ -233,11 +234,11 @@ def highlight_text(text, lang):
             if ch == "/" and i + 1 < n and line[i + 1] == "*" and (c_like or ld):
                 in_block_comment = True
                 i += 2
-                out.append(_hl_segment("slate", "/*"))
+                out.append(_hl_segment("muted", "/*"))
                 continue
             if ((ch == "/" and i + 1 < n and line[i + 1] == "/") or (asm and ch == "@")) and (c_like or asm or ld):
                 j = n if not (asm and ch == "@") else n
-                out.append(_hl_segment("slate", line[i:j]))
+                out.append(_hl_segment("muted", line[i:j]))
                 i = j
                 continue
             if ch in ("\"", "'") and (c_like or asm or ld):
@@ -255,20 +256,28 @@ def highlight_text(text, lang):
                 first_word = False
                 continue
             if ch == "#" and hash_comment and not asm:
-                out.append(_hl_segment("slate", line[i:]))
+                out.append(_hl_segment("muted", line[i:]))
                 i = n
                 continue
             if ch == "#" and c_family and not asm:
                 j = i + 1
                 while j < n and not line[j].isspace():
                     j += 1
-                out.append(_hl_segment("navy", line[i:j]))
+                out.append(_hl_segment("blue", line[i:j]))
+                i = j
+                first_word = False
+                continue
+            if ch == "." and (asm or ld) and i + 1 < n and (line[i + 1].isalnum() or line[i + 1] == "_"):
+                j = i + 1
+                while j < n and (line[j].isalnum() or line[j] in "_."):
+                    j += 1
+                out.append(_hl_segment("blue", line[i:j]))
                 i = j
                 first_word = False
                 continue
             m = re.match(r"0[xX][0-9A-Fa-f]+[uUlL]*|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?[uUlLfF]*", line[i:])
             if m:
-                out.append(_hl_segment("amber", m.group(0)))
+                out.append(_hl_segment("teal", m.group(0)))
                 i += len(m.group(0))
                 first_word = False
                 continue
@@ -283,7 +292,7 @@ def highlight_text(text, lang):
                     else: kind = "plain"
                 elif asm:
                     low = word.lower()
-                    if word.startswith("."): kind = "navy"
+                    if word.startswith("."): kind = "blue"
                     elif first_word and low in _ASM_MNEMONICS: kind = "blue"
                     elif re.fullmatch(r"(?:r\d+|sp|lr|pc|ip|fp|psr|cpsr|s\d+)", low): kind = "teal"
                     else: kind = "plain"
@@ -300,7 +309,7 @@ def highlight_text(text, lang):
                 j = i + 1
                 while j < n and (line[j].isalnum() or line[j] in "_."):
                     j += 1
-                out.append(_hl_segment("navy", line[i:j]))
+                out.append(_hl_segment("blue", line[i:j]))
                 i = j
                 continue
             out.append(esc(ch))
@@ -312,7 +321,7 @@ def highlight_text(text, lang):
 
 
 class Renderer:
-    def __init__(self, blocks, lesson_dir, out_dir, cfg, lang, log=print):
+    def __init__(self, blocks, lesson_dir, out_dir, cfg, lang, log=print, source_outline=None):
         self.blocks, self.lesson_dir, self.out, self.cfg, self.lang, self.log = blocks, Path(lesson_dir), Path(out_dir), cfg, lang, log
         self.tex_dir = self.out / "tex"; self.tex_dir.mkdir(parents=True, exist_ok=True)
         self.manifest, self.warnings = [], []
@@ -331,6 +340,14 @@ class Renderer:
         self.short_title = ""
         self.fontpre = ""
         self._colors = self._palette()
+        self._source_levels = {}
+        for item in source_outline or []:
+            if not isinstance(item, dict):
+                continue
+            title = " ".join(plain_title(str(item.get("title", ""))).split())
+            level = item.get("level")
+            if title and isinstance(level, int) and not isinstance(level, bool) and 1 <= level <= 6:
+                self._source_levels.setdefault(title, level)
 
     def _palette(self):
         given = self.cfg.get("render", {}).get("colors", {}) if isinstance(self.cfg, dict) else {}
@@ -348,11 +365,7 @@ class Renderer:
         return r"\textcolor{sfamber}{\sffamily\footnotesize " + MARK + "}"
 
     def marker(self, dark=False):
-        return (r"\textcolor{white}{\sffamily\footnotesize " + MARK + "}" if dark
-                else r"\textcolor{sfamber}{\sffamily\footnotesize " + MARK + "}")
-
-    def _needspace(self, lines=4, cap=14):
-        return rf"\needspace{{{max(3, min(cap, lines + 1))}\baselineskip}}"
+        return r"\textcolor{sfamber}{\sffamily\footnotesize " + MARK + "}"
 
     def _verbatim_command(self, name, text, lang=None):
         text = text.replace("\r\n", "\n")
@@ -381,7 +394,7 @@ class Renderer:
         reason = esc_text(why)
         return (r"\begin{sfplaceholderbox}{" + title + "}\n"
                 + r"\textbf{" + caption + r"}\par\smallskip" + "\n"
-                + r"{\sffamily\footnotesize\color{sfslate}" + reason + "}\n"
+                + r"{\sffamily\footnotesize\color{sfmuted}" + reason + "}\n"
                 + r"\end{sfplaceholderbox}" + "\n")
 
     def diagram(self, b):
@@ -417,7 +430,7 @@ class Renderer:
                     + r"\end{figure}" + "\n")
         # tikz: compile in isolation so one bad diagram cannot fail the build
         d = self.tex_dir / ("tikz_" + b["id"]); d.mkdir(exist_ok=True)
-        color_defs = "".join(rf"\definecolor{{sf{k}}}{{HTML}}{{{v}}}" for k, v in self._colors.items())
+        color_defs = "".join(rf"\definecolor{{sf{k.replace('_', '')}}}{{HTML}}{{{v}}}" for k, v in self._colors.items())
         preamble = (r"\documentclass{article}" + "\n" + self.fontpre + "\n"
                     + r"\usepackage{xcolor}" + color_defs + "\n"
                     + r"\usepackage{tikz}\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc}" + "\n"
@@ -441,42 +454,54 @@ class Renderer:
                 + r"\caption*{" + inline(b["caption"], breakable=True) + "}" + "\n"
                 + (marker + "\n" if marker else "") + r"\end{figure}" + "\n")
 
-    def _heading_level(self, title):
+    def _heading_level(self, title, block=None):
         plain = plain_title(title)
         if plain and self.doc_title and " ".join(plain.split()) == " ".join(plain_title(self.doc_title).split()):
             return 0
+        level = None
+        if isinstance(block, dict):
+            candidate = block.get("level")
+            if isinstance(candidate, int) and not isinstance(candidate, bool) and 1 <= candidate <= 6:
+                level = candidate
+        if level is None:
+            level = self._source_levels.get(" ".join(plain.split()))
+        if level is not None:
+            if level <= 2:
+                return 1
+            if level == 3:
+                return 2
+            return 3
+        # Backward-compatible heuristic for older block lists without source levels.
         if re.match(r"^(?:\d+\.\d+\.\d+|[A-Z]\.\d+\.\d+)\.?\s", plain):
             return 3
         if re.match(r"^(?:\d+\.\d+|[A-Z]\.\d+)\.?\s", plain):
             return 2
         return 1
 
-    def _heading(self, title):
-        level = self._heading_level(title)
+    def _heading(self, title, block=None):
+        level = self._heading_level(title, block)
         if level == 0:
             return ""
         self._heading_counter += 1
-        label = f"sf-h-{self._heading_counter}"
         formatted = inline(title, breakable=True)
         plain = esc(plain_title(title))
-        need = r"\needspace{6\baselineskip}" if level == 1 else r"\needspace{4\baselineskip}"
         if level == 1:
-            return (need + "\n" + r"\phantomsection" + "\n"
+            return (r"\par\vspace{1.05em}" + "\n" + r"\phantomsection" + "\n"
                     + r"\addcontentsline{toc}{section}{" + formatted + "}" + "\n"
                     + r"\markright{" + plain + "}" + "\n"
-                    + r"{\color{sfnavy}\sffamily\bfseries\fontsize{15}{19}\selectfont " + formatted + r"\par}" + "\n"
-                    + r"\nopagebreak{\color{sfteal}\noindent\rule{1.25cm}{1.2pt}}\par\nopagebreak\vspace{0.35em}\nopagebreak" + "\n")
+                    + r"{\color{sfheading}\sffamily\bfseries\fontsize{15}{19}\selectfont " + formatted + r"\par}" + "\n"
+                    + r"\nopagebreak\noindent{\color{sfblue}\rule{1.05cm}{1.1pt}}\par\nopagebreak\vspace{0.5em}\nopagebreak" + "\n")
         if level == 2:
-            return (need + "\n" + r"\phantomsection" + "\n"
+            return (r"\par\vspace{0.9em}" + "\n" + r"\phantomsection" + "\n"
                     + r"\addcontentsline{toc}{subsection}{" + formatted + "}" + "\n"
                     + r"\markright{" + plain + "}" + "\n"
-                    + r"{\color{sfnavy}\sffamily\bfseries\fontsize{12.5}{16}\selectfont " + formatted + r"\par}" + "\n"
-                    + r"\nopagebreak\vspace{0.25em}\nopagebreak" + "\n")
-        return (need + "\n" + r"\phantomsection" + "\n"
+                    + r"{\color{sfheading}\sffamily\bfseries\fontsize{12.5}{16}\selectfont " + formatted + r"\par}" + "\n"
+                    + r"\nopagebreak\vspace{0.38em}\nopagebreak" + "\n")
+        return (r"\par\vspace{0.75em}" + "\n" + r"\phantomsection" + "\n"
                 + r"\addcontentsline{toc}{subsubsection}{" + formatted + "}" + "\n"
                 + r"\markright{" + plain + "}" + "\n"
-                + r"{\color{sfteal}\sffamily\bfseries\fontsize{11}{14}\selectfont " + formatted + r"\par}" + "\n"
-                + r"\nopagebreak\vspace{0.2em}\nopagebreak" + "\n")
+                + r"{\color{sfheading}\sffamily\bfseries\fontsize{11}{14}\selectfont " + formatted + r"\par}" + "\n"
+                + r"\nopagebreak\vspace{0.28em}\nopagebreak" + "\n")
 
     def _table(self, b):
         header = [str(h) for h in b["header"]]
@@ -490,7 +515,7 @@ class Renderer:
             maxlens.append(max([len(v) for v in values] + [4]))
         weights = [max(8, min(76, l)) for l in maxlens]
         fracs = [w / sum(weights) for w in weights]
-        min_frac = 0.12 if n >= 6 else (0.13 if n == 5 else (0.11 if n == 4 else (0.18 if n == 2 else 0.15)))
+        min_frac = 0.12 if n >= 6 else (0.14 if n == 5 else (0.11 if n == 4 else (0.18 if n == 2 else 0.15)))
         fracs = [max(min_frac, min(0.82 if n == 2 else 0.55, f)) for f in fracs]
         scale = sum(fracs)
         fracs = [f / scale for f in fracs]
@@ -501,19 +526,19 @@ class Renderer:
         def cell(s, head=False):
             body = inline(s, breakable=True)
             if head:
-                return r"\textcolor{white}{\sffamily\bfseries " + body + "}"
+                return r"\textcolor{sfheading}{\sffamily\bfseries " + body + "}"
             return body
         def header_row():
-            return (r"\rowcolor{sfnavy} " + " & ".join(cell(h, True) for h in header) + r" \\ \hline")
+            return (r"\rowcolor{sflight} " + " & ".join(cell(h, True) for h in header) + r" \\ \hline")
         table_font = r"\footnotesize" if n >= 5 else r"\small"
-        lines = [self._needspace(5, 10), r"{" + table_font + r"\renewcommand{\arraystretch}{1.25}\setlength{\tabcolsep}{4pt}\arrayrulecolor{sfslate!35}",
+        lines = [r"{" + table_font + r"\renewcommand{\arraystretch}{1.28}\setlength{\tabcolsep}{4pt}\arrayrulecolor{sfborder}",
                  r"\begin{longtable}{" + specs + "}",
                  r"\hline", header_row(), r"\endfirsthead",
                  r"\hline", header_row(), r"\endhead",
                  r"\hline", r"\endfoot",
                  r"\hline", r"\endlastfoot"]
         for idx, row in enumerate(rows):
-            bg = r"\rowcolor{sflight}" if idx % 2 == 1 else r"\rowcolor{white}"
+            bg = r"\rowcolor{sfcodebg}" if idx % 2 == 1 else r"\rowcolor{white}"
             cells = [inline(row[i], breakable=True) if i < len(row) else "" for i in range(n)]
             lines.append(bg + "{} " + " & ".join(cells) + r" \\ \hline")
         lines.append(r"\end{longtable}}")
@@ -526,14 +551,15 @@ class Renderer:
         t, s = b["type"], ""
         title = b.get("title")
         if title:
-            level = self._heading_level(title)
+            level = self._heading_level(title, b)
             if level != 0 and title != self._last_heading:
-                s += self._heading(title)
+                s += self._heading(title, b)
                 self._last_heading = title
-        if t in ("theory", "note"):
+        if t == "heading":
+            pass
+        elif t in ("theory", "note"):
             body = render_text(b["text"])
             if b["provenance"] != "source":
-                label = self.labels["supplement"] if t == "theory" else self.labels["note"]
                 title_text = self.labels["supplement"] if t == "theory" else self.labels["note"]
                 s += r"\begin{sfconceptbox}{" + esc_text(title_text) + r" \textperiodcentered\ " + self.marker() + "}\n" + body + "\n" + r"\end{sfconceptbox}" + "\n"
             elif t == "note":
@@ -552,30 +578,32 @@ class Renderer:
                 title_parts.append(self.marker())
             header = (r" \textperiodcentered\ ").join(title_parts)
             lines = len(str(b.get("text", "")).splitlines())
-            s += self._needspace(lines, 14) + "\n"
-            s += r"\begin{sfcodebox}{" + header + "}\n"
+            env = "sfcodebox" if lines > 18 else "sfcodeboxu"
+            s += r"\begin{" + env + "}{" + header + "}\n"
             s += self.listing(f"{b['id']}.txt", b["text"], lang)
-            s += r"\end{sfcodebox}" + "\n"
+            s += r"\end{" + env + "}" + "\n"
         elif t == "terminal":
             shell = str(b.get("shell", ""))
-            need = self._needspace(len(b.get("input", "").splitlines()) + len(b.get("output", "").splitlines()), 14)
-            s += need + "\n"
-            input_title = self.labels["input"] + " (" + esc_text(shell) + ")"
+            total_lines = len(str(b.get("input", "")).splitlines()) + len(str(b.get("output", "")).splitlines())
+            env = "sfterminalbox" if total_lines > 12 else "sfterminalboxu"
+            s += r"\begin{" + env + "}{" + esc_text(shell) + "}\n"
+            input_label = esc_text(self.labels["input"]) + " (" + esc_text(shell) + ")"
             if shell.lower() in {"powershell", "pwsh", "cmd", "bat", "batch"}:
-                input_title += r" \textperiodcentered\ " + esc_text(self.labels["needs_verification"])
-            s += r"\begin{sfinputbox}{" + input_title + "}\n"
+                input_label += r" \textperiodcentered\ " + esc_text(self.labels["needs_verification"])
+            s += r"\sflabel{sfblue}{" + input_label + "}\n"
             s += self.listing(f"{b['id']}_in.txt", b["input"])
-            s += r"\end{sfinputbox}" + "\n"
+            s += r"\par\vspace{2.5pt}\noindent{\color{sfborder}\rule{\linewidth}{0.35pt}}\par\vspace{2.5pt}" + "\n"
             generated = b["provenance"] != "source"
-            out_title = esc_text(self.labels["output"])
+            out_label = esc_text(self.labels["output"])
             if generated:
-                out_title += r" \textperiodcentered\ " + MARK
-            env = "sfgenoutputbox" if generated else "sfoutputbox"
-            s += r"\begin{" + env + "}{" + out_title + "}\n"
+                s += (r"\par\noindent{\sffamily\footnotesize\bfseries\color{sfteal}" + out_label
+                      + r"}\hfill{\sffamily\footnotesize\color{sfamber}" + MARK + r"}\par\nopagebreak\vspace{1pt}" + "\n")
+            else:
+                s += r"\sflabel{sfteal}{" + out_label + "}\n"
             if b["output"].strip():
                 s += self.listing(f"{b['id']}_out.txt", b["output"])
             else:
-                s += r"{\sffamily\small\color{sfslate}" + esc_text(self.labels["no_output"]) + "}\n"
+                s += r"{\sffamily\small\color{sfmuted}" + esc_text(self.labels["no_output"]) + "}\n"
             s += r"\end{" + env + "}" + "\n"
         elif t == "table":
             s += self._table(b)
@@ -610,100 +638,100 @@ class Renderer:
         lang = "vietnamese" if self.lang == "vi" else "english"
         plain = esc(plain_title(title))
         labels = self.labels
-        colors = "".join(rf"\definecolor{{sf{k}}}{{HTML}}{{{v}}}" for k, v in self._colors.items())
+        colors = "".join(rf"\definecolor{{sf{k.replace('_', '')}}}{{HTML}}{{{v}}}" for k, v in self._colors.items())
         source_line = ""
         if self.source_file:
-            source_line = (r"{\sffamily\small\color{sfslate}" + esc_text(labels["source_file"]) + r":\quad"
-                           + r"{\ttfamily\color{sfnavy}" + esc_breakable(self.source_file) + r"}}\par")
+            source_line = (r"{\sffamily\small\color{sfmuted}" + esc_text(labels["source_file"]) + r":\quad"
+                           + r"{\ttfamily\color{sfheading}" + esc_breakable(self.source_file) + r"}}\par")
         pre = r"""\documentclass[11pt,a4paper,oneside]{report}
-\usepackage[margin=2.1cm,top=2.4cm,bottom=2.2cm,headheight=24pt,headsep=0.45cm,footskip=0.95cm]{geometry}
+\usepackage[margin=2.15cm,top=2.35cm,bottom=2.2cm,headheight=24pt,headsep=0.42cm,footskip=0.95cm]{geometry}
 \usepackage{fontspec}\usepackage{polyglossia}\setmainlanguage{@@LANG@@}
 \setmainfont{@@TNAME@@}@@TOPT@@
 \setmonofont{@@MNAME@@}@@MOPT@@
 @@SANS@@
 \usepackage[table]{xcolor}\usepackage{graphicx}\usepackage{longtable}\usepackage{array}\usepackage{ragged2e}
 \usepackage{fvextra}\usepackage{tcolorbox}\tcbuselibrary{breakable}
-\usepackage{tikz}\usepackage{float}\usepackage{caption}\usepackage{needspace}\usepackage{titletoc}\usepackage{titlesec}
+\usepackage{tikz}\usepackage{float}\usepackage{caption}\usepackage{titletoc}\usepackage{titlesec}
 \usepackage{hyperref}\usepackage{xurl}
 @@COLORS@@
-\definecolor{sftext}{HTML}{1F2937}
 \newcommand{\SFtok}[2]{\textcolor{#1}{#2}}
-\hypersetup{colorlinks=true,linkcolor=sfnavy,urlcolor=sfblue,citecolor=sfblue,
+\hypersetup{colorlinks=true,linkcolor=sfblue,urlcolor=sfblue,citecolor=sfblue,
   bookmarksdepth=3,bookmarksopen=true,pdftitle={@@PDFTITLE@@},pdfcreator={StudyForge}}
 \renewcommand{\contentsname}{@@CONTENTS@@}
-\renewcommand{\baselinestretch}{1.06}
-\setlength{\parindent}{0pt}\setlength{\parskip}{0.52em}\tolerance=2000\setlength{\emergencystretch}{3em}
+\renewcommand{\baselinestretch}{1.08}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.54em}\tolerance=2000\setlength{\emergencystretch}{3em}
 \clubpenalty=1000\widowpenalty=1000\displaywidowpenalty=1000\raggedbottom
-\captionsetup{font={small},textfont={color=sfslate},justification=centering,skip=5pt,labelformat=empty}
+\captionsetup{font={small},textfont={color=sfmuted},justification=centering,skip=5pt,labelformat=empty}
 \fvset{fontsize=\small,breaklines=true,breakanywhere=true,numbers=none}
-\newtcolorbox{sfcodebox}[1]{breakable,colback=sflight!35,colframe=sfslate!30,coltitle=sfnavy,
-  colbacktitle=sflight,fonttitle=\sffamily\small\bfseries,title={#1},
-  title after break={#1\ \textcolor{sfslate}{\normalfont\small (@@CONTINUED@@)}},
-  boxrule=0.55pt,arc=2pt,left=5pt,right=5pt,top=3pt,bottom=3pt,fontupper=\small}
-\newtcolorbox{sfinputbox}[1]{breakable,colback=sflight!25,colframe=sfblue!38,coltitle=white,
-  colbacktitle=sfnavy,fonttitle=\sffamily\small\bfseries,title={#1},
-  title after break={#1\ \textcolor{sflight}{\normalfont\small (@@CONTINUED@@)}},
-  boxrule=0.55pt,arc=2pt,left=5pt,right=5pt,top=3pt,bottom=3pt,fontupper=\small}
-\newtcolorbox{sfoutputbox}[1]{breakable,colback=white,colframe=sfteal!42,coltitle=white,
-  colbacktitle=sfteal,fonttitle=\sffamily\small\bfseries,title={#1},
-  title after break={#1\ \textcolor{white}{\normalfont\small (@@CONTINUED@@)}},
-  boxrule=0.55pt,arc=2pt,left=5pt,right=5pt,top=3pt,bottom=3pt,fontupper=\small}
-\newtcolorbox{sfgenoutputbox}[1]{breakable,colback=sfamber!5,colframe=sfamber!65,coltitle=white,
-  colbacktitle=sfamber!82!black,fonttitle=\sffamily\small\bfseries,title={#1},
-  title after break={#1\ \textcolor{white}{\normalfont\small (@@CONTINUED@@)}},
-  boxrule=0.7pt,arc=2pt,left=5pt,right=5pt,top=3pt,bottom=3pt,fontupper=\small}
-\newtcolorbox{sfnotebox}[1]{breakable,colback=sfteal!4,colframe=sfteal!38,coltitle=white,
-  colbacktitle=sfteal,fonttitle=\sffamily\small\bfseries,title={#1},
-  title after break={#1\ \textcolor{white}{\normalfont\small (@@CONTINUED@@)}},
-  boxrule=0.55pt,arc=2pt,left=7pt,right=7pt,top=4pt,bottom=4pt,fontupper=\small}
-\newtcolorbox{sfconceptbox}[1]{breakable,colback=sfamber!5,colframe=sfamber!55,coltitle=white,
-  colbacktitle=sfamber!82!black,fonttitle=\sffamily\small\bfseries,title={#1},
-  title after break={#1\ \textcolor{white}{\normalfont\small (@@CONTINUED@@)}},
-  boxrule=0.65pt,arc=2pt,left=7pt,right=7pt,top=4pt,bottom=4pt,fontupper=\small}
-\newtcolorbox{sfplaceholderbox}[1]{breakable,colback=sflight!55,colframe=sfslate!38,coltitle=sfnavy,
-  colbacktitle=sflight,fonttitle=\sffamily\small\bfseries,title={#1},
-  boxrule=0.55pt,arc=2pt,left=7pt,right=7pt,top=5pt,bottom=5pt,fontupper=\small}
+\newcommand{\sflabel}[2]{\par\noindent{\sffamily\footnotesize\bfseries\color{#1}#2}\par\nopagebreak\vspace{0.5pt}}
+\tcbset{sfcodebase/.style={colback=sfcodebg,colframe=sfborder,coltitle=sfheading,colbacktitle=sfcodebg,
+  fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.55em,
+  boxrule=0.5pt,arc=1.5pt,left=5pt,right=5pt,top=2pt,bottom=4pt,fontupper=\small},
+  sftermbase/.style={colback=sfcodebg,colframe=sfborder,coltitle=sfheading,colbacktitle=sfcodebg,
+  fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.55em,
+  boxrule=0.55pt,arc=1.5pt,left=5pt,right=5pt,top=3pt,bottom=4pt,fontupper=\small}}
+\newtcolorbox{sfcodebox}[1]{breakable,sfcodebase,title={#1},
+  title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}}}
+\newtcolorbox{sfcodeboxu}[1]{sfcodebase,title={#1}}
+\newtcolorbox{sfterminalbox}[1]{breakable,sftermbase,title={#1},
+  title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}}}
+\newtcolorbox{sfterminalboxu}[1]{sftermbase,title={#1}}
+\newtcolorbox{sfnotebox}[1]{breakable,colback=sfteal!3,colframe=sfteal!40,coltitle=sfheading,
+  colbacktitle=sfteal!3,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
+  title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}},
+  titlerule=0pt,before skip=0.35em,after skip=0.55em,boxrule=0.55pt,arc=1.5pt,
+  left=7pt,right=7pt,top=3pt,bottom=4pt,fontupper=\small}
+\newtcolorbox{sfconceptbox}[1]{breakable,colback=sfamber!3,colframe=sfamber!35,coltitle=sfheading,
+  colbacktitle=sfamber!3,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
+  title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}},
+  titlerule=0pt,before skip=0.35em,after skip=0.55em,boxrule=0.55pt,arc=1.5pt,
+  left=7pt,right=7pt,top=3pt,bottom=4pt,fontupper=\small}
+\newtcolorbox{sfplaceholderbox}[1]{breakable,colback=sflight,colframe=sfborder,coltitle=sfheading,
+  colbacktitle=sflight,fonttitle=\sffamily\footnotesize\bfseries,title={#1},
+  title after break={#1\ \textcolor{sfmuted}{\normalfont\footnotesize (@@CONTINUED@@)}},
+  titlerule=0pt,before skip=0.35em,after skip=0.55em,boxrule=0.5pt,arc=1.5pt,
+  left=7pt,right=7pt,top=4pt,bottom=5pt,fontupper=\small}
 \usepackage{fancyhdr}
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.35pt}
-\renewcommand{\headrule}{\hbox to\headwidth{\color{sfslate!45}\leaders\hrule height \headrulewidth\hfill}}
-\fancyhead[L]{\sffamily\footnotesize\color{sfslate}\sfdocshort}
-\fancyhead[R]{\sffamily\footnotesize\color{sfslate}\rightmark}
-\fancyfoot[C]{\sffamily\small\bfseries\color{sfnavy}\thepage}
-\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\sffamily\small\bfseries\color{sfnavy}\thepage}\renewcommand{\headrulewidth}{0pt}}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{sfborder}\leaders\hrule height \headrulewidth\hfill}}
+\fancyhead[L]{\sffamily\footnotesize\color{sfmuted}\sfdocshort}
+\fancyhead[R]{\sffamily\footnotesize\color{sfmuted}\rightmark}
+\fancyfoot[C]{\sffamily\small\color{sfmuted}\thepage}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\sffamily\small\color{sfmuted}\thepage}\renewcommand{\headrulewidth}{0pt}}
 \setcounter{tocdepth}{3}
-\titleformat{\chapter}[display]{\sffamily\bfseries\color{sfnavy}}{}{0pt}{\fontsize{22}{28}\selectfont}
-\titlespacing*{\chapter}{0pt}{0pt}{18pt}
-\titlecontents{chapter}[0pt]{\vspace{3pt}\sffamily\bfseries\color{sfnavy}}{}{}{\hfill\color{sfslate}\thecontentspage}[\vspace{1pt}]
-\titlecontents{section}[1.2em]{\sffamily\color{sfnavy}}{}{}{\titlerule*[0.55pc]{.}\color{sfslate}\thecontentspage}
-\titlecontents{subsection}[2.6em]{\small\sffamily\color{sfslate}}{}{}{\titlerule*[0.5pc]{.}\thecontentspage}
-\titlecontents{subsubsection}[4.0em]{\small\sffamily\color{sfslate!85}}{}{}{\titlerule*[0.45pc]{.}\thecontentspage}
+\titleformat{\chapter}[hang]{\sffamily\bfseries\color{sfheading}}{}{0pt}{\fontsize{20}{25}\selectfont}
+\titlespacing*{\chapter}{0pt}{0pt}{16pt}
+\titlecontents{chapter}[0pt]{\vspace{3pt}\sffamily\bfseries\color{sfheading}}{}{}{\hfill\color{sfmuted}\thecontentspage}[\vspace{2pt}]
+\titlecontents{section}[0pt]{\sffamily\bfseries\color{sfheading}}{}{}{\titlerule*[0.55pc]{.}\color{sfmuted}\thecontentspage}
+\titlecontents{subsection}[1.2em]{\small\sffamily\color{sfheading}}{}{}{\titlerule*[0.5pc]{.}\color{sfmuted}\thecontentspage}
+\titlecontents{subsubsection}[2.5em]{\small\sffamily\color{sfmuted}}{}{}{\titlerule*[0.45pc]{.}\color{sfmuted}\thecontentspage}
 \newcommand{\sfdocshort}{@@SHORT@@}
 \renewcommand{\chaptermark}[1]{}
 \begin{document}
 \pagenumbering{gobble}
 \begin{titlepage}
 \thispagestyle{empty}
-\begin{tikzpicture}[remember picture,overlay]
-\fill[sfnavy] (current page.north west) rectangle ([yshift=-3.0cm]current page.north east);
-\fill[sfblue] ([yshift=-3.0cm]current page.north west) rectangle ([yshift=-3.14cm]current page.north east);
-\fill[sfteal] ([xshift=2.1cm,yshift=-4.0cm]current page.north west) circle (0.42cm);
-\draw[sfslate!35,line width=0.7pt] ([xshift=1.7cm,yshift=-4.0cm]current page.north west) -- ([xshift=15.5cm,yshift=-4.0cm]current page.north west);
-\end{tikzpicture}
-\vspace*{1.2cm}
-\begin{minipage}[t][0.78\textheight][t]{0.84\textwidth}
-\vspace{3.8cm}
-{\sffamily\bfseries\fontsize{9}{12}\selectfont\color{sfslate}\MakeUppercase{@@DOCTYPE@@}}\par
+\color{sfheading}
+\vspace*{0.35cm}
+\noindent{\color{sfborder}\rule{\linewidth}{0.8pt}}\par
+\vspace{0.35cm}
+\noindent{\sffamily\footnotesize\bfseries\color{sfmuted}\MakeUppercase{@@DOCTYPE@@}}\par
+\vspace{0.32cm}
+\noindent{\color{sfborder}\rule{\linewidth}{0.4pt}}\par
+\vfill
+\noindent{\color{sfblue}\rule{1.4cm}{1.6pt}}\par
 \vspace{0.55cm}
-{\sffamily\bfseries\fontsize{25}{32}\selectfont\color{sfnavy}@@TITLE@@\par}
-\vspace{0.7cm}
-{\color{sfteal}\rule{1.5cm}{1.4pt}}\par
-\vspace{1.2cm}
+{\sffamily\bfseries\fontsize{27}{35}\selectfont\color{sfheading}@@TITLE@@\par}
+\vspace{0.8cm}
 @@SOURCE@@
 \vfill
-{\sffamily\small\color{sfslate}StudyForge}\par
-\end{minipage}
+\noindent{\color{sfborder}\rule{\linewidth}{0.4pt}}\par
+\vspace{0.25cm}
+\noindent{\sffamily\footnotesize\color{sfmuted}StudyForge}\par
+\vspace{0.18cm}
+\noindent{\color{sfborder}\rule{\linewidth}{0.8pt}}\par
 \end{titlepage}
 \pagenumbering{roman}
 \tableofcontents

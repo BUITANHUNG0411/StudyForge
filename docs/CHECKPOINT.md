@@ -1,4 +1,84 @@
-# StudyForge checkpoint — 17 December 2026
+# StudyForge checkpoint — 18 December 2026
+
+## PDF Design System V3 — Minimal Engineering Handbook (base 3c4c412)
+
+### Root causes fixed
+
+- V2 inferred heading levels from numbered-title regexes; 9 parent source headings
+  were absent from the captured block list and hierarchy/grouping was wrong
+  (e.g. top-level TOC entries started at `1.1`). Blocks now support optional
+  exact source `title` + `level` (1–6) and a `heading` block for parent headings
+  with no directly owned body; the pipeline derives a deterministic source
+  outline and the renderer uses it for level lookup without inventing omitted
+  headings. Prompt version bumped to **4**.
+- V2's dark navy/amber filled `tcolorbox` title bars, repeated heavy amber
+  generated-output boxes, separate input/output boxes, duplicate table headers
+  from `needspace` before `longtable`, and orphaned/wrapped labels were replaced
+  in V3: Slate/Blue/Teal palette from `config.toml`, minimal typographic cover,
+  thin borders/off-white surfaces, one coherent terminal component per block
+  with internal command/output labels and compact amber unverified marker,
+  accepting-ready `.txt` artifacts preserved byte-identically.
+- `pipeline.doctor` now checks the actual LaTeX renderer package set via
+  `kpsewhich` plus the expanded trial compile; packaging/README prerequisites
+  were updated and the unused `needspace` dependency removed.
+- Short code/terminal boxes are non-breaking; long boxes continue with localized
+  titles. Tables use adaptive light-header `longtable`s with repeated headers,
+  alternating rows and wrapped long URLs; all 45 pages were rendered and
+  visually inspected (contact sheet + full-resolution pages).
+
+### Prompt and rules updates
+
+- `pipeline/stages.py`: `TEACHING_PREAMBLE` now frames a technical teacher
+  (progression, concept-before-complex-steps, grouped command/output/explanation,
+  observation guidance, concise paragraphs, adaptive comparisons/tables/diagrams,
+  preserve facts/code/heading hierarchy, no arbitrary expansion, keep source vs
+  supplementary channels distinct, never fabricate terminal results). Added
+  deterministic `source_outline()` used by `pipeline/run.py` and replay.
+- `pipeline/schema.py`: added `heading` block type and optional any-block
+  `title`/`level` validation (`PROMPT_VERSION = "4"`), strict literal JSON
+  contract retained. Updated `CLAUDE.md`, `profiles/coding.md`, `docs/schema.md`,
+  `docs/flow.md` (contract/source outline), `docs/render.md` and
+  `docs/rules/pdf-design.md` (V3 Minimal Engineering Handbook rules, mandatory
+  native-vision review workflow; model metadata confirms image input and
+  `opencode run --file`).
+
+### Offline replay evidence (no live provider)
+
+- Source: preserved recovered C-to-ELF response (`tests/fixtures/c_to_elf/attempt0.recovered.raw.txt`);
+  176 blocks, 0 validator errors, 0 heading-order errors, 35 non-source blocks all
+  badged, 0 renderer warnings.
+- Output: `out/replay-c-to-elf-v3/lesson.pdf` — 45 pages, 406,631 bytes, 176
+  manifest entries, 60 unique PDF bookmarks, 60 internal links, 9 unique external
+  links, 35 `AI-generated, unverified` markers, 4 localized continuation labels,
+  `→` glyphs preserved, 0 LaTeX errors/overfull/missing characters. Earlier
+  `out/replay-c-to-elf/lesson.pdf` and `out/replay-c-to-elf-v2/lesson.pdf`
+  preserved unchanged.
+- Screenshots: `docs/screenshots/pdf-v3/` — V2 before images (`before-*-v2.png`),
+  V3 after images (`after-01-cover.png`, `after-02-toc.png`,
+  `after-04-body.png`, `after-10-code-continuation.png`, `after-27-table.png`,
+  `after-29-diagram.png`, `after-45-references.png`) and `contact-all.png` for
+  all 45 pages.
+
+### Verification commands/results
+
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
+  → **80 tests passed** (includes new heading schema/outline/prompt tests,
+  missing-render-package doctor test, replay heading-aware real render checks).
+- `.venv/bin/python -m compileall -q pipeline backends render desktop`: passed.
+- `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml`: clean.
+- `.venv/bin/python -m pipeline.doctor`: 20/20 checks OK (includes
+  `LaTeX renderer packages`).
+
+### Remaining limitations
+
+- Deterministic prompt/rules changes are not proof of improved live teaching
+  quality; that requires a separately authorized live generation and review.
+- Visual verification used offscreen/local PDF rendering; physical-desktop
+  dialog/drop/scaling checks remain unverified.
+- Captured V2 blocks predate `heading`/`level`, so omitted parent headings remain
+  omitted (never fabricated); newly generated lessons should emit them.
+- No live provider request, automatic retry, fallback model or delegated AI
+  reviewer ran during this phase.
 
 ## PDF Design System V2 — 18 December 2026 (base 4d19335)
 

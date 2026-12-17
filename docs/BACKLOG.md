@@ -18,6 +18,11 @@
   requested/actual model, pipeline requests, auxiliary requests (`unknown` when
   unreported), tokens, elapsed time and reported cost are displayed. Fields
   absent from OpenCode events remain `unknown` and are never simulated.
+- **PDF V3 live teaching-quality acceptance:** schema/prompt v4 and V3 visual
+  system are verified offline against the captured C-to-ELF fixture, but prompt
+  teaching-quality gains (progression, grouping, concise explanation) require a
+  separately authorized live generation; captured V2 blocks predate `level` and
+  still omit some parent headings (never fabricated).
 - **Deferred product features:** public GitHub input, automatic subject detection,
   additional subject profiles beyond `coding`, large-lesson splitting, caching,
   roadmap PDF typography and diagram verification refinements.

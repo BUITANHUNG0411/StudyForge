@@ -30,13 +30,16 @@ child_cpu_seconds = 120
 child_log_bytes = 2000000
 
 [render.colors]
-# StudyForge PDF Design System V2 — semantic palette (docs/rules/pdf-design.md).
-navy = "#17365D"
+# StudyForge PDF Design System V3 — Minimal Engineering Handbook (docs/rules/pdf-design.md).
+heading = "#1E293B"
+text = "#1E293B"
+muted = "#64748B"
 blue = "#2563EB"
 teal = "#0F766E"
-amber = "#D97706"
+amber = "#92400E"
 red = "#DC2626"
-slate = "#475569"
+border = "#E2E8F0"
+code_bg = "#F8FAFC"
 light = "#F1F5F9"
 
 [fonts]

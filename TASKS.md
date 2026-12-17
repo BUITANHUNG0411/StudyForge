@@ -146,3 +146,13 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | 3 — PDF reading and document management | IMPLEMENTED | QtPdf reader with navigation/zoom/fit, history from output root, persistent QSettings theme/output root, validated external open actions, empty/loading/success/failure/corrupt-PDF states. |
 | 4 — Visual quality and performance | IMPLEMENTED | Offscreen light/dark wide/narrow screenshots inspected and defects fixed (prompt text rendering, reader toolbar overlap, elision/focus); 64 offline tests pass including keyboard shortcuts, zoom/resize and history click. Physical Wayland/fractional scaling unverified. |
 | 5 — Final acceptance and Fedora release | IMPLEMENTED (v0.1.0 RC) | Local install/launch/uninstall verified in temp prefix; `noarch` RPM + SRPM built and inspected; desktop entry and SVG icon validated; README updated. System RPM install, physical desktop dialogs/drop and live provider run remain unverified/blocked by environment and policy. |
+
+
+## PDF Design System V3 — Minimal Engineering Handbook — 18 December 2026
+
+| Area | Status | Evidence |
+|---|---|---|
+| Schema + deterministic outline | DONE | Optional source `title`/`level` and `heading` block; `stages.source_outline()`; prompt v4 teaching/structure contract; validators/tests pass. |
+| V3 renderer and doctor | DONE | Minimal slate/blue/teal design, typographic cover, grouped clickable TOC/bookmarks, coherent terminal component with compact provenance, light tables with repeated headers, non-breaking short boxes, package dependency doctor checks (20 checks OK). |
+| Offline replay + visual review | DONE | `out/replay-c-to-elf-v3/lesson.pdf` 45 pages, 176 blocks, 60 unique bookmarks, 9 external links, 0 LaTeX errors/overfull/missing; screenshots under `docs/screenshots/pdf-v3/`; 80 tests pass. |
+| Live prompt-quality acceptance | PENDING (authorized only) | No live provider request during this phase; teaching-quality improvement requires a separately authorized run. |

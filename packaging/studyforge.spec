@@ -17,7 +17,11 @@ Markdown study lessons into printable PDF documents using XeLaTeX, and
 displays the generated PDF in an integrated QtPdf reader. Runtime requires
 Python 3.11+, PySide6 (QtPdf/QtQml), a TeX distribution with XeLaTeX and
 latexmk, Noto/DejaVu fonts, rsvg-convert or Inkscape, bubblewrap, prlimit,
-and the OpenCode CLI with the configured model authenticated.
+and the OpenCode CLI with the configured model authenticated. Required TeX
+packages include fontspec, polyglossia, geometry, preview, tabularx, graphicx,
+xcolor/colortbl, longtable, array, ragged2e, fvextra, tcolorbox, float,
+caption, titletoc, titlesec, hyperref, xurl and TikZ/PGF;
+pipeline.doctor checks them.
 
 %prep
 %setup -q

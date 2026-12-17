@@ -15,7 +15,7 @@ def font_ok(name):
     return bool(out.strip())
 
 TRIAL = r"""\documentclass{article}
-\usepackage{fontspec}\usepackage{polyglossia}\usepackage{tikz}\usepackage{fvextra}\usepackage{tabularx}\usepackage{graphicx}\usepackage{xcolor}\usepackage[active,tightpage]{preview}
+\usepackage{fontspec}\usepackage{polyglossia}\usepackage{tikz}\usepackage{fvextra}\usepackage{tabularx}\usepackage{graphicx}\usepackage[table]{xcolor}\usepackage{longtable}\usepackage{array}\usepackage{ragged2e}\usepackage{tcolorbox}\tcbuselibrary{breakable}\usepackage{float}\usepackage{caption}\usepackage{titletoc}\usepackage{titlesec}\usepackage{hyperref}\usepackage{xurl}\usepackage[active,tightpage]{preview}
 \setmainlanguage{vietnamese}
 \begin{document}Trial \begin{tikzpicture}\draw (0,0)--(1,1);\end{tikzpicture}
 \begin{Verbatim}
@@ -23,6 +23,25 @@ x=1
 \end{Verbatim}
 \end{document}
 """
+
+RENDER_PACKAGES = (
+    "fontspec.sty", "polyglossia.sty", "geometry.sty", "xcolor.sty", "graphicx.sty",
+    "longtable.sty", "array.sty", "ragged2e.sty", "fvextra.sty", "tcolorbox.sty",
+    "tikz.sty", "float.sty", "caption.sty", "titletoc.sty",
+    "titlesec.sty", "hyperref.sty", "xurl.sty", "preview.sty", "tabularx.sty",
+    "colortbl.sty",
+)
+
+
+def missing_packages():
+    if not shutil.which("kpsewhich"):
+        return ["kpsewhich"]
+    missing = []
+    for package in RENDER_PACKAGES:
+        result = subprocess.run(["kpsewhich", package], capture_output=True, text=True, timeout=10)
+        if result.returncode != 0 or not result.stdout.strip():
+            missing.append(package)
+    return missing
 
 def trial_compile():
     """Compile a minimal doc loading fontspec, tikz, fvextra, polyglossia."""
@@ -85,6 +104,9 @@ def checks():
             yield Check(f"{role} preferred static font", False, False,
                         f"{f[role]!r} has no static (embeddable) files; using fallback {name!r}")
         yield Check(f"embeddable static {role} font (preferred or fallback)", bool(found), True, detail)
+    missing, why = probe(missing_packages)
+    yield Check("LaTeX renderer packages", missing == [], True,
+                "all present" if missing == [] else (why or "missing: " + ", ".join(missing or ["check failed"])))
     trial, why = probe(trial_compile)
     ok, detail = trial or (False, why)
     yield Check("xelatex trial", ok, True, detail)
