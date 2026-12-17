@@ -69,32 +69,46 @@ def _extract_text(raw):
     """Pull the assistant's text out of `opencode run --format json` output,
     tolerating shape differences across versions; fall back to raw stdout."""
     raw = (raw or "").strip()
-    try:
-        obj = json.loads(raw)
-    except ValueError:
-        return raw
+    if not raw:
+        return ""
     seen = []
 
-    def collect(node):
-        if isinstance(node, dict):
-            parts = node.get("parts")
-            if isinstance(parts, list):
-                for p in parts:
-                    if isinstance(p, dict) and p.get("type") == "text" and isinstance(p.get("text"), str):
-                        seen.append(p["text"])
-            for key in ("text", "content", "result", "output", "message", "info", "response"):
-                v = node.get(key)
-                if isinstance(v, str) and node.get("type") in (None, "text", "assistant"):
-                    if key == "text":
-                        seen.append(v)
-                elif isinstance(v, (dict, list)):
-                    collect(v)
-        elif isinstance(node, list):
-            for item in node:
-                collect(item)
+    def take_event(ev):
+        if not isinstance(ev, dict):
+            return
+        # Streaming event: the assistant text is at .part.text of a "text" part.
+        part = ev.get("part")
+        if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
+            seen.append(part["text"])
+            return
+        # Single-object shapes: {"parts": [{type:text, text:..}]} or {"text": ..}.
+        parts = ev.get("parts")
+        if isinstance(parts, list):
+            for p in parts:
+                if isinstance(p, dict) and p.get("type") == "text" and isinstance(p.get("text"), str):
+                    seen.append(p["text"])
+        elif ev.get("type") in (None, "text", "assistant") and isinstance(ev.get("text"), str):
+            seen.append(ev["text"])
 
-    collect(obj)
-    text = "\n".join(s for s in seen if s).strip()
+    # Primary path: newline-delimited JSON, one event object per line, in order.
+    # Malformed/incomplete lines are skipped, not fatal (a truncated final line
+    # still leaves the earlier text events intact).
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            take_event(json.loads(line))
+        except ValueError:
+            continue
+    if not seen:
+        # Fallback: a single JSON object rather than a stream.
+        try:
+            take_event(json.loads(raw))
+        except ValueError:
+            pass
+    # Text events are ordered deltas of one message: join without a separator.
+    text = "".join(seen).strip()
     return text or raw
 
 

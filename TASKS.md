@@ -101,3 +101,19 @@ planner, reviewer, hidden AI call, or automatic model fallback.
 | Usage limits | DONE | `flow.review_rounds = 0` → one request, no live retries; optional user-set rounds. Summary records model, `ai_requests`, context window, prompt version. |
 | Offline tests | DONE | Full suite 55 tests pass (`QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests`), mocked provider only. |
 | Live acceptance | PENDING (user-authorized only) | No live OpenCode/Claude inference or PDF acceptance run during implementation. Pending: one `opencode run` live Stage 2 to confirm `--format json` output shape and the tool-free agent config against the real CLI. |
+
+### NDJSON adapter parse fix — 17 December 2026
+
+The one live run at 133eb3f returned valid model output but failed the review
+gate: `opencode run --format json` emits a newline-delimited stream of event
+objects, and `_extract_text` assumed a single JSON object. Fixed
+`backends/opencode.py:_extract_text` to parse the NDJSON stream and concatenate
+the ordered `text` events' `.part.text` (malformed/incomplete lines skipped,
+raw fallback and single-object shapes kept). Error handling, model restriction,
+usage accounting, process isolation and cancellation unchanged. Focused offline
+tests added (single/multiple text events, malformed+truncated streams, replay of
+the captured response). Replaying the captured live response
+(`out/vi-gpio/20261217-193922-3sm7wgly/attempt0.raw.txt`) through the normal
+parse → validate → LaTeX stages passes the review gate with zero errors and
+renders a PDF. The live-acceptance parsing item is now closed; a fresh live run
+remains the only unverified step.
