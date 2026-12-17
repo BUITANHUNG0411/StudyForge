@@ -32,22 +32,25 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   output, and the explanation of what to observe and why into one coherent
   practical step instead of mechanically fragmenting every command.
 - Mixed-OS tie-break (#12): if a Linux variant exists, emit only the Linux
-  variant; never keep a parallel Windows/MSYS/PowerShell/cmd variant. If only a
-  non-Linux variant exists, keep it as-is, mark it needs-verification, and do
-  NOT invent a Linux translation.
-- Missing output (#13): never fabricate a result.
-  - (a) If the source supplies no real output the command would produce, emit
-    the command with `"output": ""` with provenance source (rendered as no
-    output, explained in prose that the output is unavailable). Never emit
-    placeholder-only illustrative output or `<...>` template tokens such as
+  variant; never keep a parallel Windows/MSYS/PowerShell/cmd variant, and keep
+  the surrounding explanation consistent (do not refer to a dropped variant as
+  if it were present). If only a non-Linux variant exists, keep it as-is, mark
+  it needs-verification, and do NOT invent a Linux translation.
+- Missing output (#13): never fabricate a result; distinguish the two cases:
+  - (a) Output known empty: the source states the command is silent on success
+    (e.g. `mkdir`, `cp`, `gcc -E/-S/-c`, `ld`, `objcopy`). Use `"output": ""`,
+    `"output_state": "known_empty"`, provenance source; the renderer shows
+    "(no output)".
+  - (b) Output not provided by the source: use `"output": ""`,
+    `"output_state": "unknown"`, provenance source. The renderer shows a neutral
+    "run the command to see its output" line and never claims "no output". Never
+    emit placeholder-only illustrative output or `<...>` template tokens such as
     `<kích thước>` or `<ngày giờ>`. Only when the source itself describes a
     genuinely needed concrete result may you provide a clearly illustrative
     non-placeholder output with provenance = ai-generated and the unverified
     marker; never invent versions, absolute paths, timings, device IDs or other
-    exact values.
-  - (b) The command produces no stdout by nature (e.g. a GPIO write, `cp`,
-    `mkdir`): use `"output": ""` with provenance source. The renderer shows
-    "(no output)". Do not fabricate output or describe the effect as output.
+    exact values. The command itself produces no stdout by nature is case (a);
+    do not fabricate output or describe the effect as output.
 
 ### table
 - Keep reference/lookup tables whole: register/address maps, pinouts, bitfields,

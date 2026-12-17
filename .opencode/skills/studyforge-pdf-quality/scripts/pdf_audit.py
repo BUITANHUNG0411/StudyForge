@@ -262,9 +262,9 @@ def check_placeholders(pages, blocks):
         bad = []
         for b in blocks:
             if isinstance(b, dict) and b.get("type") == "terminal" and b.get("provenance") != "source" \
-                    and schema.is_placeholder_only_output(b.get("output", "")):
+                    and schema.has_placeholder_lines(b.get("output", "")):
                 bad.append(b.get("id"))
-        return {"ok": not bad, "placeholder_only_blocks": bad}
+        return {"ok": not bad, "placeholder_blocks": bad}
     bad_pages = []
     for page_no, text in enumerate(pages, 1):
         run = 0
@@ -280,6 +280,157 @@ def check_placeholders(pages, blocks):
             if run:
                 bad_pages.append(page_no)
     return {"ok": not bad_pages, "pages_with_placeholder_templates": sorted(set(bad_pages))}
+
+
+def check_no_output_claims(pages, blocks, lang):
+    labels = LABELS.get(lang or "vi", LABELS["en"])
+    out_label, in_label, no_out = norm(labels["output"]), norm(labels["input"]), norm(labels["no_output"])
+    panels = []
+    for page_no, text in enumerate(pages, 1):
+        lines = [norm(line) for line in text.splitlines()]
+        for idx, line in enumerate(lines):
+            if line != no_out:
+                continue
+            j = idx - 1
+            while j >= 0 and not lines[j]:
+                j -= 1
+            if j < 0 or lines[j] != out_label:
+                continue
+            k = j - 1
+            while k >= 0 and lines[k] != in_label and not lines[k].startswith(in_label + " ·"):
+                k -= 1
+            if k < 0:
+                continue
+            command_lines = []
+            for raw in (lines[pos] for pos in range(k + 1, j) if lines[pos]):
+                if command_lines and re.match(r"^[,;:]?\s*(?:→|↪)\s*", raw):
+                    command_lines[-1] += " " + re.sub(r"^[,;:]?\s*(?:→|↪)\s*", "", raw)
+                else:
+                    command_lines.append(raw)
+            command = "\n".join(command_lines)
+            panels.append({"page": page_no, "command": command})
+    false_panels = [panel for panel in panels
+                    if not schema.is_silent_on_success(panel["command"])]
+    problems = [{"page": p["page"], "command": p["command"][:80]} for p in false_panels]
+    return {"ok": not problems, "no_output_panels": len(panels),
+            "false_no_output_claims": len(false_panels), "problems": problems[:20]}
+
+
+def check_orphan_output_labels(pdf, lang):
+    labels = LABELS.get(lang or "vi", LABELS["en"])
+    output_label = norm(labels["output"])
+    illustrative = norm(labels["illustrative"])
+    xml = sh(["pdftotext", "-bbox-layout", str(pdf), "-"]).stdout
+    parsed = re.findall(r'<page width="[\d.]+" height="([\d.]+)">(.*?)</page>', xml, re.S)
+    problems = []
+    for page_no, (height, body) in enumerate(parsed, 1):
+        h = float(height)
+        lines = []
+        for m in re.finditer(r'<line xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">(.*?)</line>', body, re.S):
+            text = norm(" ".join(re.findall(r"<word[^>]*>([^<]*)</word>", m.group(3))))
+            if text and 0.07 * h <= float(m.group(1)) <= 0.93 * h:
+                lines.append((float(m.group(1)), text))
+        lines.sort(key=lambda item: item[0])
+        for idx, (_, text) in enumerate(lines):
+            if text == output_label or text.startswith(illustrative):
+                following = len(lines) - idx - 1
+                if following < 2:
+                    problems.append({"page": page_no, "label": text[:70],
+                                     "following_lines": following})
+    return {"ok": not problems, "problems": problems[:20]}
+
+
+def _prose_identifiers(blocks, source):
+    candidates = set()
+    texts = []
+    if blocks:
+        for b in blocks:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") in ("theory", "note") and isinstance(b.get("text"), str):
+                texts.append(b["text"])
+    elif source:
+        md = Path(source).read_text(encoding="utf-8")
+        fence = False
+        for line in md.splitlines():
+            stripped = line.strip()
+            if re.match(r"^(?:```|~~~)", stripped):
+                fence = not fence
+                continue
+            if not fence and not (stripped.startswith("|") and stripped.endswith("|")):
+                texts.append(line)
+    for text in texts:
+        for tok in re.findall(r"(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9]*(?:[._/][A-Za-z0-9_]+)+)", text):
+            if len(tok) < 8:
+                continue
+            if re.match(r"^(?:https?://|www\.)", tok, re.I) or re.match(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+/", tok, re.I):
+                continue
+            candidates.add(tok)
+    if blocks:
+        nonprose = []
+        for b in blocks:
+            if not isinstance(b, dict) or b.get("type") in ("theory", "note"):
+                continue
+            for key in ("text", "input", "output", "title", "caption"):
+                if isinstance(b.get(key), str):
+                    nonprose.append(b[key])
+            if b.get("type") == "table":
+                nonprose.extend(str(x) for x in b.get("header", []))
+                nonprose.extend(str(x) for row in b.get("rows", []) if isinstance(row, list) for x in row)
+        blob = "\n".join(nonprose)
+        candidates = {tok for tok in candidates if tok not in blob}
+    return sorted(candidates)
+
+
+def check_prose_identifier_splits(pages, raw_pages, blocks, source):
+    if not blocks and not source:
+        return {"ok": True, "skipped": "requires --blocks or --source"}
+    candidates = _prose_identifiers(blocks, source)
+    problems = []
+    for token in candidates:
+        found = False
+        for k in range(1, len(token)):
+            left, right = token[:k], token[k:]
+            if len(left) < 3 or len(right) < 3:
+                continue
+            pattern = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(left) + r"\s{1,40}" + re.escape(right) + r"(?![A-Za-z0-9_])")
+            for page_no, texts in enumerate(zip(pages, raw_pages), 1):
+                for text in texts:
+                    m = pattern.search(text)
+                    if m:
+                        problems.append({"identifier": token, "page": page_no,
+                                         "split": norm(m.group(0))[:80]})
+                        found = True
+                        break
+                if found:
+                    break
+            if found:
+                break
+    return {"ok": not problems, "prose_identifiers_checked": len(candidates), "problems": problems[:20]}
+
+
+DANGLING_OS_PHRASE = re.compile(
+    r"(?i)\b(?:hai|cả\s+hai|both|two)\s+(?:đường\s+dẫn|ví\s+dụ|biến\s+thể|paths?|variants?|examples?|OS\s+commands?|shell\s+commands?)\b")
+
+
+def check_dangling_os_prose(pages, blocks, source):
+    if not source:
+        return {"ok": True, "skipped": "requires --source"}
+    md = Path(source).read_text(encoding="utf-8")
+    source_has_nonlinux = bool(schema._NON_LINUX_CMD.search(md))
+    if blocks is not None:
+        has_nonlinux_block = any(
+            isinstance(b, dict) and b.get("type") == "terminal" and schema.is_non_linux_terminal(b)
+            for b in blocks)
+        sibling_dropped = source_has_nonlinux and not has_nonlinux_block
+    else:
+        sibling_dropped = source_has_nonlinux and not schema._NON_LINUX_CMD.search("\n".join(pages))
+    problems = []
+    if sibling_dropped:
+        for page_no, text in enumerate(pages, 1):
+            for m in DANGLING_OS_PHRASE.finditer(norm(text)):
+                problems.append({"page": page_no, "phrase": m.group(0)})
+    return {"ok": not problems, "sibling_variant_dropped": sibling_dropped, "problems": problems[:20]}
 
 
 def check_missing_glyphs(pdf_text):
@@ -552,15 +703,23 @@ def main(argv=None):
     raw_pages = sh(["pdftotext", "-raw", str(pdf), "-"]).stdout.split("\f")[:n_pages]
     raw_pages += [""] * (n_pages - len(raw_pages))
     full_text = "\n".join(pages)
+    lang = args.lang
+    if not lang:
+        sample = Path(args.source).read_text(encoding="utf-8") if args.source else full_text
+        lang = "vi" if len(schema._VI.findall(unicodedata.normalize("NFC", sample))) >= 5 else "en"
     checks = {
         "outline": check_outline(pdf, args.source, n_pages),
-        "localization": check_localization(full_text, blocks, args.lang, args.source),
+        "localization": check_localization(full_text, blocks, lang, args.source),
         "dash_ligatures": check_dashes(full_text, blocks, args.source),
         "identifier_splits": check_identifier_splits(pages, raw_pages, blocks, args.source),
+        "prose_identifier_splits": check_prose_identifier_splits(pages, raw_pages, blocks, args.source),
         "placeholders": check_placeholders(pages, blocks),
+        "no_output_claims": check_no_output_claims(pages, blocks, lang),
+        "orphan_output_labels": check_orphan_output_labels(pdf, lang),
         "missing_glyphs": check_missing_glyphs(full_text),
-        "fonts": check_fonts(pdf, args.lang),
+        "fonts": check_fonts(pdf, lang),
         "orphan_headings": check_orphans(pdf, args.source, pages),
+        "dangling_os_prose": check_dangling_os_prose(pages, blocks, args.source),
         "length": check_length(pdf, args.source, blocks, cfg),
         "contrast": check_contrast(pdf, cfg, pages, n_pages),
     }

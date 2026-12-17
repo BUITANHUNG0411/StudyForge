@@ -92,11 +92,19 @@ class NativeBoundary(unittest.TestCase):
         self.assertNotIn("''", escaped)
 
     def test_identifier_breaks_only_at_separator_boundaries(self):
-        from render.latex import esc_breakable
+        from render.latex import esc_breakable, inline
         broken = esc_breakable('MemorySections_Init project/src/Memory.c')
         self.assertIn(r'MemorySections\_\allowbreak{}Init', broken)
         self.assertNotIn(r'MemoryS\allowbreak', broken)
-        self.assertIn(r'project/\allowbreak{}src/\allowbreak{}Memory.\allowbreak{}c', broken)
+        self.assertIn(r'project/\allowbreak{}src/\allowbreak{}Memory.c', broken)
+        self.assertNotIn(r'Memory.\allowbreak{}c', broken)
+        underscores = esc_breakable('__data_load__')
+        self.assertNotIn(r'\_\allowbreak{}\_', underscores)
+        self.assertIn(r'\_\allowbreak{}data', underscores)
+        # Running prose/inline code never gets identifier break opportunities.
+        prose = inline('Run `MemorySections_Init` and project/src/Memory.c here')
+        self.assertNotIn(r'\allowbreak', prose)
+        self.assertNotIn(r'MemoryS\allowbreak', prose)
 
     def test_table_uses_one_family_and_escaped_identifiers(self):
         cfg = tomllib.loads((ROOT / 'config.toml').read_text())
@@ -133,6 +141,30 @@ class NativeBoundary(unittest.TestCase):
                    'input': 'cd "/c/project"', 'output': ''}
             tex = renderer.block(dict(win))
             self.assertIn('Cần kiểm chứng', tex)
+
+    def test_terminal_unknown_output_is_neutral_and_known_empty_says_no_output(self):
+        cfg = tomllib.loads((ROOT / 'config.toml').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            renderer = Renderer([], out, out, cfg, 'vi')
+            unknown = {'id': 'u', 'type': 'terminal', 'provenance': 'source', 'shell': 'sh',
+                       'input': 'pwd', 'output': '', 'output_state': 'unknown'}
+            tex = renderer.block(dict(unknown))
+            self.assertIn('Chạy lệnh để xem đầu ra', tex)
+            self.assertNotIn('(không có đầu ra)', tex)
+            self.assertNotIn(r'\sflabel{sfterminalout}', tex)
+            known = dict(unknown, id='k', input='mkdir -p build', output_state='known_empty')
+            tex = renderer.block(dict(known))
+            self.assertIn('(không có đầu ra)', tex)
+            self.assertIn(r'\sflabel{sfterminalout}', tex)
+            inferred = dict(unknown, id='i')
+            inferred.pop('output_state')
+            tex = renderer.block(dict(inferred))
+            self.assertIn('Chạy lệnh để xem đầu ra', tex)
+            self.assertNotIn('(không có đầu ra)', tex)
+            inferred_known = dict(inferred, input='mkdir -p build')
+            tex = renderer.block(dict(inferred_known))
+            self.assertIn('(không có đầu ra)', tex)
 
     def test_code_header_hides_redundant_lesson_source_label(self):
         cfg = tomllib.loads((ROOT / 'config.toml').read_text())

@@ -45,11 +45,17 @@ class ReplayCToElf(unittest.TestCase):
         self.assertTrue(any(schema.is_non_linux_terminal(b) for b in parsed
                             if b.get("type") == "terminal" and b.get("id") == "b005"))
         blocks = schema.sanitize_blocks(parsed)
-        # Deterministic fixes: 1 non-Linux variant dropped; placeholder-only AI outputs stripped.
+        # Deterministic fixes: 1 non-Linux variant dropped; placeholder-only lines removed.
         self.assertEqual(len(blocks), 175)
         self.assertFalse(any(b.get("id") == "b005" for b in blocks))
-        self.assertFalse(any(schema.is_placeholder_only_output(b.get("output", "")) for b in blocks
+        self.assertFalse(any(schema.has_placeholder_lines(b.get("output", "")) for b in blocks
                              if b.get("type") == "terminal" and b.get("provenance") != "source"))
+        known_empty = [b for b in blocks if b.get("type") == "terminal" and b.get("output_state") == "known_empty"]
+        unknown = [b for b in blocks if b.get("type") == "terminal" and b.get("output_state") == "unknown"]
+        self.assertEqual(len(known_empty), 11)
+        self.assertEqual(len(unknown), 25)
+        self.assertTrue(all(schema.is_silent_on_success(b["input"]) for b in known_empty))
+        self.assertTrue(any("pwd" in b["input"] for b in unknown))
         self.assertEqual(schema.validate(blocks, FIXTURE / "lesson", self.lesson.sources), [])
         self.assertEqual(schema.check_heading_order(blocks, self.lesson.sources[self.lesson.path.name]), [])
         with __import__("tempfile").TemporaryDirectory() as directory:
@@ -86,6 +92,14 @@ class ReplayCToElf(unittest.TestCase):
             non_source = sum(1 for b in blocks if b["provenance"] != "source")
             self.assertGreaterEqual(full.count("Do AI tạo, chưa kiểm chứng"), non_source)
             self.assertNotIn("AI-generated", full)
+            # Known-empty vs unknown terminal output truthfulness.
+            self.assertEqual(full.count("(không có đầu ra)"), len(known_empty))
+            self.assertEqual(full.count("Chạy lệnh để xem đầu ra"), len(unknown))
+            for placeholder in ("<kích thước>", "<phiên bản", "<nạp ELF vào Flash>"):
+                self.assertNotIn(placeholder, full)
+            self.assertIn("$1 = 0x1234a55a", full)
+            self.assertNotRegex(full, r"DataOk/\s+BssOk")
+            self.assertNotRegex(full, r"project/build/flash/\s+Memory\.s")
             # D5/D6/D10/D7 regressions visible in rendered text.
             self.assertNotIn("–gc-sections", full)
             self.assertIn("--gc-sections", full)
@@ -107,6 +121,7 @@ class ReplayCToElf(unittest.TestCase):
             self.assertIn("vspace=0pt", tex)
             self.assertIn("top=2pt,bottom=3pt", tex)
             self.assertIn("commandchars=\\\\\\{\\}", tex)
+            self.assertIn(r"\newcommand{\sflabel}[2]{\par\Needspace{3\baselineskip}", tex)
             self.assertGreaterEqual(tex.count("after skip=0.8em"), 2)
             cols = sorted((out / "tex").glob("block*_out.txt.col"))
             self.assertGreaterEqual(len(cols), 2)

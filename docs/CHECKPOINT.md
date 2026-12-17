@@ -1,5 +1,67 @@
 # StudyForge checkpoint — 18 December 2026
 
+## PDF quality V5 follow-up — truthful output states, mixed-output cleanup, label/pagination and prose-break fixes (base 5fc4062)
+
+- **Evidence and confirmed defects in `out/replay-c-to-elf-v5/lesson.pdf`:**
+  36 "(no output)" panels, of which 25 came from stripped placeholder-only AI
+  outputs and falsely claimed commands such as `pwd`, `ls -l`, `--version`,
+  `nm`, `readelf`, `objdump -h`, `info files`, `x/wx` print nothing; 5 mixed AI
+  outputs still carried `<...>` template lines beside real values; output labels
+  at pp.11/20/38 had fewer than two following lines (printed p.35 = PDF p.38
+  label alone); prose had identifier splits at `/` boundaries
+  (`project/ build/...`, `DataOk/ BssOk/...`); dropping MSYS2 b005 leaves
+  "Hai đường dẫn trên…" prose in section 1.
+- **Contract/validation/prompt v6 update:** `terminal` gains optional
+  `output_state` (`known_empty` only for silent-on-success allowlist
+  mkdir/cp/gcc -E/-S/-c/ld/objcopy; `unknown` when source omitted output and
+  rendered neutrally, never "(no output)" and never labelled source). Prompt v6
+  preamble, `CLAUDE.md`, `profiles/coding.md`, `schema.SCHEMA_TEXT` and
+  `docs/schema.md`/`flow.md`/`render.md`/rules updated; `sanitize_blocks` drops
+  placeholder lines from AI outputs while keeping real values (empty remainder
+  becomes `unknown` source) and normalizes legacy empty output states;
+  `validate` rejects placeholder template lines, non-silent `known_empty` and
+  states with non-empty output.
+- **Renderer:** unknown outputs show localized `Chạy lệnh để xem đầu ra` (no
+  output label); known-empty keeps `(không có đầu ra)`; `\sflabel` reserves
+  `\Needspace{3\baselineskip}` so input/output labels keep at least two following
+  lines; identifier break opportunities are restricted to narrow table cells
+  (`_ . /` only, never between two underscores or before a file extension),
+  removed from prose/headings/captions/inline code, with `\emergencystretch=8em`
+  absorbing long prose identifiers without mid-token breaks or overfull boxes.
+- **Audit/skill updates:** `pdf_audit.py` adds `no_output_claims` (counts false
+  "(no output)" panels outside the allowlist), `orphan_output_labels`
+  (<2 following lines), `prose_identifier_splits`, `dangling_os_prose` (flags
+  sibling-variant phrase patterns when source had a non-Linux variant but block
+  list dropped it), and rejects any placeholder template line in AI outputs.
+  `references/defects.md` records D12–D16, including D16 as an open
+  live-acceptance check; `references/checklist.md` updated.
+- **Offline replay v6:** `out/replay-c-to-elf-v6/lesson.pdf` — 43 pages,
+  407,128 bytes, 175 blocks/manifest entries, 11 known-empty + 25 unknown
+  terminal states, 0 placeholder template lines, 0 false no-output claims, 0
+  orphan output labels, 0 prose identifier splits, 0 LaTeX errors/overfull/missing
+  characters, 0 warnings, 68 bookmarks matching 68 source headings. Saved audit
+  reports: `out/pdf-audit-v5-before.json` (old v5: failures include
+  `prose_identifier_splits`, `placeholders`, `no_output_claims` 36 panels /
+  24 outside the command allowlist, `orphan_output_labels` 3,
+  `dangling_os_prose`, `length`) and `out/replay-c-to-elf-v6/pdf-audit.json`
+  (only `dangling_os_prose` and `length` remain, both expected for captured
+  pre-v6 fixture content).
+- **Visual review:** one focused round on contact sheet + full-res pages
+  inspected natively; v6 evidence stored under `docs/screenshots/pdf-quality-v6/`
+  (cover, TOC, unknown/known-empty terminal pages, mixed-output page, diagram
+  pages, continuation page, appendix). No visual defects introduced; no renderer
+  rewrite of dangling source prose.
+- **Verification:** `compileall` passed; `pipeline.doctor` 20/20 OK; `qmllint`
+  clean; focused `test_validation`+`test_renderer`+`test_replay`+`test_pdf_audit`
+  passed; full offline suite
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+  → **103 tests passed**. No live provider request, fallback model, nested AI
+  session or historical `out/` overwrite occurred.
+- **Open live-acceptance gaps:** prompt v6 editorial length (replay still 0.933
+  > 0.75) and dangling sibling-variant prose ("Hai đường dẫn trên") require an
+  explicitly authorized live generation. Prepared command (not executed):
+  `.venv/bin/python -m pipeline.run tests/fixtures/c_to_elf/lesson/BAI_02_C_TO_ELF.md`.
+
 ## PDF quality skill, prompt v6 and V5 hardening (base fd6fdef)
 
 - **Evidence identified:** `out/replay-c-to-elf-v4-before/lesson.pdf` — 47 pages,

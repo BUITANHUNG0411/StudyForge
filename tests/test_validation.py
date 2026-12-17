@@ -83,7 +83,13 @@ class HeadingSchema(unittest.TestCase):
         self.assertIn("never invent headings", schema.SCHEMA_TEXT)
         self.assertIn("Never fabricate a missing result", schema.SCHEMA_TEXT)
         self.assertIn("placeholder-only", schema.SCHEMA_TEXT)
+        self.assertIn("output_state", schema.SCHEMA_TEXT)
+        self.assertIn("known_empty", schema.SCHEMA_TEXT)
+        self.assertIn("unknown", schema.SCHEMA_TEXT)
         self.assertIn("Mixed-OS tie-break", schema.SCHEMA_TEXT)
+        self.assertIn("output_state", stages.TEACHING_PREAMBLE)
+        self.assertIn("known_empty", stages.TEACHING_PREAMBLE)
+        self.assertIn("unknown", stages.TEACHING_PREAMBLE)
         # Editorial budget comes from config.toml and names the measurable target.
         import tomllib
         from pathlib import Path
@@ -101,7 +107,7 @@ class HeadingSchema(unittest.TestCase):
 
 
 class SanitizeBlocks(unittest.TestCase):
-    SRC2 = {"lesson.md": "# T\n```sh\nmkdir -p build\ncd \"$HOME/proj\"\ncd \"/c/proj\"\n```\n"}
+    SRC2 = {"lesson.md": "# T\n```sh\nmkdir -p build\npwd\ncd \"$HOME/proj\"\ncd \"/c/proj\"\n```\n"}
 
     def test_placeholder_only_ai_output_is_stripped_and_rejected_raw(self):
         b = {"id": "t", "type": "terminal", "provenance": "ai-generated", "shell": "sh",
@@ -110,10 +116,47 @@ class SanitizeBlocks(unittest.TestCase):
         clean = schema.sanitize_blocks([b])
         self.assertEqual(clean[0]["output"], "")
         self.assertEqual(clean[0]["provenance"], "source")
+        self.assertEqual(clean[0]["output_state"], "unknown")
         self.assertEqual(schema.validate(clean, Path("."), self.SRC2), [])
         real = dict(b, output="1\n2")
         self.assertEqual(schema.validate([real], Path("."), self.SRC2), [])
         self.assertEqual(schema.sanitize_blocks([real])[0]["output"], "1\n2")
+
+    def test_mixed_ai_output_drops_placeholder_lines_and_keeps_real_values(self):
+        b = {"id": "t", "type": "terminal", "provenance": "ai-generated", "shell": "sh",
+             "input": "mkdir -p build", "output": "<nạp ELF vào Flash>\n$1 = 0x1234\n<dừng lại>"}
+        self.assertTrue(any("placeholder-only" in e for e in schema.validate([b], Path("."), self.SRC2)))
+        clean = schema.sanitize_blocks([b])
+        self.assertEqual(clean[0]["output"], "$1 = 0x1234")
+        self.assertEqual(clean[0]["provenance"], "ai-generated")
+        self.assertEqual(schema.validate(clean, Path("."), self.SRC2), [])
+        only_tags = dict(b, output="<nạp ELF vào Flash>\n<dừng lại>")
+        unknown = schema.sanitize_blocks([only_tags])[0]
+        self.assertEqual((unknown["output"], unknown["output_state"], unknown["provenance"]),
+                         ("", "unknown", "source"))
+
+    def test_known_empty_allowlist_and_unknown_output_states(self):
+        for command in ("mkdir -p build", "cp a b", "arm-none-eabi-gcc -E a.c -o a.i",
+                        "arm-none-eabi-gcc -S a.i -o a.s", "arm-none-eabi-gcc -c a.s -o a.o",
+                        "arm-none-eabi-ld -T a.ld a.o -o a.elf", "arm-none-eabi-objcopy -O binary a.elf a.bin"):
+            self.assertTrue(schema.is_silent_on_success(command), command)
+        for command in ("pwd", "ls -l a", "arm-none-eabi-gcc --version", "nm a.o",
+                        "readelf -h a.elf", "objdump -h a.o", "openocd -f a.cfg"):
+            self.assertFalse(schema.is_silent_on_success(command), command)
+        base = {"id": "k", "type": "terminal", "provenance": "source", "shell": "sh",
+                "input": "mkdir -p build", "output": ""}
+        known = dict(base, output_state="known_empty")
+        self.assertEqual(schema.validate([known], Path("."), self.SRC2), [])
+        bad_known = dict(base, input="pwd", output_state="known_empty")
+        self.assertTrue(any("known_empty" in e for e in schema.validate([bad_known], Path("."), self.SRC2)))
+        unknown = dict(base, input="pwd", output_state="unknown")
+        self.assertEqual(schema.validate([unknown], Path("."), self.SRC2), [])
+        self.assertTrue(any("output_state" in e for e in schema.validate(
+            [dict(base, output="x", output_state="unknown")], Path("."), self.SRC2)))
+        inferred = schema.sanitize_blocks([dict(base)])[0]
+        self.assertEqual(inferred["output_state"], "known_empty")
+        inferred_unknown = schema.sanitize_blocks([dict(base, input="pwd")])[0]
+        self.assertEqual(inferred_unknown["output_state"], "unknown")
 
     def test_non_linux_variant_dropped_when_linux_exists_but_flagged_raw(self):
         linux = {"id": "l", "type": "terminal", "provenance": "source", "shell": "sh",

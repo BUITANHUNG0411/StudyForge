@@ -11,7 +11,7 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 | `heading` | `title` (exact source heading, provenance `source` only; no body) |
 | `theory`, `note` | text (inline Markdown subset, see `render.md`) |
 | `code` | `lang`, `source_file`, `text` |
-| `terminal` | `shell`, `input`, `output` (string; `""` allowed when the command prints nothing, then provenance is `source` and the renderer shows "(no output)"). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; the renderer shows the unverified marker on the generated output part only |
+| `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; the renderer shows the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success (mkdir, cp, gcc -E/-S/-c, ld, objcopy) and renders "(no output)"; `unknown` means the source did not provide output and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source |
 | `table` | header + rows |
 | `diagram` | `kind`, non-empty `caption`, see below |
 
@@ -25,11 +25,11 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 
 ## Provenance (finding 15)
 
-Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table (`render.latex.LABELS`) and shows one localized marker string per lesson language: "AI-generated, unverified" (English) / "Do AI tạo, chưa kiểm chứng" (Vietnamese); mixed-language badges are forbidden. A test fails if any non-`source` block renders without its marker in the PDF. Terminal provenance is split by construction: `input` is always verbatim source (validated independently of block provenance), block `provenance` describes the output, and the renderer places the marker on the output label (`Ví dụ minh họa, chưa chạy · <marker>`) rather than the terminal header, so a verbatim source command is not badged because its illustrative output is AI-generated. Unverified content stays unmistakable.
+Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table (`render.latex.LABELS`) and shows one localized marker string per lesson language: "AI-generated, unverified" (English) / "Do AI tạo, chưa kiểm chứng" (Vietnamese); mixed-language badges are forbidden. A test fails if any non-`source` block renders without its marker in the PDF. Terminal provenance is split by construction: `input` is always verbatim source (validated independently of block provenance), block `provenance` describes the output, and the renderer places the marker on the output label (`Ví dụ minh họa, chưa chạy · <marker>`) rather than the terminal header, so a verbatim source command is not badged because its illustrative output is AI-generated. Empty terminal output must carry no source claim unless explicitly `known_empty`; `unknown` output is neither labelled source nor rendered as "(no output)". Unverified content stays unmistakable.
 
 ## Verbatim code check (finding 16)
 
-Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Mismatch = gate failure. Terminal `input` from the source is checked the same way. Missing source output must stay empty with provenance `source`; never emit placeholder-only illustrative output or `<...>` template tokens. When the source has both a Linux and a Windows/MSYS/PowerShell/cmd variant, only the Linux variant is kept (deterministic sanitization drops non-Linux variants when a Linux variant exists, and raw validation flags them); a non-Linux-only source command is preserved verbatim and displays “Needs verification” independently of its provenance. AI-generated terminal `output` is exempt from verbatim matching but must carry `ai-generated` provenance and a visible marker.
+Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Mismatch = gate failure. Terminal `input` from the source is checked the same way. Missing source output is represented explicitly: `output_state: "known_empty"` only for a silent-on-success command (allowlist checked; `mkdir`, `cp`, `gcc -E/-S/-c`, `ld`, `objcopy`), otherwise `output_state: "unknown"` with empty output and provenance `source`; never emit placeholder-only illustrative output or `<...>` template tokens. When the source has both a Linux and a Windows/MSYS/PowerShell/cmd variant, only the Linux variant is kept (deterministic sanitization drops non-Linux variants when a Linux variant exists, and raw validation flags them); a non-Linux-only source command is preserved verbatim and displays “Needs verification” independently of its provenance. AI-generated terminal `output` is exempt from verbatim matching but must carry `ai-generated` provenance and a visible marker; placeholder template lines inside AI outputs are dropped from real values by sanitization (or the output becomes `unknown` when nothing real remains).
 
 ## What "validate" checks (finding 18)
 
@@ -44,11 +44,14 @@ Semantic:
 - Source heading order is preserved in block order.
 - Every source heading hierarchy may be preserved with exact `title`/`level` metadata; a `heading` block represents a parent source heading that owns no direct body content. `heading` blocks must be `source` and carry no body; unknown/out-of-order source titles fail. The deterministic pipeline source outline supplies level lookup for older blocks without mutating them.
 - Output language matches the source (no translation).
-- Terminal outputs reject placeholder-only illustrative templates; non-Linux
-  OS variants are rejected when a Linux variant exists. `schema.sanitize_blocks`
-  runs before validation in the pipeline/replay path and strips placeholder-only
-  AI outputs to `output=""`/`source`, or drops non-Linux variants when Linux
-  exists, without another AI request.
+- Terminal outputs reject placeholder template lines; `output_state` is only
+  valid with empty output and `known_empty` requires a silent-on-success command;
+  non-Linux OS variants are rejected when a Linux variant exists.
+  `schema.sanitize_blocks` runs before validation in the pipeline/replay path and
+  drops placeholder lines from AI outputs (real values kept; empty remainder
+  becomes `unknown`), or drops non-Linux variants when Linux exists, without
+  another AI request. A dangling-prose phrase referring to a dropped sibling OS
+  variant is a live-acceptance check because the renderer does not rewrite prose.
 
 ## Strict JSON envelope (prompt v6)
 

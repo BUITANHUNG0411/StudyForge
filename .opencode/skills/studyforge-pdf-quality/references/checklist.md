@@ -23,6 +23,8 @@ not a replacement for those files.
       page numbering cover unnumbered, contents roman, body arabic.
 - [ ] Consistent spacing after terminal/code panels; short tables stay together,
       long tables repeat headers; no overfull hbox or clipped cell text.
+- [ ] Input/output labels keep at least two following lines (`\Needspace{3\baselineskip}`);
+      no label sits alone at a page bottom (audit `orphan_output_labels`).
 - [ ] Terminal/code continuation pages keep panel background and readable foreground
       colour on every line, plus localized `(tiếp theo)`/`(continued)` labels.
 - [ ] Contrast on rendered terminal/code regions, including continuation pages,
@@ -32,10 +34,18 @@ not a replacement for those files.
 
 - [ ] `.txt` code artifacts remain byte-identical to validated blocks; whitespace and
       non-verbatim formatting are not mutated; long content breaks safely.
-- [ ] Terminal input is verbatim source; missing output uses empty output with
-      provenance `source`; placeholder-only illustrative outputs never render.
+- [ ] Terminal input is verbatim source. Output state is truthful: `known_empty`
+      (silent-on-success allowlist: mkdir, cp, gcc -E/-S/-c, ld, objcopy) shows
+      "(no output)"; `unknown` (source omitted output) shows a neutral
+      "Chạy lệnh để xem đầu ra"/"Run the command to see its output" line and no output
+      label. Audit `no_output_claims` reports 0 false "(no output)" panels not in the
+      allowlist; placeholder template lines never render inside AI outputs (real values
+      kept; empty remainder becomes `unknown`).
 - [ ] Mixed-OS source with a Linux variant keeps only Linux; a non-Linux-only variant
       stays verbatim and is visibly marked `Cần kiểm chứng`/`Needs verification`.
+      Audit `dangling_os_prose` flags prose referring to a dropped sibling variant
+      (e.g. "Hai đường dẫn trên"); renderer never rewrites prose, so this is a
+      live-acceptance check.
 - [ ] Split terminal provenance: input is source-verified; the unverified marker is on
       the generated output part only (illustrative label + marker), not the header.
 - [ ] One fully localized marker string per lesson language from `LABELS`:
@@ -46,8 +56,11 @@ not a replacement for those files.
 
 - [ ] All non-verbatim text (prose, tables, captions, headings, TOC, bookmarks) escapes
       TeX specials and breaks `--`/`---`/quote ligatures so `--gc-sections` survives.
-- [ ] Identifier breaks occur only at `_`, `.` or `/` boundaries; never mid-token.
-      Column widths reserve room for the longest allowed segment (no clipping/overfull).
+- [ ] Identifier breaks at `_`, `.` or `/` occur only inside narrow table cells; never
+      in running prose, headings, captions or inline code in prose; never mid-token,
+      never between two underscores and never before a file extension. Column widths
+      reserve room for the longest allowed segment (no clipping/overfull). Audit
+      `prose_identifier_splits` reports no prose split.
 - [ ] Diagram source assets remain untouched; render copies use semantic palette tokens;
       captions stay with figures; failed diagrams degrade to captioned placeholders.
 - [ ] SVG diagram text extraction: current rsvg-convert output embeds non-Latin
@@ -73,11 +86,14 @@ not a replacement for those files.
 
 - [ ] Before/after `scripts/pdf_audit.py` JSON reports saved (old evidence in a new
       file, new replay in its own directory), with known non-blocking gap documented.
-- [ ] Recorded-fixture replay rendered to a new `out/replay-c-to-elf-v5/` directory:
+- [ ] Recorded-fixture replay rendered to a new `out/replay-c-to-elf-v6/` directory:
       no live request; 0 LaTeX errors/overfull/missing glyphs; manifest/block parity;
       byte-identical code artifacts; canonical outline/bookmarks; localized marker count
-      meets non-source block count; 0 placeholder-only outputs; 0 non-Linux variants when
-      Linux exists; no orphan headings; diagram text extractable.
+      meets non-source block count; 0 placeholder template lines; 0 false "(no output)"
+      panels outside the silent-on-success allowlist; 0 orphan output labels; 0 prose
+      identifier splits; 0 non-Linux variants when Linux exists; no orphan headings;
+      diagram text extractable. Known offline gaps remain explicit (length ratio on
+      captured pre-v6 blocks; dangling OS prose phrase flagged by audit for live check).
 - [ ] Native-vision review completed on contact sheet plus representative full-resolution
       pages (cover, TOC, first terminal, terminal continuation, long table, each diagram,
       former orphan-heading equivalents, appendix), within max three correction rounds.

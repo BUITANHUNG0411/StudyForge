@@ -18,15 +18,16 @@
   requested/actual model, pipeline requests, auxiliary requests (`unknown` when
   unreported), tokens, elapsed time and reported cost are displayed. Fields
   absent from OpenCode events remain `unknown` and are never simulated.
-- **PDF v6 live teaching-quality / length acceptance:** prompt v6, editorial
-  budget threshold (`[flow].prose_ratio_max = 0.75`), validation sanitization and
-  V4 renderer fixes are verified offline against the captured C-to-ELF fixture
-  (`out/replay-c-to-elf-v5/`, 43 pages; audit passes all checks except length
-  0.933 because captured pre-v6 blocks are still near-transcription). Five
-  captured mixed outputs also retain some placeholder lines alongside real
-  values; only placeholder-only outputs were stripped. Live prompt v6 editorial
-  quality and D1 length acceptance require a separately authorized live
-  generation (prepared command in `docs/CHECKPOINT.md`, not executed).
+- **PDF v6 live teaching-quality / length / dangling-OS-prose acceptance:**
+  prompt v6, editorial budget threshold (`[flow].prose_ratio_max = 0.75`),
+  validation sanitization and renderer fixes are verified offline against the
+  captured C-to-ELF fixture (`out/replay-c-to-elf-v6/`, 43 pages, 407,128 bytes;
+  audit passes all checks except length 0.933 because captured pre-v6 blocks are
+  still near-transcription, and `dangling_os_prose` because source-prose
+  "Hai đường dẫn trên…" still refers to the dropped MSYS2 variant). The renderer
+  does not rewrite prose; an authorized live generation must verify prompt v6
+  removes both the editorial excess and dangling sibling-variant references
+  (prepared command in `docs/CHECKPOINT.md`, not executed).
 - **Desktop physical acceptance:** offscreen Qt screenshots and real mouse-drag splitter tests cover layout/state; physical KDE Wayland dialog/drop/fractional-scaling checks remain open.
 - **Deferred product features:** public GitHub input, automatic subject detection,
   additional subject profiles beyond `coding`, large-lesson splitting, caching,

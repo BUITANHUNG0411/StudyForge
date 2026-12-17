@@ -21,6 +21,7 @@ LABELS = {
         "input": "Lệnh",
         "output": "Đầu ra",
         "no_output": "(không có đầu ra)",
+        "unknown_output": "Chạy lệnh để xem đầu ra",
         "continued": "tiếp theo",
         "needs_verification": "Cần kiểm chứng",
         "note": "Ghi chú",
@@ -38,6 +39,7 @@ LABELS = {
         "input": "Input",
         "output": "Output",
         "no_output": "(no output)",
+        "unknown_output": "Run the command to see its output",
         "continued": "continued",
         "needs_verification": "Needs verification",
         "note": "Note",
@@ -99,14 +101,36 @@ def esc_text(s):
     return "".join(out)
 
 
-def esc_breakable(s):
-    """Escape text and allow breaks only at _ . / boundaries, never mid-token."""
-    out, start = [], 0
+def _break_positions(s):
+    """Allowed narrow-table break positions (after _ / .), never between
+    underscores and never before a file extension."""
+    positions = []
     for idx, c in enumerate(s):
-        if c in "_./" and idx + 1 < len(s) and not s[idx + 1].isspace():
-            out.append(esc_text(s[start:idx + 1]))
-            out.append(r"\allowbreak{}")
-            start = idx + 1
+        if idx + 1 >= len(s) or s[idx + 1].isspace():
+            continue
+        if c == "/":
+            positions.append(idx)
+        elif c == "_":
+            if s[idx + 1] != "_":
+                positions.append(idx)
+        elif c == ".":
+            end = idx + 1
+            while end < len(s) and not s[end].isspace():
+                end += 1
+            rest = s[idx + 1:end]
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,4}[.,;:)\]}\"']*", rest):
+                positions.append(idx)
+    return positions
+
+
+def esc_breakable(s):
+    """Escape text for narrow table cells and allow breaks only at _ . / boundaries
+    (never mid-token, between underscores, or before a file extension)."""
+    out, start = [], 0
+    for idx in _break_positions(s):
+        out.append(esc_text(s[start:idx + 1]))
+        out.append(r"\allowbreak{}")
+        start = idx + 1
     if start < len(s):
         out.append(esc_text(s[start:]))
     return "".join(out)
@@ -144,7 +168,7 @@ def inline(s, breakable=False):
             out.append(esc_breakable(s[pos:m.start()]) if breakable else esc_text(s[pos:m.start()]))
         part = m.group(0)
         if part.startswith("`") and part.endswith("`") and len(part) > 2:
-            out.append(r"\texttt{" + esc_breakable(part[1:-1]) + "}")
+            out.append(r"\texttt{" + (esc_breakable(part[1:-1]) if breakable else esc_text(part[1:-1])) + "}")
         elif part.startswith("**") and part.endswith("**") and len(part) > 4:
             out.append(r"\textbf{" + inline(part[2:-2], breakable=breakable) + "}")
         elif part.startswith("*") and part.endswith("*") and len(part) > 2:
@@ -495,7 +519,7 @@ class Renderer:
         title = esc_text(self.labels["placeholder"])
         if b.get("provenance", "source") != "source":
             title += r" \textperiodcentered\ " + self.marker()
-        caption = inline(b.get("caption", ""), breakable=True)
+        caption = inline(b.get("caption", ""))
         reason = esc_text(why)
         return (r"\begin{sfplaceholderbox}{" + title + "}\n"
                 + r"\textbf{" + caption + r"}\par\smallskip" + "\n"
@@ -542,7 +566,7 @@ class Renderer:
             marker = (self.marker()) if b.get("provenance", "source") != "source" else ""
             return (r"\begin{figure}[H]\centering" + "\n"
                     + r"\fcolorbox{sfborder}{sfpaper}{\includegraphics[width=0.95\linewidth,height=0.46\textheight,keepaspectratio]{" + dst.name + "}}" + "\n"
-                    + r"\caption*{\textcolor{sfheading}{" + inline(b["caption"], breakable=True) + "}}" + "\n"
+                    + r"\caption*{\textcolor{sfheading}{" + inline(b["caption"]) + "}}" + "\n"
                     + (marker + r"\par" + "\n" if marker else "")
                     + r"\end{figure}" + "\n")
         # tikz: compile in isolation so one bad diagram cannot fail the build
@@ -568,7 +592,7 @@ class Renderer:
         marker = (self.marker()) if b.get("provenance", "source") != "source" else ""
         return (r"\begin{figure}[H]\centering" + "\n"
                 + r"\includegraphics[width=0.95\linewidth,height=0.46\textheight,keepaspectratio]{tikz_" + b["id"] + r"/d.pdf}" + "\n"
-                + r"\caption*{\textcolor{sfheading}{" + inline(b["caption"], breakable=True) + "}}" + "\n"
+                + r"\caption*{\textcolor{sfheading}{" + inline(b["caption"]) + "}}" + "\n"
                 + (marker + r"\par" + "\n" if marker else "") + r"\end{figure}" + "\n")
 
     _TOC_BY_LEVEL = {1: "chapter", 2: "section", 3: "subsection", 4: "subsubsection", 5: "paragraph", 6: "subparagraph"}
@@ -599,7 +623,7 @@ class Renderer:
         source_level = max(1, min(6, int(source_level)))
         self._heading_counter += 1
         self._current_level = source_level
-        formatted = inline(title, breakable=True)
+        formatted = inline(title)
         plain_esc = esc(plain)
         toc = self._TOC_BY_LEVEL[source_level]
         need = max(2, min(18, int(need_lines)))
@@ -650,8 +674,8 @@ class Renderer:
             longest = 1
             for value in values:
                 for token in re.findall(r"\S+", value):
-                    for piece in re.split(r"(?<=[_./])", token):
-                        longest = max(longest, len(piece))
+                    cuts = [-1] + _break_positions(token) + [len(token) - 1]
+                    longest = max(longest, max(cuts[i + 1] - cuts[i] for i in range(len(cuts) - 1)))
             maxsegs.append(longest)
         weights = [max(9, min(64, ml)) for ml in maxlens]
         fracs = [w / sum(weights) for w in weights]
@@ -744,7 +768,17 @@ class Renderer:
             s += r"\end{" + env + "}" + "\n"
         elif t == "terminal":
             shell = str(b.get("shell", ""))
-            total_lines = len(str(b.get("input", "")).splitlines()) + len(str(b.get("output", "")).splitlines())
+            output = str(b.get("output", ""))
+            state = b.get("output_state")
+            if output.strip():
+                out_state = "provided"
+            elif state in schema.OUTPUT_STATES:
+                out_state = state
+            elif b["provenance"] == "source" and schema.is_silent_on_success(b.get("input", "")):
+                out_state = "known_empty"
+            else:
+                out_state = "unknown"
+            total_lines = len(str(b.get("input", "")).splitlines()) + len(output.splitlines())
             env = "sfterminalbox" if total_lines > 12 else "sfterminalboxu"
             generated = b["provenance"] != "source"
             header = esc_text(shell) if shell.strip() else esc_text(self.labels["terminal"])
@@ -755,14 +789,17 @@ class Renderer:
             s += r"\sflabel{sfterminalcmd}{" + input_label + "}\n"
             s += self.listing(f"{b['id']}_in.txt", b["input"], color="sfterminalcmd")
             s += r"\par\vspace{2.5pt}\noindent{\color{sfterminalout!35}\rule{\linewidth}{0.35pt}}\par\vspace{2.5pt}" + "\n"
-            out_label = esc_text(self.labels["illustrative"] if generated else self.labels["output"])
-            if generated:
-                out_label += r" \textperiodcentered\ " + self.marker(dark=True)
-            s += r"\sflabel{sfterminalout}{" + out_label + "}\n"
-            if b["output"].strip():
-                s += self.listing(f"{b['id']}_out.txt", b["output"], color="sfterminalout")
+            if out_state == "unknown":
+                s += r"{\sffamily\small\color{sfterminalout}" + esc_text(self.labels["unknown_output"]) + "}\n"
             else:
-                s += r"{\sffamily\small\color{sfterminalout}" + esc_text(self.labels["no_output"]) + "}\n"
+                out_label = esc_text(self.labels["illustrative"] if generated else self.labels["output"])
+                if generated:
+                    out_label += r" \textperiodcentered\ " + self.marker(dark=True)
+                s += r"\sflabel{sfterminalout}{" + out_label + "}\n"
+                if out_state == "known_empty":
+                    s += r"{\sffamily\small\color{sfterminalout}" + esc_text(self.labels["no_output"]) + "}\n"
+                else:
+                    s += self.listing(f"{b['id']}_out.txt", output, color="sfterminalout")
             s += r"\end{" + env + "}" + "\n"
         elif t == "table":
             s += self._table(b)
@@ -828,7 +865,7 @@ class Renderer:
         source_box = ""
         if self.source_file:
             source_line = (r"{\sffamily\small\color{sfmuted}" + esc_text(labels["source_file"]) + r":\quad"
-                           + r"{\ttfamily\color{sfheading}" + esc_breakable(self.source_file) + r"}}\par")
+                           + r"{\ttfamily\color{sfheading}" + esc_text(self.source_file) + r"}}\par")
             source_box = (r"\noindent\begin{tcolorbox}[colback=sfcodebg,colframe=sfcodebg,boxrule=0pt,arc=2pt,"
                           r"left=8pt,right=8pt,top=5pt,bottom=5pt,width=\linewidth]" + "\n" + source_line
                           + "\n" + r"\end{tcolorbox}")
@@ -851,11 +888,11 @@ class Renderer:
   bookmarksdepth=5,bookmarksopen=true,pdftitle={@@PDFTITLE@@},pdfcreator={StudyForge}}
 \renewcommand{\contentsname}{@@CONTENTS@@}
 \renewcommand{\baselinestretch}{1.1}
-\setlength{\parindent}{0pt}\setlength{\parskip}{0.54em}\tolerance=2000\setlength{\emergencystretch}{3em}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.54em}\tolerance=2000\setlength{\emergencystretch}{8em}
 \clubpenalty=1000\widowpenalty=1000\displaywidowpenalty=1000\raggedbottom
 \captionsetup{font={small},textfont={color=sfheading},justification=centering,skip=6pt,labelformat=empty}
 \fvset{fontsize=\small,breaklines=true,breakanywhere=true,numbers=none,vspace=0pt}
-\newcommand{\sflabel}[2]{\par\noindent{\sffamily\footnotesize\bfseries\color{#1}#2}\par\nopagebreak\vspace{0.5pt}}
+\newcommand{\sflabel}[2]{\par\Needspace{3\baselineskip}\noindent{\sffamily\footnotesize\bfseries\color{#1}#2}\par\nopagebreak\vspace{0.5pt}}
 \tcbset{sfcodebase/.style={colback=sfcodebg,colframe=sftableborder,coltitle=sfheading,colbacktitle=sfcodeheader,
   fonttitle=\sffamily\footnotesize\bfseries,titlerule=0pt,before skip=0.35em,after skip=0.8em,
   boxrule=0.5pt,arc=1.5pt,left=6pt,right=6pt,top=2pt,bottom=4pt,fontupper=\small\color{sftext}},
@@ -945,7 +982,7 @@ class Renderer:
             "@@LANG@@": lang, "@@TNAME@@": tname, "@@TOPT@@": topt, "@@MNAME@@": mname, "@@MOPT@@": mopt,
             "@@SANS@@": sanspre, "@@COLORS@@": colors, "@@PDFTITLE@@": plain, "@@CONTENTS@@": esc_text(labels["contents"]),
             "@@CONTINUED@@": esc_text(labels["continued"]), "@@SHORT@@": esc(short_title),
-            "@@DOCTYPE@@": esc_text(labels["doc_type"]), "@@TITLE@@": inline(title, breakable=True),
+            "@@DOCTYPE@@": esc_text(labels["doc_type"]), "@@TITLE@@": inline(title),
             "@@SOURCE@@": source_line, "@@SOURCEBOX@@": source_box,
         }
         for key, value in replacements.items():
@@ -970,7 +1007,7 @@ class Renderer:
 
     def _doc_entry(self, title):
         plain = esc(plain_title(title))
-        formatted = inline(title, breakable=True)
+        formatted = inline(title)
         return ("\\phantomsection\n"
                 + "\\addcontentsline{toc}{chapter}{" + formatted + "}\n"
                 + "\\markright{}\n")

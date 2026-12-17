@@ -72,15 +72,20 @@ Ordered list of blocks: `heading | theory | code | terminal | diagram | table | 
 - Diagrams: embed the lesson's existing SVG/image by default. Recreate as TikZ ONLY when the lesson describes it in text and no usable source image exists; a TikZ recreation is AI-generated and must be marked. Embed usable photographs. Represent missing or unusable images with a captioned placeholder. Never recreate a photograph.
 - Understand the lesson, then condense, restructure, and explain its concepts clearly; adapt the document structure to the lesson. Never add or alter facts, specifications, measurements, register values, versions, or source references. Beyond source content, the only permitted content — each badged as AI — is: a supplementary explanation block (`theory`/`note`, provenance `ai-generated`) that clarifies or connects concepts the lesson already raises; an explicitly illustrative terminal output when the source omitted a genuinely needed result; and a TikZ recreation of a text-described diagram.
 - Never fabricate missing terminal results or present unexecuted output as
-  verified. If the source supplies no real output, emit the command with empty
-  `output` and provenance `source`; never emit placeholder-only illustrative
-  output or `<...>` templates. Only when the source itself describes a genuinely
-  needed concrete result may a non-placeholder illustrative output be marked
-  `ai-generated` with the unverified marker and no invented versions, paths,
-  timings or device IDs.
+  verified. Distinguish known-empty output (source states the command is silent
+  on success, e.g. mkdir/cp/gcc -E/-S/-c/ld/objcopy): `output` empty,
+  `output_state: "known_empty"`, provenance `source`; from output not provided by
+  the source: `output` empty, `output_state: "unknown"`, provenance `source`,
+  rendered as a neutral run-for-output line and never as "no output". Never emit
+  placeholder-only illustrative output or `<...>` templates. Only when the
+  source itself describes a genuinely needed concrete result may a
+  non-placeholder illustrative output be marked `ai-generated` with the
+  unverified marker and no invented versions, paths, timings or device IDs.
 - Mixed-OS terminal variants: when the source has both Linux and
-  Windows/MSYS/PowerShell/cmd variants, keep only the Linux variant; when only a
-  non-Linux variant exists, keep it verbatim and mark it needs verification.
+  Windows/MSYS/PowerShell/cmd variants, keep only the Linux variant and keep the
+  surrounding explanation consistent (do not refer to a dropped variant as if
+  present); when only a non-Linux variant exists, keep it verbatim and mark it
+  needs verification.
 - Keep supplementary AI explanation visibly separate from source-derived content; mark AI-inferred / AI-generated content distinctly.
 - Language: follow the source; do NOT translate.
 

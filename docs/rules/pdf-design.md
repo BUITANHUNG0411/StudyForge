@@ -92,8 +92,10 @@ output and its in-app reader. Rendering mechanics live in
   allowed segment, safe wrapping for long identifiers/URLs, preserved
   cells/values, never overlap, clip or overflow. Escape all non-verbatim text
   centrally (including `--`/`---` and quote ligatures) so identifiers such as
-  `--gc-sections` survive; allow identifier breaks only at `_`, `.` or `/`
-  boundaries, never mid-token. Every table keeps its provenance marker.
+  `--gc-sections` survive. Allow identifier breaks at `_`, `.` or `/` boundaries
+  only inside narrow table cells (never in running prose, headings, captions or
+  inline code in prose), never mid-token, never between two underscores and
+  never before a file extension. Every table keeps its provenance marker.
 - **Code:** blue-gray source-code container (`code_bg`/`code_header`) with local
   deterministic syntax highlighting (comments muted, keywords/preprocessor blue,
   types/directives/strings teal) implemented without shell escape or external
@@ -110,12 +112,19 @@ output and its in-app reader. Rendering mechanics live in
   across page breaks. Avoid unnecessary Verbatim vertical spacing/padding inside
   terminal boxes and keep consistent spacing after code/terminal panels. Split
   terminal provenance: `input` is always source-verified/verbatim, block
-  provenance describes the output. Verified output uses clear labels;
+  provenance describes the output. Output state is truthful: `known_empty`
+  (silent-on-success command allowlist: mkdir, cp, gcc -E/-S/-c, ld, objcopy)
+  shows the localized "(no output)" line; `unknown` (source omitted output)
+  shows no output label and a neutral localized run-for-output line, never
+  "(no output)" and never labelled source. Verified output uses clear labels;
   generated/illustrative output uses the illustrative-output label and compact
   localized amber marker on the output part only (`Do AI tạo, chưa kiểm chứng` /
   `AI-generated, unverified`), never on the header; never claim an unverified
-  command executed. Non-Linux PowerShell/cmd or MSYS2/cmd inputs carry localized
-  “Needs verification”.
+  command executed. Keep input/output labels with at least two following lines
+  (label Needspace) so no label sits alone at a page bottom. Non-Linux
+  PowerShell/cmd or MSYS2/cmd inputs carry localized “Needs verification”;
+  surrounding prose must not refer to a dropped sibling OS variant as if it
+  were present (audited live-acceptance check; renderer does not rewrite prose).
 - **Diagrams:** preserve original embedded assets and never edit the source SVG
   file; scale for readability (near full text width, capped height), light frame,
   centered caption and semantic V4 palette colours (the render-time SVG copy maps
@@ -153,13 +162,17 @@ missing terminal results. The explicit editorial budget reads
 `config.toml` `[flow].prose_ratio_max` (default 0.75): target at most that
 fraction of source prose words overall and per top-level section, merge
 repetitive steps, prefer one worked example over parallel near-duplicates, and
-move optional reference material to the appendix. If the source supplies no real
-terminal output, emit the command with empty output and provenance `source`;
-never emit placeholder-only illustrative output or `<...>` templates. Follow the
-mixed-OS tie-break: keep only the Linux variant when both Linux and
-Windows/MSYS/PowerShell/cmd variants exist; a non-Linux-only variant stays
-verbatim and marked needs verification. Prompt assembly stays deterministic and
-token-efficient (each layer once). These are runtime teaching instructions;
+move optional reference material to the appendix. Distinguish terminal output
+states in the contract: if the source states the command is silent on success
+(mkdir, cp, gcc -E/-S/-c, ld, objcopy), use empty output with
+`output_state: "known_empty"` and provenance `source`; if the source omitted
+output, use empty output with `output_state: "unknown"` and provenance `source`
+(rendered neutrally, never as no output). Never emit placeholder-only
+illustrative output or `<...>` template lines. Follow the mixed-OS tie-break:
+keep only the Linux variant when both Linux and Windows/MSYS/PowerShell/cmd
+variants exist and keep surrounding prose consistent; a non-Linux-only variant
+stays verbatim and marked needs verification. Prompt assembly stays deterministic
+and token-efficient (each layer once). These are runtime teaching instructions;
 development/review workflow rules stay in `docs/rules/` and must not be mixed
 into the runtime prompt. Prompt changes are not verified teaching quality until
 a separately authorized live generation is reviewed.

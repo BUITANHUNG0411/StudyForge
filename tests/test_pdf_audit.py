@@ -36,6 +36,35 @@ class AuditHelpers(unittest.TestCase):
         good = audit.check_identifier_splits(["MemorySections_\nInit"], ["MemorySections_\nInit"], blocks, None)
         self.assertTrue(good["ok"])
 
+    def test_no_output_claims_and_prose_splits(self):
+        ok_page = "Lệnh\nmkdir -p build\nĐầu ra\n(không có đầu ra)"
+        self.assertTrue(audit.check_no_output_claims([ok_page], None, "vi")["ok"])
+        bad_page = "Lệnh\nls -l build\nĐầu ra\n(không có đầu ra)"
+        bad = audit.check_no_output_claims([bad_page], None, "vi")
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["false_no_output_claims"], 1)
+        blocks = [{"id": "p", "type": "theory", "provenance": "source",
+                   "text": "Use `project/build/flash/main.i` here."}]
+        split = audit.check_prose_identifier_splits(["project/ build/flash/main.i"], ["project/ build/flash/main.i"], blocks, None)
+        self.assertFalse(split["ok"])
+        intact = audit.check_prose_identifier_splits(["project/build/flash/main.i"], ["project/build/flash/main.i"], blocks, None)
+        self.assertTrue(intact["ok"])
+
+    def test_dangling_os_prose_requires_dropped_sibling(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "lesson.md"
+            source.write_text("Linux: cd \"$HOME/proj\"\nWindows: cd \"/c/proj\"\n", encoding="utf-8")
+            linux = {"id": "l", "type": "terminal", "provenance": "source", "shell": "sh",
+                     "input": 'cd "$HOME/proj"', "output": ""}
+            self.assertFalse(audit.check_dangling_os_prose(["Hai đường dẫn trên"], [linux], source)["ok"])
+            kept = audit.check_dangling_os_prose(
+                ["Hai đường dẫn trên"],
+                [linux, {"id": "w", "type": "terminal", "provenance": "source", "shell": "sh",
+                         "input": 'cd "/c/proj"', "output": ""}], source)
+            self.assertTrue(kept["ok"])
+            self.assertFalse(kept["sibling_variant_dropped"])
+
     def test_length_ratio_uses_config_threshold(self):
         md = ("# T\n## A\n" + " ".join(f"word{i}" for i in range(30)) + "\n")
         with tempfile.TemporaryDirectory() as directory:
