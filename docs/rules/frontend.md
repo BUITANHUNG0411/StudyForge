@@ -1,9 +1,26 @@
-# Desktop acceptance
+# Frontend
 
-Use docs/ui.md for the layout and threading contract. Run doctor and pipeline work off the GUI thread. Deliver ordered Qt signals to GUI-owned objects. Guard starts until cleanup finishes. Define close-while-busy behavior and test its bounded completion with a live event loop.
+Rules for the local PySide6 + QML desktop app. `docs/ui.md` holds the layout and threading contract. Detail splits into three focused files; read the one for the change:
 
-Use shared typography, color and spacing tokens across a compact resizable shell. Give the PDF the main reading area. Check light and dark themes, legible contrast, visible keyboard focus, logical tab order, accessible names and usable controls at narrow and wide sizes. Never rely on color alone for run status.
+- [UI architecture](ui-architecture.md): stack, typed Python/QML boundary, lifecycle state, threading, dependencies, packaging.
+- [UI design system](ui-design-system.md): tokens, components, theming, accessibility, Wayland/HiDPI, visual quality.
+- [UI testing](ui-testing.md): offline tests, screenshot evidence, performance checks.
 
-Show a useful empty state before input, clear stale content on a new run, and distinguish working, success, input error, doctor failure, generation failure and PDF load failure. Show first cause, log and available output paths. Keep the prompt selectable and copyable. Use native local path handling and QtPdf for reading.
+## Frontend/backend boundary
 
-For each visible feature launch the application, drive its controls with Qt tests, capture relevant runtime states, inspect clipping, alignment, scaling, resizing and keyboard use, then repair and recapture defects. Record display platform, screenshots and what was inspected. Headless tests and live desktop checks have separate evidence.
+- QML imports nothing from the pipeline; Python imports no Qt into the pipeline. The desktop layer is the only place that bridges them.
+- The block list stays the single source of truth; the reading view is the rendered PDF (QtPdf). No in-app block or HTML renderer, no web server.
+- The UI calls the pipeline in-process on a worker thread and consumes its documented events (stage, master_prompt, review_round, warning, error, done). It adds no new pipeline behavior.
+
+## AI usage protection
+
+- One AI generation request per Run by default. The UI never issues a second provider request on its own: no automatic retry, no fallback to another model, no background or speculative calls.
+- A correction round runs only when the user explicitly asks (maps to a non-zero `config.toml` `[flow].review_rounds`), one request per explicit action, and the UI states that it costs another request.
+- Show the model id, request count and token/cost usage from the run summary when available. Never expose credentials or account diagnostics in the UI or logs.
+
+## Error handling and recovery
+
+- Distinguish and present distinctly: input error, doctor failure, generation/validation failure, diagram degradation (advisory), and PDF load failure. Never signal status by color alone.
+- Show the first cause, the log path and any output paths. Keep the checked master prompt visible even on later failure.
+- On validation failure offer a single user-initiated retry (a new request), not an automatic loop. Clear stale panel content at the start of each new Run.
+- Allow advisory acceptance (e.g. a missing image rendered as a captioned placeholder) only after every mandatory gate passes, per `flow.md`.

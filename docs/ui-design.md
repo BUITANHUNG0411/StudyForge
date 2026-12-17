@@ -1,0 +1,85 @@
+# UI design — directions, system, and UX
+
+Concrete design for the StudyForge desktop app. Policy lives in `docs/rules/ui-design-system.md`; this file holds the chosen direction, the token values, and the user journey. StudyForge is a document-focused learning app: the rendered PDF is the product, not an IDE, chatbot or dashboard.
+
+## Visual directions explored
+
+**A. Native-inspired modern desktop.** Leans on the platform (KDE/Breeze) look: system palette, native control styling, toolbars. Familiar, fast to accept, integrates with the desktop.
+
+**B. Minimal academic document workspace.** A calm, paper-like reading environment: generous whitespace, one quiet accent, a dominant PDF canvas, slim side rail that collapses. Chrome recedes so the document leads.
+
+**C. Compact professional document studio.** Denser, tool-forward: persistent left library rail + right inspector, smaller type, more always-visible controls and metadata. Efficient for frequent, power use.
+
+### Evaluation
+
+| Criterion | A native | B academic | C studio |
+|---|---|---|---|
+| PDF reading comfort | good | **best** | fair (chrome competes) |
+| Information density | medium | low–medium | high |
+| Visual hierarchy | platform-dependent | **clear, content-first** | busy |
+| Ease of importing | good | **good (big drop target)** | good |
+| Generation workflow | good | **good (focused)** | good |
+| Accessibility | inherits platform | **easy to control contrast/focus** | harder (dense) |
+| Light/dark consistency | hard (follows system) | **full control, parity** | full control |
+| Laptop displays | good | **best (space for PDF)** | cramped |
+| Long-term QML maintainability | medium (native quirks) | **best (few components)** | lower (many panels) |
+
+### Selected: **B — Minimal academic document workspace**
+
+StudyForge's core value is reading a generated Vietnamese technical document. B gives the PDF the most room, keeps chrome quiet, and is the easiest to make accessible and theme-consistent across light/dark on a laptop — while staying the smallest, most maintainable component set. It borrows one idea from C (a compact, collapsible side rail for history + prompt + usage) so power features exist without crowding the page, and one from A (native file dialogs, drag-drop, clipboard) for desktop integration. A pure-native (A) look cedes theme control to the system; a studio (C) density fights the reading goal. Decision made independently.
+
+## Design tokens
+
+A single QML singleton is the source of these values; components reference roles only.
+
+### Color — light
+- surface `#FBFBFD` · surfaceAlt `#F1F3F7` · surfaceSunken `#E7EAF0`
+- text `#1C2430` · textMuted `#5B6472` · border `#D9DEE8`
+- accent `#2F6FEB` · accentText `#FFFFFF`
+- working `#2F6FEB` · success `#2E9E6B` · warning `#B9821A` · error `#D14343`
+
+### Color — dark
+- surface `#14171C` · surfaceAlt `#1B2027` · surfaceSunken `#0F1216`
+- text `#E7EBF1` · textMuted `#9AA4B2` · border `#2A303A`
+- accent `#5B8CFF` · accentText `#0B0E12`
+- working `#5B8CFF` · success `#46C08A` · warning `#E0A93A` · error `#F0736F`
+
+Both themes meet AA for text on their surfaces. Status is always paired with a label or icon, never color alone.
+
+### Typography
+- Family: **Noto Sans** for UI, **Noto Sans Mono** for code/paths — already required by `config.toml`, so Vietnamese (incl. combining marks) is covered in the shell as well as the PDF.
+- Ramp: display 22/600, title 16/600, body 14/400, label 12/500, mono 13/400. Line-height ≈ 1.45. No font names hard-coded in components.
+
+### Spacing, radius, elevation
+- Spacing scale (px, base 4): 2, 4, 8, 12, 16, 24, 32.
+- Radius: sm 4, md 8, lg 12.
+- Elevation: e0 flat; e1 raised panel (1px border + faint shadow); e2 dialog/sheet (stronger shadow). Dark themes lean on border + surfaceAlt rather than heavy shadow.
+
+### Icons
+- Monochrome line icons ~20px, drawn in QML (Shape/Canvas) so there is no new asset dependency; they inherit `text`/`textMuted` and never carry meaning by themselves (always with a label or accessible name).
+
+## Components and states
+- Atoms: AppButton (primary / ghost / danger), IconButton, TextField, StatusChip, ProgressBar, Panel (titled card), ListRow (history/usage), Sheet (settings/dialog).
+- Interaction states: **hover** surfaceAlt; **active** slightly sunken; **focus** 2px accent ring, always visible; **disabled** 0.4 opacity, no pointer, not focusable.
+- Content states, no layout jump between them: **empty** (pre-input guidance), **loading/working** (stage + progress + Cancel), **success** (PDF + paths + usage), **cancellation** (clear, resumable), **error** (first cause + log path + user-initiated retry), **advisory** (degraded diagram note after gates pass).
+
+## Responsive behavior
+- Wide (≥ 900 px): three regions — slim top import bar, collapsible left rail (History / Prompt inspector / Usage), dominant PDF reading area. A `SplitView` sets rail vs. reading width.
+- Narrow (< 900 px): the left rail collapses to a toggle; the PDF stays primary. No horizontal scrolling of chrome; controls wrap, never clip.
+
+## User journey
+
+Import lesson → Configure → Generate → Monitor → Read → Export / reopen.
+
+1. **Import.** Drag-drop a `.md` file or lesson folder onto a large drop target, or use native File/Folder pickers, or type a local path. One lesson at a time.
+2. **Configure (minimal).** Show the active subject profile (read-only while only `coding` exists) and the model id. Settings sheet holds theme, output location and the model id; most knobs stay in `config.toml`.
+3. **Generate.** One Run → one AI request by default. `doctor` runs first; on failure, show what is missing and stop.
+4. **Monitor.** Panel shows the lifecycle state (Doctor → Stage 1 → Stage 2 → Render), warnings, and a Cancel control. The checked master prompt appears in a collapsible inspector as soon as Stage 1 is ready.
+5. **Read.** The generated PDF fills the reading area (QtPdf) with page navigation, zoom and fit-width. Model id, request count and token/cost usage show alongside.
+6. **Export / reopen.** Open PDF, open output folder, and reopen any past run from History (listed from the output root — no separate database).
+
+### UX cautions
+- Stage 2 can take tens of seconds: keep progress honest and Cancel responsive.
+- A single request with no auto-retry means validation failures must explain the first cause and offer one explicit retry, never a silent loop.
+- Reinforce provenance/usage in the UI (the PDF already badges AI-generated content).
+- Clear stale panels at the start of each Run; verify fractional-scaling crispness on KDE Wayland.

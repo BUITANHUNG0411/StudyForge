@@ -1,0 +1,5 @@
+singleton Theme 1.0 Theme.qml
+AppButton 1.0 AppButton.qml
+IconButton 1.0 IconButton.qml
+StatusChip 1.0 StatusChip.qml
+Panel 1.0 Panel.qml

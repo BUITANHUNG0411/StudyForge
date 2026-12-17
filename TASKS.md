@@ -117,3 +117,17 @@ the captured response). Replaying the captured live response
 parse → validate → LaTeX stages passes the review gate with zero errors and
 renders a PDF. The live-acceptance parsing item is now closed; a fresh live run
 remains the only unverified step.
+
+### Frontend foundation + interactive prototype — 17 December 2026
+
+Research-approved frontend work (no production UI/backend change). All offline.
+
+| Area | Status | Evidence |
+|---|---|---|
+| Frontend rules | DONE | Slimmed `docs/rules/frontend.md` to an index + frontend/backend boundary + AI-usage protection + error/recovery; **fixed the stale "3 rounds / offer retry" rule → one request, user-initiated retry only**. Added `ui-architecture.md`, `ui-design-system.md`, `ui-testing.md`. Updated `docs/ui.md` and `AGENTS.md` for discoverability. |
+| Design spec | DONE | `docs/ui-design.md`: three directions (A native / B academic / C studio) evaluated; selected **B — minimal academic document workspace**; full token set (light/dark), typography (Noto, Vietnamese), spacing/radius/elevation, components, states, responsive behavior, and the import→read→history journey. |
+| Interactive prototype | DONE | `prototype/` — isolated Qt Quick/QML, mocked data, no provider, no pipeline import. Components: Theme singleton + AppButton/IconButton/StatusChip/Panel + shell. Deterministic PDF fixture via QtGui (`assets/sample.pdf`). |
+| Offline verification | DONE | Headless QML load (no errors) + mock lifecycle smoke; 5 screenshots (light/dark reading, dark failure, light progress, empty) inspected and defect-free. `qmllint` unavailable (noted). |
+
+Launch: `.venv/bin/python prototype/main.py`. Screenshots: `prototype/screenshots/`.
+Not integrated into production; awaiting user approval.

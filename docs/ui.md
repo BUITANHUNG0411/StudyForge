@@ -1,5 +1,7 @@
 # Desktop UI (PySide6 + QML)
 
+Engineering rules for this app: [frontend](rules/frontend.md) (boundary, AI-usage, error recovery), [ui-architecture](rules/ui-architecture.md), [ui-design-system](rules/ui-design-system.md), [ui-testing](rules/ui-testing.md). Concrete tokens and the UX journey: [ui-design](ui-design.md).
+
 ## Purpose
 
 A local, single-user PySide6 + QML desktop app that drives the existing pipeline and shows the result. It is NOT a web app: no HTTP server, no browser, no HTML renderer.
@@ -24,14 +26,15 @@ The app displays the generated `lesson.pdf` in-app (QtPdf). The reading view IS 
 
 - **Input + Run control:** path field, Browse, drop target, Run.
 - **Panel 1, master prompt:** appears as soon as Stage 1 produces it. Read-only, copyable.
-- **Panel 2, progress:** current stage, review-gate round, warnings (e.g. missing assets), errors. On success it shows the generated PDF inline (QtPdf) with "Open PDF" and "Open output folder" buttons and the output paths.
+- **Panel 2, progress:** current lifecycle state, warnings (e.g. missing assets), errors, and the run's model id / request count / token usage when available. On success it shows the generated PDF inline (QtPdf) with "Open PDF" and "Open output folder" buttons and the output paths.
+- **History (optional):** persisted runs under the output root can be listed to reopen a past PDF; no separate database.
 
 ## Flow
 
 1. Pick a lesson, press Run.
 2. `doctor` check first; on failure show what is missing and stop.
 3. Worker thread runs the pipeline; signals fill Panel 1 (master prompt), then Panel 2 (progress).
-4. Success: show the PDF inline plus paths. Failure (doctor fail, review gate failing after 3 rounds, LaTeX build fail): show the error clearly, with the first error line and the log path. Offer retry for a failed gate. Offer advisory acceptance only after mandatory checks pass (see `flow.md`).
+4. Success: show the PDF inline plus paths. Failure (doctor fail, validation failure on the single generation request, LaTeX build fail): show the error clearly, with the first error line and the log path. One AI request per Run by default and no automatic retry; offer a single **user-initiated** retry (a new request) on a validation failure. Offer advisory acceptance only after mandatory checks pass (see `flow.md`).
 
 ## Dependencies
 
