@@ -25,7 +25,7 @@ Pass a local Markdown file or folder in place of the sample. Folder runs process
 - The pipeline parses ordered theory, code, terminal, diagram, table and note blocks. Failed validation can trigger up to three correction rounds. Code and terminal text are checked against the Markdown. Whitespace normalization currently limits the strength of the verbatim check.
 - Markdown can contain fenced code, terminal examples and relative image references. The intended image formats are SVG, PNG and JPEG. The sample exercises SVG, a missing photo and a generated TikZ diagram. Sibling source files and linked local code are included. Referenced local images are staged per lesson. Subject selection and additional providers are pending.
 - The LaTeX renderer builds from the blocks, using XeLaTeX through latexmk and fvextra for code. Find the PDF, master prompt, blocks, manifest, summary and build logs under `out/<lesson-directory>/<timestamp>/` after success.
-- A fresh Vietnamese GPIO CLI run produced a two-page PDF. The desktop milestone will add the in-process QThread worker, signals and QtPdf reading controls. See [the development graph](TASKS.md).
+- The live Vietnamese GPIO CLI sample produced a two-page PDF at M1-A. The updated input loader produced a two-page PDF with recorded provider replies and real XeLaTeX. Live-provider verification of the updated loader is pending. The desktop milestone will add the in-process QThread worker, signals and QtPdf reading controls. See [the development graph](TASKS.md).
 
 ## Troubleshooting and limitations
 
@@ -37,4 +37,4 @@ Use trusted local material for this prototype. Generated TeX and native converte
 
 ## Pipeline integration and tests
 
-Iterate `pipeline.doctor.checks()` to preflight in-process. Pass an optional callback to `pipeline.run.main(path, on_event)` to receive ordered stage, prompt, round, warning and terminal events. On success it returns the PDF path. Run the deterministic suite with `python3 -m unittest discover -s tests -v`. See [pipeline events](docs/flow.md).
+Iterate `pipeline.doctor.checks()` to preflight in-process. Pass an optional callback to `pipeline.run.main(path, on_event)` to receive ordered stage, prompt, round, warning and terminal events. On success it returns a PDF path for a file or an ordered list of PDF paths for a folder. Run the deterministic suite with `python3 -m unittest discover -s tests -v`. See [pipeline events](docs/flow.md).

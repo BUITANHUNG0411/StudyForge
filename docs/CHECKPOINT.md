@@ -1,5 +1,30 @@
-# Session checkpoint
+# Session checkpoint — 17 December 2026
 
-Branch main. M0 completed at f4ab772. M1-A DONE, reviewed tree f6f4859c62cc1975d6e769df2fecda13d16e50f5. Fresh /root/review_a_final and /root/a_regression passed after fixes for dropped placeholder and static-font advisories. Nine unittest cases and 17 doctor rows passed. Real CLI artifact out/vi-gpio/20261217-162136-8ypme6eh/lesson.pdf; independent real run from the exact tree produced two A4 pages and nine ordered blocks with matching listings and badge.
+**Milestone M1, desktop application. M1-A is DONE. M1-B is BLOCKED on live-provider verification.** Branch `main`. The implementation commit is `da1fcd2149d42922a08dca4fa9d6e27bd0d4c189`, based on `47f2e8e`. Its tree is `e99a1638465733edb30ed36e7e70f27f2177f089`, the exact revision independently reviewed and regression-tested. The following checkpoint commit changes documentation only. No desktop task has started.
 
-Active task M1-B: shared bounded input loader, staged assets and deterministic folder lessons. Prior CLI takes one Markdown path. Baseline suite is green. No pending M1-A reviews. The approved schema uses flat per-type fields and requires a caption for every diagram. Input, provider and renderer hardening are pending, and the desktop is unimplemented. Preserve mandatory gates, tool-free Stage 2 and unsafe-SVG rejection.
+## What passed
+
+| Gate | Evidence |
+|---|---|
+| M1-A callable doctor and event stream | Commit `984d4ee`, tree `f6f4859`. Independent review and regression passed. Nine tests and 17 doctor rows passed. A real Claude run built a two-page Vietnamese PDF with nine ordered blocks. See `out/vi-gpio/20261217-162136-8ypme6eh/` and the M1-A task ledger. |
+| M1-B source and mocked integration | Fresh review `/root/b_hint_recheck` passed on the exact implementation tree. Its two-lesson fixture checked snapshot stability across source changes, same-named source files, staged paths, metadata and Stage 1 extension hints. The provider and renderer were stubbed in this fixture. |
+| M1-B cumulative regression | Separate session `/root/b_regression` passed `git diff --cached --check`, external-cache `python -m compileall -q pipeline backends render tests`, import checks, `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m unittest discover -s tests -v` (19/19) and `.venv/bin/python -B -m pipeline.doctor` (17/17). Doctor included authenticated login and a real XeLaTeX trial. |
+| M1-B recorded-response CLI and real rendering | In an archive of the exact tree, the verifier ran `python -m pipeline.run samples/vi-gpio/lesson.md` using a temporary CLI fixture replaying historical replies, real rsvg and XeLaTeX. It inspected both A4 pages, all nine ordered manifest entries, matching source listings and SVG, the missing-image placeholder and visible generated-diagram marker. A two-lesson folder run produced distinct PDFs in order. Temporary sample: `/tmp/studyforge-b-regression.Eb0zXBFg/tree/out/vi-gpio/20261217-163333-8u4b4__y/lesson.pdf`. |
+
+Earlier reviews failed on Markdown reference and literal handling, directory-entry bounds, ambiguous nested metadata, a linked-source name collision and missing source extensions in Stage 1. The implementation and regression fixtures were corrected. The exact-tree review supersedes those failures. Both final independent sessions returned their results. No implementation or verifier remains in flight.
+
+## What remains
+
+During M1-B development the real sample completed Stage 1, then Stage 2 exited 1 without a PDF. See `out/vi-gpio/20261217-162726-92fosu18/logs/run.log`. A separate authenticated Claude CLI probe reported its five-hour limit and a reset at **17:30 Asia/Bangkok on 17 December 2026 (10:30 UTC)**. This was the provider's estimate. Codex quota was reported as approaching its limit by the owner; no Codex reset time is known.
+
+The final implementation still needs a successful real-provider sample and inspection. The prior live failure occurred on an earlier M1-B revision. Desktop runtime, Qt tests/screenshots and M1-C onward remain unstarted. M1-C provider safeguards and M1-D renderer confinement remain open. The accepted flat schema, required diagram caption and other owner decisions are recorded in the specifications.
+
+## Resume
+
+1. Inspect Git status and HEAD. Confirm that implementation paths match `da1fcd2` and that no other session owns the task. The local `.venv` contains the loader dependencies. For another checkout use the installation commands in README.md.
+2. After the reported reset, run the remaining **live** check from the repository root with the authenticated local Claude CLI on the normal PATH:
+   ```sh
+   PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md
+   ```
+   Inspect the new run's logs, prompt, blocks, staged SVG, manifest and PDF. Verify block order, exact code and terminal input, visible non-source markers, Vietnamese rendering and the missing-photo placeholder. Record the run path and outcome. If quota persists, retain BLOCKED and record the updated provider diagnostic. If implementation must change, debug with a regression fixture and obtain fresh review/regression on the changed revision.
+3. Reuse the completed exact-tree evidence above. Once the outstanding live gate passes, update README, TASKS and this checkpoint, close M1-B, then start M1-C in task order. Keep Stage 2 tool-free, enforce mandatory validation and preserve unsafe-SVG rejection.
