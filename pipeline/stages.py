@@ -6,13 +6,16 @@ from pipeline import schema
 
 ROOT_DOCS = None  # set by run.py
 
-def excerpt(md_text, lesson_dir, source_names=()):
+def excerpt(md_text, lesson_dir, source_names=(), max_chars=4000):
     title = next((l[2:].strip() for l in md_text.splitlines() if l.startswith("# ")), "")
     heads = [l.strip() for l in md_text.splitlines() if re.match(r"^#{2,6}\s", l)]
     fences = sorted(set(re.findall(r"^```(\w+)", md_text, re.M)))
     exts = sorted({Path(name).suffix for name in source_names} |
                   {p.suffix for p in lesson_dir.rglob("*") if p.is_file()})
-    return f"Title: {title}\nHeadings:\n" + "\n".join(heads) + f"\nCode fence languages: {', '.join(fences)}\nFile extensions: {', '.join(exts)}"
+    tail = f"\nCode fence languages: {', '.join(fences)}\nFile extensions: {', '.join(exts)}"
+    head = f"Title: {title}\nHeadings:\n" + "\n".join(heads)
+    room = max(0, max_chars - len(tail))
+    return (head[:room] if len(head) > room else head) + tail
 
 def extract_prompt_block(text):
     """Keep only the prompt block; discard the strategy/target note."""
@@ -37,7 +40,7 @@ def leak_check(master, source_texts, n):
 
 def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     universal = docs["universal"]; profile = docs["profile"]
-    ex = excerpt(md_text, lesson_dir, source_texts)
+    ex = excerpt(md_text, lesson_dir, source_texts, cfg["flow"].get("excerpt_max_chars", 4000))
     log("Stage 1 excerpt:\n" + ex)
     request = f"""Use the prompt-master skill. Target tool: Claude Code, headless single-shot, no tools. Do not ask clarifying questions; everything needed is below.
 Write ONE prompt for a summarizer agent. The agent will later receive a study lesson in the SAME message as your prompt (as data, in delimiters). Your prompt is INSTRUCTIONS ONLY: do NOT include, quote, or paraphrase any lesson content. The lesson excerpt below is only so you can confirm the subject; do not copy it.

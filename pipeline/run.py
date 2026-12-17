@@ -53,6 +53,7 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None):
             log_path = path
 
             def log(message):
+                message = redact(message)
                 print(message, flush=True)
                 print(message, file=stream, flush=True)
                 if message.startswith("WARNING: "):
@@ -75,6 +76,14 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None):
         raise
     emit("done", pdf_path=pdf)
     return pdf
+
+
+_SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|(?i:bearer)\s+[A-Za-z0-9._-]{8,}|(?i:(?:token|api[_-]?key|secret|password)\s*[=:]\s*)\S+)")
+
+
+def redact(message):
+    """Remove credential-looking text from anything written to logs or events."""
+    return _SECRET.sub("[redacted]", message)
 
 
 def _generate(lesson, cfg, out, log, emit, change_stage):

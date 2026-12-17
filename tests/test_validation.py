@@ -66,3 +66,30 @@ class Retry(unittest.TestCase):
         calls, err = self.run_gate(rs)
         self.assertEqual(len(calls), 4)
         self.assertIn("failed after 3", err)
+
+
+class Boundaries(unittest.TestCase):
+    def test_excerpt_bounded(self):
+        md = "# T\n" + "".join(f"## Heading {i}\n" for i in range(2000))
+        with tempfile.TemporaryDirectory() as d:
+            ex = stages.excerpt(md, Path(d), (), 500)
+        self.assertLessEqual(len(ex), 500)
+        self.assertIn("Code fence languages", ex)
+
+    def test_leak_threshold(self):
+        src = {"l.md": "one two three four five six seven eight"}
+        with self.assertRaises(RuntimeError):
+            stages.leak_check("x one two three four five y", src, 5)
+        stages.leak_check("x one two three four y", src, 5)
+
+    def test_redaction(self):
+        from pipeline.run import redact
+        self.assertNotIn("sk-abcdefgh12345", redact("fail sk-abcdefgh12345 now"))
+        self.assertNotIn("hunter2", redact("password: hunter2"))
+        self.assertEqual(redact("plain text"), "plain text")
+
+    def test_terminal_source_output_must_be_verbatim(self):
+        t = {"id": "t", "type": "terminal", "provenance": "source", "shell": "bash",
+             "input": "ls", "output": "invented"}
+        errs = schema.validate([t], Path("."), SRC)
+        self.assertTrue(any("output" in e for e in errs))

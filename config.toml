@@ -11,6 +11,7 @@ context_use_fraction = 0.6   # split a lesson if est. tokens exceed this fractio
 
 [flow]
 leak_ngram_words = 15        # reject master prompt if >= this many consecutive source words appear verbatim
+excerpt_max_chars = 4000     # bound on Stage 1 hints
 stage1_timeout_s = 120
 stage2_timeout_s = 600
 
