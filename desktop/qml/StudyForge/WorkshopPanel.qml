@@ -41,6 +41,8 @@ Rectangle {
 
     function labelFor(state) {
         if (state === "reading") return panel.tr("mascotReading")
+        if (state === "validating") return panel.tr("mascotValidating")
+        if (state === "diagram") return panel.tr("mascotDiagram")
         if (state === "prompt") return panel.tr("mascotPrompt")
         if (state === "generating") return panel.tr("mascotGenerating")
         if (state === "render") return panel.tr("mascotRender")
@@ -117,6 +119,7 @@ Rectangle {
                 assetBase: panel.app ? panel.app.mascotAssetBase : ""
                 reducedMotion: panel.app ? panel.app.reducedMotion : false
                 lifecycle: panel.app ? panel.app.stateName : "Idle"
+                step: panel.app ? panel.app.activeStep : ""
                 scaleFactor: panel.compact ? 2 : panel.mascotScale
             }
 

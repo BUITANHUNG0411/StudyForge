@@ -12,4 +12,5 @@ WorkshopPanel 1.0 WorkshopPanel.qml
 HomeView 1.0 HomeView.qml
 LibraryView 1.0 LibraryView.qml
 ReadContextPane 1.0 ReadContextPane.qml
+RunView 1.0 RunView.qml
 typeinfo StudyForge.qmltypes

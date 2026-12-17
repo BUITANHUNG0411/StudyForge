@@ -35,7 +35,7 @@
   separate opt-in mode later that produces a condensed review PDF from a
   lesson; Direction A's default faithful handbook + chapter summaries must not
   compress lab lessons. Not implemented in this slice.
-- **Desktop physical acceptance:** offscreen Qt screenshots and real mouse-drag splitter tests cover layout/state; physical KDE Wayland dialog/drop/fractional-scaling checks remain open.
+- **Desktop physical acceptance:** offscreen Qt screenshots and real mouse-drag splitter tests cover layout/state; physical KDE Wayland dialog/drop/fractional-scaling and live Run-timeline/Workshop checks remain open.
 - **Deferred product features:** public GitHub input, automatic subject detection,
   additional subject profiles beyond `coding`, large-lesson splitting, caching,
   roadmap PDF typography and diagram verification refinements.
@@ -44,10 +44,10 @@
 
 ## Mascot “Bit” follow-ups — 18 December 2026
 
-- **Reserved mascot states:** `validating`, `diagram` and `imagegen` assets ship
-  in `desktop/assets/mascot/` but are intentionally unwired. Wire them after
-  the PDF-quality session merges, once pipeline lifecycle/event support exists
-  (no synthetic events or UI-only inference).
+- **Reserved mascot state:** `imagegen` ships in `desktop/assets/mascot/` but
+  remains intentionally unwired. The `validating` and `diagram` states are now
+  wired from pipeline `validate`/`diagrams` step events; wire `imagegen` only
+  after a real pipeline event exists (no synthetic events or UI-only inference).
 - **Physical KDE Wayland mascot checks:** verify the 144×96 logical-pixel
   nearest-neighbor sprite at 125/150% fractional scaling (adjust integer scale
   if device-pixel mapping looks uneven), reduced-motion behavior, `QSettings`
@@ -58,11 +58,6 @@
 
 ## Three-state main view follow-ups — 18 December 2026
 
-- **Phase B Run timeline:** add the step timeline (Đọc bài → Lắp master prompt →
-  AI viết → Kiểm tra → Dàn trang) with real status/detail/duration, short event
-  log and master prompt on the right; after the PDF branch merge/rebase. Add
-  the smallest pipeline event if a step needs new data; no percentages or time
-  estimates.
 - **Phase C Read quality pane:** quality section from the `pdf_audit` report
   (pages, bookmarks, LaTeX errors, AI block count, prose ratio) with "Nhảy tới
   khối AI tiếp theo"; multiple PDF tabs only if they remain a small change.
@@ -78,4 +73,4 @@
 - **Later i18n:** `desktop/strings.py` holds the Vietnamese table and
   `Controller.tr` bridges QML; add a locale property/table when a second locale
   is requested (no second locale implemented now).
-- **Phase B/C:** still deferred after the PDF branch merge/rebase, as above.
+- **Phase C:** still deferred; the Run timeline (Phase B) is implemented.

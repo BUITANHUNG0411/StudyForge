@@ -522,6 +522,8 @@ class Controller(QObject):
     historyChanged = Signal()
     usageChanged = Signal()
     warningsChanged = Signal()
+    stepsChanged = Signal()
+    eventLogChanged = Signal()
     showMascotChanged = Signal()
     reducedMotionChanged = Signal()
 
@@ -568,6 +570,12 @@ class Controller(QObject):
         self._validation_errors = []
         self._warnings = []
         self._latex_errors = 0
+        self._raw_steps = {}
+        self._active_step = ""
+        self._steps = []
+        self._event_log = []
+        self._run_had_steps = False
+        self._steps = self._build_step_rows()
         app = QGuiApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self.shutdown)
@@ -611,6 +619,9 @@ class Controller(QObject):
     reportedCost = Property(float, lambda self: self._reported_cost, notify=usageChanged)
     validationErrors = Property("QVariantList", lambda self: self._validation_errors, notify=errorChanged)
     warnings = Property("QVariantList", lambda self: self._warnings, notify=warningsChanged)
+    steps = Property("QVariantList", lambda self: self._steps, notify=stepsChanged)
+    activeStep = Property(str, lambda self: self._active_step, notify=stepsChanged)
+    eventLog = Property("QVariantList", lambda self: self._event_log, notify=eventLogChanged)
 
     # ---- helpers ----
     @Slot(str, result=str)
@@ -635,6 +646,9 @@ class Controller(QObject):
 
     def _refresh_main_view(self):
         if self._worker is not None:
+            view = "Run"
+        elif (self._state in (Controller.Lifecycle.Failed, Controller.Lifecycle.Cancelled)
+              and self._run_had_steps and not self._home_forced):
             view = "Run"
         elif self._pdf_source and not self._home_forced:
             view = "Read"
@@ -923,6 +937,7 @@ class Controller(QObject):
         self._lesson_path = str(candidate.absolute())
         self.lessonPathChanged.emit()
         self._home_forced = False
+        self._reset_steps()
         self._set_document_title("")
         self._prompt = ""
         self._status = t("checkingPrerequisites")
@@ -966,8 +981,216 @@ class Controller(QObject):
         self._refresh_main_view()
         worker.start()
 
+    # ---- run timeline steps ----
+    _STEP_ROWS = (("read", "stepRead"), ("prompt", "stepPrompt"),
+                  ("generate", "stepGenerate"), ("validate", "stepValidate"),
+                  ("render", "stepRender"))
+    _STEP_STATUSES = ("running", "done", "pending", "failed", "cancelled")
+
+    @staticmethod
+    def _count(event, key, default=0):
+        value = event.get(key)
+        return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else default
+
+    @staticmethod
+    def _group_digits(value):
+        text = str(int(value))
+        if len(text) <= 3:
+            return text
+        out = ""
+        while len(text) > 3:
+            out = "." + text[-3:] + out
+            text = text[:-3]
+        return text + out
+
+    def _reset_steps(self, emit=True):
+        self._raw_steps = {}
+        self._active_step = ""
+        self._event_log = []
+        self._run_had_steps = False
+        self._steps = self._build_step_rows()
+        if emit:
+            self.stepsChanged.emit()
+            self.eventLogChanged.emit()
+
+    def _step_running_detail(self, step, event):
+        if step == "read":
+            return t("stepRunningRead")
+        if step == "prompt":
+            return t("stepRunningPrompt")
+        if step == "generate":
+            return (t("stepRunningGenerateReceiving")
+                    if event.get("phase") == "receiving"
+                    else t("stepRunningGenerateSending"))
+        if step == "validate":
+            return t("stepRunningValidate")
+        if step == "diagrams":
+            return t("stepRunningDiagrams")
+        if step == "render":
+            return t("stepRunningRender")
+        return ""
+
+    def _step_done_detail(self, step, event):
+        if step == "read":
+            title = str(event.get("title") or t("notAvailable"))
+            detail = t("runStepReadDetail", title=title,
+                       headings=self._count(event, "heading_count"),
+                       images=self._count(event, "image_count"),
+                       code=self._count(event, "code_file_count"))
+            warnings = event.get("warnings")
+            if isinstance(warnings, list) and warnings:
+                detail += t("stepWarningsSuffix", n=len(warnings))
+            return detail
+        if step == "prompt":
+            layers = event.get("layers")
+            return t("stepPromptDetail",
+                     version=str(event.get("prompt_version") or "?"),
+                     chars=self._group_digits(self._count(event, "chars")),
+                     layers=len(layers) if isinstance(layers, list) else 0)
+        if step == "generate":
+            tokens = event.get("tokens") if event.get("tokens_reported") else None
+            parts = []
+            if isinstance(tokens, dict):
+                for key, label in (("input", "tokensInLabel"),
+                                   ("output", "tokensOutLabel"),
+                                   ("reasoning", "tokensReasoningLabel")):
+                    value = tokens.get(key)
+                    if isinstance(value, (int, float)) and not isinstance(value, bool):
+                        parts.append(f"{t(label)} {self._group_digits(value)}")
+            if parts:
+                return t("stepGenerateDetailTokens", tokens=" · ".join(parts))
+            return t("stepGenerateDetail")
+        if step == "validate":
+            states = event.get("output_states") if isinstance(event.get("output_states"), dict) else {}
+            detail = t("stepValidateDetail",
+                       blocks=self._group_digits(self._count(event, "block_count")),
+                       kept=self._count(event, "summaries_kept"),
+                       dropped=self._count(event, "summaries_dropped"),
+                       known=self._count(states, "known_empty"),
+                       unknown=self._count(states, "unknown"))
+            warnings = event.get("warnings")
+            if isinstance(warnings, list) and warnings:
+                detail += t("stepWarningsSuffix", n=len(warnings))
+            return detail
+        if step == "diagrams":
+            return t("stepDiagramsDetail",
+                     embedded=self._count(event, "embedded"),
+                     tikz=self._count(event, "tikz"),
+                     degraded=self._count(event, "degraded"))
+        if step == "render":
+            return t("stepRenderDetail",
+                     pages=self._count(event, "page_count"),
+                     errors=self._count(event, "latex_errors"),
+                     path=str(event.get("pdf_path") or t("notAvailable")))
+        return ""
+
+    def _step_detail(self, step, event):
+        status = event.get("status")
+        if status == "failed":
+            message = str(event.get("message") or "").strip()
+            return t("stepFailedDetail", message=message) if message else t("stepFailedPlain")
+        if status == "cancelled":
+            return t("stepCancelledDetail")
+        if status == "running":
+            return self._step_running_detail(step, event)
+        return self._step_done_detail(step, event)
+
+    def _duration_text(self, event):
+        seconds = event.get("duration_s")
+        if event.get("status") == "running" or not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
+            return ""
+        return t("stepDuration", seconds=f"{max(0.0, float(seconds)):.1f}")
+
+    def _build_step_rows(self):
+        rows = []
+        for step_id, label_key in self._STEP_ROWS:
+            status, detail, duration = "pending", "", ""
+            if step_id == "render":
+                events = [self._raw_steps.get(key) for key in ("diagrams", "render")]
+                events = [event for event in events if isinstance(event, dict)]
+                if events:
+                    latest = events[-1]
+                    latest_status = latest.get("status")
+                    render_event = self._raw_steps.get("render")
+                    if latest_status in ("failed", "cancelled"):
+                        status = latest_status
+                    elif render_event and render_event.get("status") == "done":
+                        status = "done"
+                    elif latest_status == "running" or (
+                            self._raw_steps.get("diagrams", {}).get("status") == "done"
+                            and not render_event):
+                        status = "running"
+                    elif latest_status == "done":
+                        status = "done"
+                    else:
+                        status = latest_status or "pending"
+                    detail = self._step_detail(latest.get("step", "render"), latest)
+                    total = sum(float(event.get("duration_s"))
+                                for event in events
+                                if event.get("status") in ("done", "failed", "cancelled")
+                                and isinstance(event.get("duration_s"), (int, float))
+                                and not isinstance(event.get("duration_s"), bool))
+                    if any(event.get("status") in ("done", "failed", "cancelled") for event in events):
+                        duration = t("stepDuration", seconds=f"{max(0.0, total):.1f}")
+            else:
+                event = self._raw_steps.get(step_id)
+                if isinstance(event, dict):
+                    status = event.get("status") or "pending"
+                    detail = self._step_detail(step_id, event)
+                    duration = self._duration_text(event)
+            rows.append({"id": step_id, "label": t(label_key), "status": status,
+                         "detail": detail, "duration": duration})
+        return rows
+
+    def _step_log_line(self, step, event):
+        label = next((t(label_key) for step_id, label_key in self._STEP_ROWS if step_id == step),
+                     t("stepRender") if step in ("diagrams", "render") else step)
+        when = event.get("ended_at") or event.get("started_at")
+        stamp = ""
+        if isinstance(when, (int, float)) and not isinstance(when, bool):
+            try:
+                stamp = datetime.fromtimestamp(float(when)).strftime("%H:%M:%S")
+            except (OverflowError, OSError, ValueError):
+                stamp = ""
+        detail = self._step_detail(step, event)
+        text = f"{label}: {detail}" if detail else label
+        return f"{stamp} · {text}" if stamp else text
+
+    def _apply_step_event(self, event, emit=True):
+        step = event.get("step")
+        status = event.get("status")
+        if not isinstance(step, str) or status not in self._STEP_STATUSES:
+            return
+        self._run_had_steps = True
+        self._raw_steps[step] = dict(event)
+        if status == "running":
+            self._active_step = step
+        elif self._active_step == step:
+            self._active_step = ""
+        self._event_log = [*self._event_log, self._step_log_line(step, event)][-100:]
+        self._steps = self._build_step_rows()
+        if emit:
+            self.stepsChanged.emit()
+            self.eventLogChanged.emit()
+
+    def _sync_summary_steps(self, summary):
+        events = summary.get("events") if isinstance(summary, dict) else None
+        if not isinstance(events, list) or not events:
+            return
+        self._raw_steps = {}
+        self._active_step = ""
+        self._event_log = []
+        self._run_had_steps = False
+        for event in events:
+            if isinstance(event, dict) and event.get("kind", "step") == "step":
+                self._apply_step_event(event, emit=False)
+        self._steps = self._build_step_rows()
+        self.stepsChanged.emit()
+        self.eventLogChanged.emit()
+
     def _fail_input(self, message):
         self._home_forced = False
+        self._reset_steps()
         self._set_document_title("")
         self._prompt = ""
         self._pdf_source = ""
@@ -1017,6 +1240,8 @@ class Controller(QObject):
             self._set_status(t("masterPromptReady"))
         elif kind == "review_round":
             self._set_status(t("aiRequest", n=int(event.get("attempt", 0)) + 1))
+        elif kind == "step":
+            self._apply_step_event(event)
         elif kind == "warning":
             message = str(event.get("message", ""))
             self._append_warning(message)
@@ -1069,6 +1294,9 @@ class Controller(QObject):
     @Slot(object)
     def _outcome(self, outcome):
         kind = outcome.get("kind")
+        summary = outcome.get("summary") if isinstance(outcome.get("summary"), dict) else {}
+        if summary:
+            self._sync_summary_steps(summary)
         if self._doctor_checked and not self._doctor_failed:
             self._set_environment("OK")
         if kind == "done":

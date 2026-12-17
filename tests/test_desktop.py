@@ -816,35 +816,49 @@ class DesktopShell(Base):
         import desktop.controller as controller_module
         from PySide6.QtCore import QUrl
         controller = self.make_controller()
+        self.wait_until(lambda: not controller._loaders)
         run_dir = self.root / 'lesson' / 'thumb'
         self.write_pdf(run_dir / 'lesson.pdf', pages=3)
         (run_dir / 'meta.json').write_text(json.dumps({'lesson': 'thumb.md'}))
-        original = controller_module._pdf_preview
-        threads = []
+        preview_threads = []
+        render_threads = []
+        original_preview = controller_module._pdf_preview
+        original_render = controller_module._render_cropped_thumbnail
 
-        def wrapped(path):
-            threads.append(threading.get_ident())
-            return original(path)
+        def wrapped_preview(path):
+            preview_threads.append(threading.get_ident())
+            return original_preview(path)
 
-        with patch('desktop.controller._pdf_preview', side_effect=wrapped):
+        def wrapped_render(doc, page_count, Image):
+            render_threads.append(threading.get_ident())
+            return original_render(doc, page_count, Image)
+
+        with patch('desktop.controller._pdf_preview', side_effect=wrapped_preview), \
+                patch('desktop.controller._render_cropped_thumbnail', side_effect=wrapped_render):
             controller.reload_history()
-            self.wait_until(lambda: len(controller.history) == 1)
+            self.wait_until(lambda: len(controller.history) == 1
+                            and not controller._loaders)
             self.assertEqual(controller.history[0]['pageCount'], 3)
             uri = controller.history[0]['thumbnail']
             self.assertTrue(uri.startswith('file://'))
             thumb = Path(QUrl(uri).toLocalFile())
             self.assertTrue(thumb.is_file())
             self.assertGreater(thumb.stat().st_size, 0)
-            self.assertTrue(threads)
-            self.assertNotIn(threading.get_ident(), threads)
-            mtime = thumb.stat().st_mtime_ns
+            self.assertEqual(len(render_threads), 1)
+            self.assertEqual(len(preview_threads), 1)
+            self.assertNotIn(threading.get_ident(), preview_threads)
+            self.assertNotIn(threading.get_ident(), render_threads)
             loaded = []
             controller.historyChanged.connect(lambda: loaded.append(True))
             controller.reload_history()
-            self.wait_until(lambda: loaded)
+            self.wait_until(lambda: len(loaded) >= 1 and not controller._loaders)
             self.assertEqual(controller.history[0]['thumbnail'], uri)
-            self.assertEqual(thumb.stat().st_mtime_ns, mtime)
-            self.assertNotIn(threading.get_ident(), threads[1:])
+            # The cached thumbnail is reused without rendering again; scanning
+            # still runs off the UI thread on the second history load.
+            self.assertEqual(len(render_threads), 1)
+            self.assertEqual(len(preview_threads), 2)
+            self.assertNotIn(threading.get_ident(), preview_threads)
+            self.assertNotIn(threading.get_ident(), render_threads)
 
     def test_idle_usage_has_no_placeholder_rows_and_tokens_only(self):
         import re
@@ -1060,6 +1074,151 @@ class DesktopShell(Base):
         window.close()
 
 
+    def test_run_timeline_failure_cancel_event_log_and_mascot_steps(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        controller.setReducedMotion(True)
+        run_view = window.findChild(object, 'runView')
+        prompt_panel = window.findChild(object, 'promptPanel')
+        gate = threading.Event()
+        started = threading.Event()
+
+        def step(callback, name, status, **facts):
+            now = time.time()
+            callback(dict(kind='step', step=name, status=status,
+                          started_at=now - 0.2, ended_at=now if status != 'running' else None,
+                          duration_s=0.2 if status != 'running' else None, **facts))
+
+        def failing(path, callback, output_root=None):
+            callback(dict(kind='stage', stage='stage1'))
+            callback(dict(kind='master_prompt', text='prompt for timeline'))
+            step(callback, 'read', 'done', title='Bài 1', heading_count=7,
+                 image_count=1, code_file_count=0,
+                 warnings=['missing or unusable asset: assets/board-photo.png'])
+            callback(dict(kind='stage', stage='stage2'))
+            step(callback, 'prompt', 'done', prompt_version='9', chars=21720,
+                 layers=['teaching', 'editorial', 'core_rules', 'profile:coding', 'contract'])
+            step(callback, 'generate', 'running', attempt=0)
+            step(callback, 'generate', 'running', phase='receiving', request_sent=True)
+            started.set()
+            gate.wait(3)
+            step(callback, 'generate', 'done', attempt=0, request_sent=True,
+                 tokens={'input': 16720, 'output': 1857, 'reasoning': 265},
+                 tokens_reported=True)
+            step(callback, 'validate', 'running')
+            step(callback, 'validate', 'failed', message='bad block',
+                 block_count=0, warnings=[], summaries_kept=0, summaries_dropped=0,
+                 output_states={'known_empty': 0, 'unknown': 0})
+            callback(dict(kind='error', stage='stage2', message='Review gate failed: bad block',
+                          validation_errors=['bad block'],
+                          output_dir=self.root, log_path=self.root / 'run.log'))
+            raise RuntimeError('Review gate failed: bad block')
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=failing):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.assertTrue(started.wait(3))
+            self.wait_until(lambda: controller.activeStep == 'generate')
+            self.wait_until(lambda: window.findChild(object, 'runView').property('visible'))
+            self.assertTrue(run_view.property('visible'))
+            self.assertFalse(prompt_panel.property('visible'))
+            self.assertTrue(window.findChild(object, 'runPromptPanel').property('visible'))
+            self.assertEqual(window.findChild(object, 'runPromptArea').property('text'),
+                             'prompt for timeline')
+            gate.set()
+            self.wait(controller)
+        self.assertEqual(controller.stateName, 'Failed')
+        self.assertEqual(controller.mainView, 'Run')
+        self.wait_until(lambda: run_view.property('visible'))
+        mascot = window.findChild(object, 'mascot')
+        self.wait_until(lambda: mascot.property('currentState') == 'failed')
+        steps = {step['id']: step for step in controller.steps}
+        self.assertEqual([step['id'] for step in controller.steps],
+                         ['read', 'prompt', 'generate', 'validate', 'render'])
+        self.assertEqual(steps['read']['status'], 'done')
+        self.assertIn('7 tiêu đề', steps['read']['detail'])
+        self.assertIn('1 cảnh báo', steps['read']['detail'])
+        self.assertIn('Prompt v9', steps['prompt']['detail'])
+        self.assertIn('16.720', steps['generate']['detail'])
+        self.assertEqual(steps['validate']['status'], 'failed')
+        self.assertIn('bad block', steps['validate']['detail'])
+        self.assertEqual(steps['render']['status'], 'pending')
+        self.assertGreaterEqual(len(controller.eventLog), 3)
+        toggle = window.findChild(object, 'eventLogToggle')
+        self.assertIsNotNone(toggle)
+        window.findChild(object, 'runView').setProperty('logOpen', True)
+        QTest.qWait(80)
+        self.assertIn('AI viết', window.findChild(object, 'eventLogText').property('text'))
+        # Going Home still shows the failure diagnostics and bottom prompt panel.
+        controller.showHome()
+        self.assertEqual(controller.mainView, 'Home')
+        self.wait_until(lambda: prompt_panel.property('visible'))
+
+        # Cancellation marks the current step and stays on the run timeline.
+        cancelled_summary = {
+            'status': 'cancelled', 'events': [
+                {'kind': 'step', 'step': 'read', 'status': 'done',
+                 'started_at': 1.0, 'ended_at': 1.1, 'duration_s': 0.1, 'title': 'Bài 1'},
+                {'kind': 'step', 'step': 'prompt', 'status': 'done',
+                 'started_at': 1.1, 'ended_at': 1.2, 'duration_s': 0.1,
+                 'prompt_version': '9', 'chars': 100, 'layers': ['teaching']},
+                {'kind': 'step', 'step': 'generate', 'status': 'cancelled',
+                 'started_at': 1.2, 'ended_at': 1.7, 'duration_s': 0.5,
+                 'message': 'Run cancelled'},
+            ]
+        }
+        (self.root / 'summary.json').write_text(json.dumps(cancelled_summary))
+
+        def cancelling(path, callback, output_root=None):
+            callback(dict(kind='stage', stage='stage2', output_dir=self.root))
+            step(callback, 'generate', 'running', attempt=0)
+            while True:
+                cancellation.check()
+                time.sleep(0.01)
+
+        controller.showHome()
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=cancelling):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait_until(lambda: controller.activeStep == 'generate')
+            controller.cancel()
+            self.wait(controller)
+        self.assertEqual(controller.stateName, 'Cancelled')
+        self.assertEqual(controller.mainView, 'Run')
+        self.wait_until(lambda: run_view.property('visible'))
+        cancelled = {step['id']: step for step in controller.steps}['generate']
+        self.assertEqual(cancelled['status'], 'cancelled')
+        self.assertIn('Đã huỷ', cancelled['detail'])
+        self.wait_until(lambda: mascot.property('currentState') == 'cancelled')
+        controller.setReducedMotion(False)
+        window.close()
+
+    def test_read_bottom_status_and_long_title_elide_with_tooltip(self):
+        from PySide6.QtCore import QMetaObject, Q_ARG
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        long_title = ('Bài học kỹ thuật rất dài về điều khiển vi điều khiển, GPIO, '
+                      'thanh ghi, ngắt và ngoại vi trên vi điều khiển STM32F103')
+        pdf = self.write_pdf(self.root.parent / 'long-title.pdf', pages=4, title=long_title)
+        controller.openLocalPdf(str(pdf.resolve()))
+        reader = window.findChild(object, 'pdfReader')
+        doc = window.findChild(object, 'pdfDocument')
+        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+        self.wait_until(lambda: doc.property('pageCount') == 4, timeout=10)
+        title = window.findChild(object, 'documentTitle')
+        self.assertEqual(title.property('text'), long_title)
+        self.assertEqual(title.property('maximumLineCount'), 1)
+        self.assertEqual(title.property('lineCount'), 1)
+        self.assertEqual(window.findChild(object, 'documentTitleToolTip').property('text'),
+                         long_title)
+        status = window.findChild(object, 'bottomStatusText')
+        self.wait_until(lambda: status.property('text') == 'Đang đọc trang 1/4')
+        QMetaObject.invokeMethod(reader, 'goToPage', Q_ARG('QVariant', 2))
+        self.wait_until(lambda: reader.property('currentPage') == 2)
+        self.wait_until(lambda: status.property('text') == 'Đang đọc trang 3/4')
+        window.close()
+
+
 class MascotAndPalette(Base):
     ROOT = Path(__file__).resolve().parent.parent
     ASSET_DIR = ROOT / 'desktop' / 'assets' / 'mascot'
@@ -1137,7 +1296,9 @@ class MascotAndPalette(Base):
                     (manifest['frameWidth'] * info['frameCount'], manifest['frameHeight']),
                     state)
         self.assertEqual({name for name, info in states.items() if info.get('reserved')},
-                         {'validating', 'diagram', 'imagegen'})
+                         {'imagegen'})
+        self.assertEqual(states['validating']['step'], 'validate')
+        self.assertEqual(states['diagram']['step'], 'diagrams')
         for lifecycle, state in expected.items():
             self.assertEqual(states[state]['lifecycle'], lifecycle)
             self.assertFalse(states[state].get('reserved'))
@@ -1153,6 +1314,18 @@ class MascotAndPalette(Base):
             self.assertFalse(sprite.property('smooth'))
             self.assertFalse(sprite.property('interpolate'))
             self.assertEqual((sprite.property('width'), sprite.property('height')), (144.0, 96.0))
+
+    def test_mascot_reserved_step_states_validating_and_diagram(self):
+        view, mascot, sprite, manifest = self.make_mascot_view()
+        for step_name, state in (('validate', 'validating'), ('diagrams', 'diagram')):
+            mascot.setProperty('step', step_name)
+            QTest.qWait(30)
+            self.assertEqual(mascot.property('currentState'), state)
+            self.assertEqual(sprite.property('source').fileName(), manifest['states'][state]['source'])
+        mascot.setProperty('step', '')
+        mascot.setProperty('lifecycle', 'Idle')
+        QTest.qWait(30)
+        self.assertEqual(mascot.property('currentState'), 'idle')
 
     def test_mascot_done_cancelled_return_and_failed_holds(self):
         view, mascot, sprite, manifest = self.make_mascot_view()

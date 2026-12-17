@@ -8,6 +8,8 @@ ROOT_DOCS = None  # set by run.py
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
 PROMPT_VERSION = "9"
+# Fixed layers composed by master_prompt(), reported in pipeline step events.
+PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile:coding", "contract")
 
 # Layer 0 framing. Instructions only; carries no lesson content. The teaching
 # objective, the untrusted-data rule, and the anti-fabrication rule live here; the
@@ -173,7 +175,9 @@ def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     model = cfg.get("backend", {}).get("model")
     window = backend.context_window(model, log) if model else backend.CONTEXT_FLOOR
     log(f"Stage 1 ok (deterministic v{PROMPT_VERSION}): master prompt {len(master)} chars; context window {window}")
-    return master, {"context_window": window, "session_id": None}
+    return master, {"context_window": window, "session_id": None,
+                    "prompt_version": PROMPT_VERSION, "prompt_chars": len(master),
+                    "layers": list(PROMPT_LAYERS)}
 
 def stage2_message(master, md_text, manifest, extra=""):
     return f"""{master}
@@ -200,11 +204,37 @@ Previous answer:
 
 Return a corrected full answer in the same output format. Code and terminal input must be copied verbatim from the lesson."""
 
-def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None):
+def _token_facts(result):
+    if not isinstance(result, dict):
+        return {"tokens": None, "tokens_reported": False}
+    tokens = result.get("tokens")
+    reported = bool(result.get("usage_reported") or result.get("tokens_reported"))
+    if isinstance(tokens, dict):
+        numeric = {key: value for key, value in tokens.items()
+                   if isinstance(value, (int, float)) and not isinstance(value, bool)}
+        if numeric:
+            reported = True
+            return {"tokens": numeric, "tokens_reported": True}
+    return {"tokens": None, "tokens_reported": reported}
+
+
+def _output_states(blocks):
+    counts = {"known_empty": 0, "unknown": 0}
+    for block in blocks or []:
+        if isinstance(block, dict) and block.get("type") == "terminal":
+            state = block.get("output_state")
+            if state in counts:
+                counts[state] += 1
+    return counts
+
+
+def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None, on_step=None):
     """One generation request by default (rounds=0). Fix rounds are live-provider
     retries and run only when explicitly requested (config `flow.review_rounds`).
     When `state` is provided, request results and validation errors are recorded
-    there so the caller can persist partial metadata on failure/cancellation."""
+    there so the caller can persist partial metadata on failure/cancellation.
+    `on_step`, when provided, receives start/update/finish calls for the
+    generate and validate steps."""
     import json
     model = cfg.get("backend", {}).get("model")
     base = stage2_message(master, json.dumps(source_texts, ensure_ascii=False), manifest)
@@ -214,16 +244,31 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
             on_round(attempt)
         if state is not None:
             state["pipeline_requests"] = state.get("pipeline_requests", 0) + 1
-        r = backend.run(msg, model=model, tools="", timeout=cfg["flow"]["stage2_timeout_s"], log=log)
+        if on_step is not None:
+            on_step.start("generate", attempt=attempt)
+        run_kwargs = {}
+        if on_step is not None:
+            run_kwargs["on_start"] = lambda: on_step.update(
+                "generate", phase="receiving", request_sent=True)
+        r = backend.run(msg, model=model, tools="", timeout=cfg["flow"]["stage2_timeout_s"], log=log,
+                        **run_kwargs)
         if state is not None and isinstance(r, dict):
             state.setdefault("results", []).append(r)
         if s1_session is not None and r["session_id"] == s1_session:
             raise RuntimeError("Stage 2 did not get a fresh session")
+        if on_step is not None:
+            on_step.finish("generate", attempt=attempt, request_sent=True, **_token_facts(r))
         log(f"Stage 2 attempt {attempt} (session {r['session_id']})")
         (out_dir / f"attempt{attempt}.raw.txt").write_text(redact(r["text"]), encoding="utf-8")
+        if on_step is not None:
+            on_step.start("validate")
+        warnings = []
+        before_summaries = 0
         try:
             blocks = schema.parse_blocks(r["text"])
             blocks = schema.sanitize_blocks(blocks, source_texts)
+            before_summaries = sum(1 for b in blocks if isinstance(b, dict)
+                                   and b.get("type") == "note" and b.get("role") == "summary")
             flow_cfg = cfg.get("flow", {})
             blocks, warnings = schema.normalize_lesson_blocks(
                 blocks, md_text, source_texts,
@@ -233,15 +278,31 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
                 log("WARNING: " + warning)
             errs = schema.validate(blocks, lesson_dir, source_texts) + schema.check_heading_order(blocks, md_text)
         except Exception as e:
-            blocks, errs = None, [f"parse error: {e}"]
+            blocks, errs, warnings = None, [f"parse error: {e}"], []
+        kept = sum(1 for b in blocks or [] if isinstance(b, dict)
+                   and b.get("type") == "note" and b.get("role") == "summary")
+        validate_facts = {
+            "block_count": len(blocks) if isinstance(blocks, list) else 0,
+            "warnings": list(warnings),
+            "summaries_kept": kept,
+            "summaries_dropped": max(0, before_summaries - kept),
+            "output_states": _output_states(blocks),
+        }
         if state is not None:
             state["validation_errors"] = list(errs)
             state["fix_rounds"] = attempt
         if not errs:
-            for warning in schema.lead_in_warnings(blocks):
+            lead_warnings = schema.lead_in_warnings(blocks)
+            for warning in lead_warnings:
                 log("WARNING: " + warning)
+            if on_step is not None:
+                on_step.finish("validate", warnings=list(warnings) + list(lead_warnings), **{
+                    key: value for key, value in validate_facts.items() if key != "warnings"})
             log(f"Review gate passed after {attempt} fix round(s)")
             return blocks, attempt, r
+        if on_step is not None:
+            first = redact(str(errs[0])).splitlines()[0][:200] if errs else "validation failed"
+            on_step.finish("validate", status="failed", message=first, **validate_facts)
         log(f"Review gate errors (attempt {attempt}): {errs}")
         (out_dir / "last_errors.txt").write_text(redact("\n".join(errs)), encoding="utf-8")
         if attempt and errs == last_errs:

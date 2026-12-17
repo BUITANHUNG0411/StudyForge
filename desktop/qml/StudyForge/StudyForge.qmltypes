@@ -57,6 +57,9 @@ Module {
         Property { name: "reportedCost"; type: "double"; isReadonly: true; read: "reportedCost"; notify: "usageChanged" }
         Property { name: "validationErrors"; type: "QVariantList"; isReadonly: true; read: "validationErrors"; notify: "errorChanged" }
         Property { name: "warnings"; type: "QVariantList"; isReadonly: true; read: "warnings"; notify: "warningsChanged" }
+        Property { name: "steps"; type: "QVariantList"; isReadonly: true; read: "steps"; notify: "stepsChanged" }
+        Property { name: "activeStep"; type: "QString"; isReadonly: true; read: "activeStep"; notify: "stepsChanged" }
+        Property { name: "eventLog"; type: "QVariantList"; isReadonly: true; read: "eventLog"; notify: "eventLogChanged" }
         Signal { name: "darkChanged" }
         Signal { name: "showMascotChanged" }
         Signal { name: "reducedMotionChanged" }
@@ -76,6 +79,8 @@ Module {
         Signal { name: "historyChanged" }
         Signal { name: "usageChanged" }
         Signal { name: "warningsChanged" }
+        Signal { name: "stepsChanged" }
+        Signal { name: "eventLogChanged" }
         Signal { name: "closeReady" }
         Method { name: "toggleTheme"; type: "void" }
         Method { name: "setShowMascot"; type: "void"; Parameter { name: "shown"; type: "bool" } }

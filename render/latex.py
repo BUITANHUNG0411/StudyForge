@@ -59,6 +59,15 @@ LABELS = {
 }
 
 
+def _latex_error_count(text):
+    return sum(1 for line in str(text).splitlines() if line.lstrip().startswith("!"))
+
+
+def _pdf_page_count(text):
+    matches = re.findall(r"Output written on .*? \((\d+) pages?", str(text))
+    return int(matches[-1]) if matches else 0
+
+
 def esc(s):
     m = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_",
          "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
@@ -513,6 +522,9 @@ class Renderer:
         self.blocks, self.lesson_dir, self.out, self.cfg, self.lang, self.log = blocks, Path(lesson_dir), Path(out_dir), cfg, lang, log
         self.tex_dir = self.out / "tex"; self.tex_dir.mkdir(parents=True, exist_ok=True)
         self.manifest, self.warnings = [], []
+        self._diagram_cache = {}
+        self.page_count = 0
+        self.latex_errors = 0
         self.labels = LABELS.get(lang, LABELS["en"])
         self.mark = self.labels["marker"]
         self._heading_counter = 0
@@ -656,6 +668,26 @@ class Renderer:
                 + r"\end{sfplaceholderbox}" + "\n")
 
     _DIAGRAM_COLORS = {"#F6F9FC": "code_bg", "#7F93A8": "muted", "#426B94": "blue", "#1F2933": "heading"}
+
+    def prepare_diagrams(self):
+        """Convert/compile every diagram once before the LaTeX pass and report
+        how many embedded/TikZ/degraded diagrams resulted."""
+        counts = {"embedded": 0, "tikz": 0, "degraded": 0}
+        for block in self.blocks:
+            if not isinstance(block, dict) or block.get("type") != "diagram":
+                continue
+            before = len(self.warnings)
+            snippet = self.diagram(block)
+            self._diagram_cache[block["id"]] = snippet
+            if len(self.warnings) > before:
+                counts["degraded"] += 1
+            elif block.get("kind") == "embedded":
+                counts["embedded"] += 1
+            elif block.get("kind") == "tikz":
+                counts["tikz"] += 1
+            else:
+                counts["degraded"] += 1
+        return counts
 
     def _recolor_svg(self, text):
         """Normalize generic SVG palette roles to the semantic V4 tokens in the
@@ -943,7 +975,7 @@ class Renderer:
         elif t == "table":
             s += self._table(b)
         elif t == "diagram":
-            s += self.diagram(b)
+            s += self._diagram_cache[b["id"]] if b["id"] in self._diagram_cache else self.diagram(b)
         self.manifest.append({"id": b["id"], "type": t, "provenance": b["provenance"], "badged": self.mark in s})
         return s + "\n"
 
@@ -1141,11 +1173,14 @@ class Renderer:
         except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
             (self.out / "logs" / "latexmk.log").write_text(str(exc), encoding="utf-8")
             raise RuntimeError(f"LaTeX build failed: {exc}; see logs/latexmk.log") from exc
-        (self.out / "logs" / "latexmk.log").write_text(r.stdout + r.stderr)
+        log_text = r.stdout + r.stderr
+        (self.out / "logs" / "latexmk.log").write_text(log_text)
+        self.latex_errors = _latex_error_count(log_text)
         pdf = self.tex_dir / "lesson.pdf"
         if r.returncode != 0 or not pdf.exists():
-            first = next((l for l in (r.stdout + r.stderr).splitlines() if l.startswith("!")), "see logs/latexmk.log")
+            first = next((l for l in log_text.splitlines() if l.startswith("!")), "see logs/latexmk.log")
             raise RuntimeError(f"LaTeX build failed: {first}")
+        self.page_count = _pdf_page_count(log_text)
         final = self.out / "lesson.pdf"; shutil.copy(pdf, final)
         (self.out / "manifest.latex.json").write_text(json.dumps(self.manifest, indent=1))
         return final

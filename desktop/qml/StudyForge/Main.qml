@@ -387,63 +387,12 @@ ApplicationWindow {
                             app: sf
                         }
 
-                        // ----- Run state (phase A shell; timeline arrives in phase B) -----
-                        Item {
+                        // ----- Run state: vertical step timeline + right prompt section -----
+                        RunView {
                             id: runView
-                            objectName: "runView"
                             anchors.fill: parent
                             visible: sf.mainView === "Run"
-
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                width: Math.min(parent.width - Theme.s6 * 2, 460)
-                                spacing: Theme.s3
-                                StatusChip {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    kind: "working"
-                                    label: win.stateLabel()
-                                }
-                                BusyIndicator {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    running: sf.busy
-                                    implicitWidth: 32
-                                    implicitHeight: 32
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: win.tr("runHeading")
-                                    color: Theme.textColor
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: Theme.fsTitle
-                                    font.bold: true
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.Wrap
-                                    text: win.lastLine(sf.statusText)
-                                    color: Theme.textMuted
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: Theme.fsBody
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.Wrap
-                                    text: win.tr("runHint")
-                                    color: Theme.textMuted
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: Theme.fsLabel
-                                }
-                                AppButton {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: win.tr("cancel")
-                                    variant: "danger"
-                                    visible: sf.busy
-                                    onClicked: sf.cancel()
-                                }
-                            }
+                            app: sf
                         }
 
                         // ----- Read state: PDF reader + right context pane -----
@@ -467,6 +416,7 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         spacing: Theme.s2
                                         Text {
+                                            id: documentTitleText
                                             objectName: "documentTitle"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 120
@@ -475,7 +425,16 @@ ApplicationWindow {
                                             font.family: Theme.fontUi
                                             font.pixelSize: Theme.fsTitle
                                             font.bold: true
-                                            wrapMode: Text.Wrap
+                                            wrapMode: Text.NoWrap
+                                            maximumLineCount: 1
+                                            elide: Text.ElideRight
+                                            HoverHandler { id: documentTitleHover }
+                                        }
+                                        ToolTip {
+                                            objectName: "documentTitleToolTip"
+                                            visible: documentTitleHover.hovered && sf.documentTitle.length > 0
+                                            delay: 350
+                                            text: sf.documentTitle
                                         }
                                         AppButton {
                                             text: win.outlineOpen ? win.tr("hideOutline") : win.tr("showOutline")
@@ -677,8 +636,8 @@ ApplicationWindow {
                 Rectangle {
                     id: promptPanel
                     objectName: "promptPanel"
-                    visible: sf.mainView === "Run"
-                             || sf.state === Controller.Failed || sf.state === Controller.Cancelled
+                    visible: sf.mainView !== "Run"
+                             && (sf.state === Controller.Failed || sf.state === Controller.Cancelled)
                     SplitView.fillWidth: true
                     SplitView.preferredHeight: win.promptOpen ? win.promptHeight
                         : promptHeader.implicitHeight + Theme.s4 * 2
@@ -787,9 +746,12 @@ ApplicationWindow {
             Text {
                 objectName: "bottomStatusText"
                 Layout.fillWidth: true
-                text: (rail.workshopSettledIdle
-                       && (sf.state === Controller.Done || sf.state === Controller.Cancelled))
-                      ? win.tr("initialStatus") : win.lastLine(sf.statusText)
+                text: (sf.mainView === "Read" && reader.visible && doc.pageCount > 0)
+                      ? win.tr("readingPageStatus", { current: reader.currentPage + 1,
+                                                      total: doc.pageCount })
+                      : ((rail.workshopSettledIdle
+                          && (sf.state === Controller.Done || sf.state === Controller.Cancelled))
+                         ? win.tr("initialStatus") : win.lastLine(sf.statusText))
                 color: Theme.textMuted
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsLabel

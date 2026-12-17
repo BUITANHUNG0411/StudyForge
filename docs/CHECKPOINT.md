@@ -1,5 +1,64 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Three-state main view — Phase B run timeline (base bd5272e)
+
+- Pipeline step events (`pipeline/run.py`, `pipeline/stages.py`, `render/latex.py`):
+  `pipeline.run` now emits `kind: "step"` events for `read`, `prompt`, `generate`,
+  `validate`, `diagrams` and `render` with `started_at`/`ended_at`/`duration_s`
+  and only facts the pipeline knows: read (title, heading/image/code counts,
+  missing-asset warnings), prompt (version, chars, layers), generate (request
+  sent, receiving phase without invented counts/percentages, provider-reported
+  tokens when available), validate (block count, warnings, summaries kept/
+  dropped, terminal output states), diagrams (embedded/TikZ/degraded) and render
+  (page count, LaTeX errors, PDF path). Failure/cancellation finalizes the active
+  step with a short redacted message; finalized events are persisted as
+  `summary.json` `events` (running updates are live-only). `Renderer` gained
+  `prepare_diagrams()` plus `page_count`/`latex_errors`; `stage1` reports
+  prompt facts and `backend.run` accepts an optional `on_start` hook.
+  - Tests added in `tests/test_events.py` against the recorded
+    `vi_gpio_v8_live` (real renderer: 4 pages, 0 LaTeX errors, diagrams 1/1/1;
+    validate 16 blocks, 6 warnings, 0/6 summaries, 0/1 output states) and
+    `c_to_elf_v7_live` (302 blocks, 2 lead-in warnings, 9/36 output states, 5
+    embedded diagrams), plus validation-failure and cancellation step marking.
+- Run state UI (`desktop/qml/StudyForge/RunView.qml`, `Main.qml`,
+  `controller.py`, `strings.py`): the Phase A shell is replaced by the vertical
+  five-step timeline (Đọc bài → Lắp master prompt → AI viết → Kiểm tra → Dàn
+  trang) with done/running/pending/failed/cancelled Canvas icons, one
+  event-derived detail line, observed duration, Cancel/Retry, collapsible short
+  event log and the read-only master prompt section on the right; no percentages
+  or time estimates. Every visible string is in `desktop/strings.py`. Pipeline
+  failures/cancellations keep the timeline visible with the active step marked
+  until Trang chủ (which still shows Home diagnostics); doctor/input failures
+  still go to Home. Bít wires the previously reserved `validating` and
+  `diagram` sprites from `validate`/`diagrams` step events in `mascot.json` /
+  `Mascot.qml` / `WorkshopPanel.qml`; `imagegen` remains reserved.
+- Read leftovers (`Main.qml`): bottom status shows `Đang đọc trang x/y` while
+  reading (outside Read the Workshop settle idle message is preserved); long
+  Read header titles are single-line, elided with `…`, with the full title in a
+  tooltip. `test_thumbnail_cache_rendered_off_ui_thread_and_reused` no longer
+  depends on mtime/timing: it waits for loader completion and counts
+  `_render_cropped_thumbnail` calls (asserting one render on first load and
+  cache reuse without rerender on second load), still off the UI thread; it
+  passed 20 consecutive runs.
+- Verification (all offline, no live provider/AI request):
+  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
+    passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean.
+  - Full offline suite run once:
+    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+    → **137 tests OK**.
+  - `desktop/capture.py --run-view` generated
+    `docs/screenshots/run-view/{run-generate,run-validate,run-failed,run-cancelled,read-status}-{light,dark}.png`
+    (1180×760 offscreen; mocked step events for run states, recorded real
+    renderer for Read) plus `contact-sheet.png`; inspected natively in 2 rounds
+    (round 1 fixed the cancelled capture to wait for the cancelled outcome;
+    round 2 clean). No AI request was made.
+- Assumptions / remaining limits: offscreen screenshots prove layout/state only;
+  physical KDE Wayland fractional scaling, hover/drop and live-run timeline
+  checks remain unverified. Read status screenshot uses the recorded real sample
+  PDF; run-state screenshots use mocked step events matching the pipeline event
+  schema (covered by fixture pipeline tests). Phase C Read quality pane remains
+  in `docs/BACKLOG.md`; `imagegen` mascot stays reserved.
+
 ## Three-state main view — Phase A.2 polish (base d67426f, branch ui-mascot)
 
 - Document title resolution (`_resolve_document_title` in `desktop/controller.py`):

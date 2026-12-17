@@ -9,6 +9,7 @@ Item {
     property var manifest: ({})
     property string assetBase: ""
     property string lifecycle: "Idle"
+    property string step: ""
     property bool reducedMotion: false
     property int scaleFactor: 6
     // 5 minutes: long enough not to sleep while reading or reviewing a lesson,
@@ -46,6 +47,18 @@ Item {
         return "idle"
     }
 
+    function stateForStep(name) {
+        if (!name)
+            return ""
+        const all = stateDefs
+        for (const key in all) {
+            const info = all[key]
+            if (info && !info.reserved && info.step === name)
+                return key
+        }
+        return ""
+    }
+
     function restartSprite() {
         sprite.stop()
         sprite.currentFrame = 0
@@ -71,7 +84,7 @@ Item {
     }
 
     function applyLifecycle() {
-        var mapped = stateForLifecycle(lifecycle)
+        var mapped = stateForStep(step) || stateForLifecycle(lifecycle)
         baseState = mapped
         returnTimer.stop()
         applyState(mapped)
@@ -86,6 +99,7 @@ Item {
     }
 
     onLifecycleChanged: applyLifecycle()
+    onStepChanged: applyLifecycle()
     onReducedMotionChanged: {
         if (reducedMotion) {
             sprite.stop()

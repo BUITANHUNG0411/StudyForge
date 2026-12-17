@@ -198,10 +198,11 @@ def _extract_text(raw):
     return _parse_stream(raw)["text"]
 
 
-def run(prompt, *, model, tools="", timeout, log=print):
+def run(prompt, *, model, tools="", timeout, log=print, on_start=None):
     """One fresh, archived session running the configured model with no tools.
     Returns text/session/context metadata plus actual event-reported usage fields.
-    `tools` is accepted for interface compatibility but ignored: tool-free always."""
+    `tools` is accepted for interface compatibility but ignored: tool-free always.
+    `on_start`, when given, is called once the provider process is launched."""
     global _requests
     cmd = ["opencode", "run", "--model", model, "--agent", "studyforge",
            "--title", SESSION_TITLE, "--archived", "--format", "json"]
@@ -212,6 +213,8 @@ def run(prompt, *, model, tools="", timeout, log=print):
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, cwd=cwd, env=env,
                                 start_new_session=True)
+        if on_start is not None:
+            on_start()
         try:
             deadline = time.monotonic() + timeout
             pending = prompt

@@ -41,7 +41,8 @@
       "frameDuration": 400,
       "loop": true,
       "lifecycle": null,
-      "reserved": true
+      "reserved": false,
+      "step": "validate"
     },
     "diagram": {
       "source": "diagram.png",
@@ -49,7 +50,8 @@
       "frameDuration": 450,
       "loop": true,
       "lifecycle": null,
-      "reserved": true
+      "reserved": false,
+      "step": "diagrams"
     },
     "render": {
       "source": "render.png",

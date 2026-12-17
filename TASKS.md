@@ -171,6 +171,15 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Localized provenance + diagram palette | DONE | Vietnamese marker `Do AI tạo, chưa kiểm chứng` (English unchanged); render-time SVG copy maps generic fills/strokes to V4 tokens; source assets and technical labels untouched. |
 | Offline replay + verification | DONE | `out/replay-c-to-elf-v4/lesson.pdf` 44 pages, 176 manifest entries, 68 bookmarks, 37 localized markers, 0 LaTeX errors/overfull/missing; evidence `docs/screenshots/v4-hotfix/`; 86 offline tests pass; doctor 20/20; baseline V4 and v1–v3 preserved. |
 
+## Three-state main view — Phase B run timeline (base bd5272e)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Pipeline step events | DONE | `pipeline.run` emits structured `step` events for read/prompt/generate/validate/diagrams/render with `started_at`/`ended_at`/`duration_s` and only measured facts; `generate` reports request sent + receiving (from `on_start`) and provider-reported tokens when present; failure/cancellation finalizes the active step with a short message; finalized events persist in `summary.json` `events`; `Renderer.prepare_diagrams`, `page_count` and `latex_errors` supply diagram/render facts. Tests use the recorded `c_to_elf_v7_live` and `vi_gpio_v8_live` fixtures (offline, no AI). |
+| Run timeline UI | DONE | `RunView.qml` replaces the Phase A shell with the five-step vertical timeline (Đọc bài → Lắp master prompt → AI viết → Kiểm tra → Dàn trang): status icons, one event-derived detail line, observed duration, Cancel/Retry, collapsible short event log and read-only master prompt on the right; no percentages/time estimates; all strings through `desktop/strings.py`; pipeline failure/cancellation keeps the failed/cancelled step visible until Trang chủ. Bít `validating`/`diagram` wired from validate/diagram steps; `imagegen` remains reserved. |
+| Read leftovers | DONE | Read bottom status shows `Đang đọc trang x/y`; long Read header titles stay one line, elided with `…`, full title in tooltip; `test_thumbnail_cache_rendered_off_ui_thread_and_reused` is mtime/timing-free (patched render counter + loader-finished waits) and passed 20 consecutive runs. |
+| Verification + visual evidence | DONE | `compileall` passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean; full offline suite run once: **137 tests OK**. Offscreen light/dark screenshots `docs/screenshots/run-view/{run-generate,run-validate,run-failed,run-cancelled,read-status}-{light,dark}.png` plus `contact-sheet.png` (mocked step events; recorded real renderer for Read) inspected natively in 2 rounds (round 1 fixed cancelled capture; round 2 clean). |
+
 ## Three-state main view — Phase A.2 polish (base d67426f, branch ui-mascot)
 
 | Area | Status | Evidence |
@@ -200,7 +209,8 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Read shell | DONE | Existing QtPdf reader + outline moved to left column; right context pane with collapsible Lần chạy (existing fields only) and Xưởng (compact Bit); bottom bar page x/y, progress bar, zoom/fit; last page saved per PDF and restored across a fresh QML engine. |
 | Idle Model & usage | DONE | Compact panel shows model (and environment status only when doctor events supplied it); no `—` placeholder rows when idle; full details in Read pane. |
 | Tests + visual evidence | DONE | 5 new desktop tests cover state switching/nav, last-page persistence/restore, thumbnail cache off-UI-thread/reuse, idle placeholder absence + token-only QML, doctor environment status; contrast pair test retained. `.venv/bin/python -m compileall -q pipeline backends render desktop tests` passed, `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean, full offline suite `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q` → **97 tests OK (1 pre-existing skip)**. Offscreen 1180×760 screenshots `docs/screenshots/main-view/{home,read}-{light,dark}.png` captured from a recorded real PDF and inspected via native image input in 2 rounds (round 1 fixed transparent dark thumbnail + hidden Home prompt panel; round 2 clean). |
-| Phase B Run timeline / Phase C quality pane | TODO | Deferred after the PDF branch merge/rebase; Phase A Run state is an honest shell only. |
+| Phase B Run timeline | DONE | Implemented in the Phase B section above; supersedes the Phase A Run shell. |
+| Phase C Read quality pane | TODO | Deferred; quality section from the `pdf_audit` report is not implemented. |
 
 ## UI mascot and Forge Workshop palette — 18 December 2026 (base fd6fdef)
 
@@ -209,7 +219,7 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Forge Workshop palette | DONE | Theme tokens (`canvas`, `teal`, `ember`, `stateTone`) wired; window uses canvas and panels surface; computed light/dark text-background contrast test ≥ 4.5:1; token tables updated in `docs/ui-design.md`. |
 | Bit mascot + Workshop panel | DONE | `Mascot.qml` manifest-driven `AnimatedSprite` (6× integer, no smoothing/interpolation), lifecycle mapping, done/cancelled return, failed hold, 5-minute resting + wake, reduced-motion frame 0, persisted Show mascot; compact collapsible Workshop panel in left rail with indeterminate busy bar and decorative accessibility. |
 | Verification + evidence | DONE | `compileall desktop`, `qmllint` clean, 6 focused desktop tests pass, full offline suite 92 tests OK (1 pre-existing skip); 8 offscreen screenshots under `docs/screenshots/mascot/` inspected in 2 vision rounds; older desktop evidence preserved. |
-| Reserved states / physical checks | OPEN | `validating`, `diagram`, `imagegen` sprites unwired pending pipeline events (after PDF session merges); physical KDE Wayland fractional scaling (125/150%) and dialog/drop checks remain unverified. |
+| Reserved states / physical checks | PARTIAL | `validating` and `diagram` wired in Phase B; `imagegen` remains unwired. Physical KDE Wayland fractional scaling (125/150%) and dialog/drop checks remain unverified. |
 
 ## PDF quality skill and prompt v6 hardening — 18 December 2026 (base fd6fdef)
 

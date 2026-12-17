@@ -35,6 +35,8 @@ OUT_MASCOT = ROOT / "docs" / "screenshots" / "mascot"
 OUT_MASCOT.mkdir(parents=True, exist_ok=True)
 OUT_MAIN = ROOT / "docs" / "screenshots" / "main-view"
 OUT_MAIN.mkdir(parents=True, exist_ok=True)
+OUT_RUN = ROOT / "docs" / "screenshots" / "run-view"
+OUT_RUN.mkdir(parents=True, exist_ok=True)
 
 
 def wait_until(predicate, timeout=15000):
@@ -208,6 +210,203 @@ def capture_main_view():
     temp.cleanup()
 
 
+def capture_run_view():
+    """Capture Run timeline states (generate/validate/failed/cancelled) and Read
+    status line in light/dark with mocked pipeline step events (no AI request)."""
+    import json
+    from pipeline import cancellation
+    temp = tempfile.TemporaryDirectory()
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+    app.setOrganizationName("StudyForgeCapture")
+    app.setApplicationName("StudyForgeCapture")
+    from desktop.__main__ import create_engine
+    from backends import opencode
+    from pipeline import run
+    from PySide6.QtCore import QMetaObject, Q_ARG
+
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    root = Path(temp.name) / "out"
+    root.mkdir()
+    controller.setOutputRoot(str(root))
+    controller.setShowMascot(True)
+    controller.setReducedMotion(True)
+    window.resetWorkspace()
+    if controller.property("dark"):
+        controller.toggleTheme()
+    QTest.qWait(250)
+
+    prompt_text = (ROOT / "tests" / "fixtures" / "vi_gpio_v8_live" / "master_prompt.txt").read_text(
+        encoding="utf-8")
+    tokens = {"input": 16720, "output": 1857, "reasoning": 265,
+              "cache_read": 512, "cache_write": 0}
+
+    def public(record):
+        return {k: v for k, v in record.items() if k not in ("stage", "output_dir", "log_path")}
+
+    def make_runner(kind, run_dir):
+        log_path = run_dir / "logs" / "run.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        records = []
+
+        def emit(callback, step, status, started, facts=None, include_dir=False):
+            now = time.time()
+            payload = {
+                "kind": "step", "step": step, "status": status,
+                "started_at": started,
+                "ended_at": now if status != "running" else None,
+                "duration_s": round(max(0.0, now - started), 3) if status != "running" else None,
+            }
+            if facts:
+                payload.update(facts)
+            if include_dir:
+                payload["output_dir"] = run_dir
+                payload["log_path"] = log_path
+            callback(payload)
+            if status in ("done", "failed", "cancelled"):
+                records.append(public({**payload, "kind": "step"}))
+            return payload
+
+        def write_summary(status):
+            summary = {
+                "status": status, "stage": "stage2", "events": list(records),
+                "warnings": [], "validation_errors": [], "requested_model":
+                    "opencode-go/deepseek-v4.1-flash", "model": "opencode-go/deepseek-v4.1-flash",
+            }
+            (run_dir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+            return summary
+
+        def hold(cancelled_step, base_facts):
+            try:
+                while True:
+                    cancellation.check()
+                    time.sleep(0.02)
+            except RuntimeError:
+                now = time.time()
+                record = {
+                    "kind": "step", "step": cancelled_step, "status": "cancelled",
+                    "started_at": now - 0.4, "ended_at": now, "duration_s": 0.4,
+                    "message": "Run cancelled", **base_facts,
+                }
+                records.append(record)
+                write_summary("cancelled")
+                raise
+
+        def fake(path, callback, output_root=None):
+            t0 = time.time()
+            callback(dict(kind="stage", stage="stage1", output_dir=run_dir, log_path=log_path))
+            callback(dict(kind="master_prompt", text=prompt_text, output_dir=run_dir,
+                          log_path=log_path))
+            emit(callback, "read", "done", t0 - 0.05, {
+                "title": "Bài 1: Điều khiển LED bằng GPIO", "heading_count": 7,
+                "image_count": 1, "code_file_count": 0,
+                "warnings": ["missing or unusable asset: assets/board-photo.png"],
+            })
+            emit(callback, "prompt", "done", t0 - 0.03, {
+                "prompt_version": "9", "chars": len(prompt_text),
+                "layers": ["teaching", "editorial", "core_rules", "profile:coding", "contract"],
+            })
+            callback(dict(kind="stage", stage="stage2", output_dir=run_dir, log_path=log_path))
+            emit(callback, "generate", "running", time.time(), {"attempt": 0})
+            emit(callback, "generate", "running", time.time(),
+                 {"phase": "receiving", "request_sent": True})
+            if kind in ("generate", "cancelled"):
+                hold("generate", {})
+            emit(callback, "generate", "done", time.time() - 1.2, {
+                "attempt": 0, "request_sent": True, "tokens": tokens, "tokens_reported": True,
+            })
+            emit(callback, "validate", "running", time.time())
+            if kind == "validate":
+                hold("validate", {})
+            failure = "parse error: Expecting ',' delimiter: line 59 column 553 (char 25427)"
+            emit(callback, "validate", "failed", time.time() - 0.8, {
+                "message": failure, "block_count": 0, "warnings": [],
+                "summaries_kept": 0, "summaries_dropped": 0,
+                "output_states": {"known_empty": 0, "unknown": 0},
+            })
+            summary = write_summary("failed")
+            summary["validation_errors"] = [failure]
+            callback(dict(kind="error", stage="stage2", message="Review gate failed: " + failure,
+                          validation_errors=[failure], output_dir=run_dir, log_path=log_path,
+                          summary=summary))
+            raise RuntimeError("Review gate failed: " + failure)
+
+        return fake
+
+    def capture_state(kind, name, hold_step=None):
+        run_dir = root / "capture" / kind
+        run_dir.mkdir(parents=True, exist_ok=True)
+        fake = make_runner(kind, run_dir)
+        with patch("desktop.controller.doctor.checks", return_value=[]), \
+                patch("desktop.controller.run.main", side_effect=fake):
+            controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+            if hold_step and kind != "cancelled":
+                wait_until(lambda: controller.property("activeStep") == hold_step, 5000)
+                QTest.qWait(250)
+                grab(window, f"{name}-light.png", OUT_RUN)
+                controller.toggleTheme()
+                QTest.qWait(220)
+                grab(window, f"{name}-dark.png", OUT_RUN)
+                controller.toggleTheme()
+                QTest.qWait(180)
+                controller.cancel()
+                wait_until(lambda: not controller.property("busy"), 5000)
+            else:
+                if hold_step:
+                    wait_until(lambda: controller.property("activeStep") == hold_step, 5000)
+                    controller.cancel()
+                wait_until(lambda: not controller.property("busy"), 5000)
+                wait_until(lambda: controller.property("stateName")
+                           in ("Failed", "Cancelled"), 3000)
+                wait_until(lambda: controller.property("mainView") == "Run", 3000)
+                QTest.qWait(250)
+                grab(window, f"{name}-light.png", OUT_RUN)
+                controller.toggleTheme()
+                QTest.qWait(220)
+                grab(window, f"{name}-dark.png", OUT_RUN)
+                controller.toggleTheme()
+                QTest.qWait(180)
+
+    capture_state("generate", "run-generate", hold_step="generate")
+    capture_state("validate", "run-validate", hold_step="validate")
+    capture_state("failed", "run-failed")
+    capture_state("cancelled", "run-cancelled", hold_step="generate")
+
+    # Read with the new bottom status line, from the recorded real renderer.
+    blocks = (ROOT / "samples" / "vi-gpio" / "blocks.golden.json").read_text()
+
+    def reply(prompt, **kwargs):
+        opencode._requests += 1
+        return dict(text="<<<BLOCKS\n" + blocks + "\nBLOCKS>>>",
+                    session_id="fixture-stage2", context_window=1000000,
+                    model="opencode-go/deepseek-v4.1-flash")
+
+    original = run.main
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("pipeline.stages.backend.run", side_effect=reply), \
+            patch("desktop.controller.run.main",
+                  side_effect=lambda path, callback, output_root=None: original(
+                      path, callback, output_root=output_root)):
+        controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+        wait_until(lambda: not controller.property("busy"), 30000)
+    reader = window.findChild(object, "pdfReader")
+    doc = window.findChild(object, "pdfDocument")
+    wait_until(lambda: reader.property("visible") is True, 10000)
+    wait_until(lambda: doc.property("pageCount") >= 3, 5000)
+    QMetaObject.invokeMethod(reader, "goToPage", Q_ARG("QVariant", 1))
+    wait_until(lambda: reader.property("currentPage") == 1, 5000)
+    QTest.qWait(300)
+    grab(window, "read-status-light.png", OUT_RUN)
+    controller.toggleTheme()
+    QTest.qWait(220)
+    grab(window, "read-status-dark.png", OUT_RUN)
+
+    controller.shutdown()
+    window.close()
+    temp.cleanup()
+
+
 def main():
     temp = tempfile.TemporaryDirectory()
     app = QGuiApplication(sys.argv)
@@ -346,5 +545,7 @@ def main():
 if __name__ == "__main__":
     if "--main-view" in sys.argv:
         capture_main_view()
+    elif "--run-view" in sys.argv:
+        capture_run_view()
     else:
         main()

@@ -143,11 +143,16 @@ class PipelineTests(unittest.TestCase):
              patch("render.latex.run", return_value=subprocess.CompletedProcess([], 1, "! build failure", "")):
             with self.assertRaisesRegex(RuntimeError, "build failure"):
                 self.invoke(self.observe)
-        warning, error = self.events[-2:]
+        warning = next(e for e in self.events if e["kind"] == "warning"
+                       and "diagram degraded" in e.get("message", ""))
+        error = self.events[-1]
         self.assertEqual(warning["kind"], "warning")
         self.assertIn("diagram degraded", warning["message"])
         self.assertEqual(error["kind"], "error")
         self.assertIn(warning["message"], error["log_path"].read_text())
+        render_step = next(e for e in reversed(self.events) if e.get("kind") == "step")
+        self.assertEqual((render_step["step"], render_step["status"]), ("render", "failed"))
+        self.assertIn("build failure", render_step["message"])
 
     def test_failed_run_persists_partial_summary_usage_and_validation_errors(self):
         def answer(prompt, *, model, tools, **kwargs):
