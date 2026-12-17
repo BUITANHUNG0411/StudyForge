@@ -79,47 +79,78 @@ ColumnLayout {
         title: "Model & usage"
         Layout.fillWidth: true
         implicitHeight: usage.implicitHeight + Theme.s4 * 3 + Theme.s4
-        Column {
+        ColumnLayout {
             id: usage
             anchors.left: parent.left
             anchors.right: parent.right
-            spacing: Theme.s2
+            spacing: 3
             Repeater {
                 model: [
-                    { k: "Model (requested)", v: rail.app && rail.app.model.length ? rail.app.model : "unknown" },
-                    { k: "Actual model", v: rail.app && rail.app.actualModel.length ? rail.app.actualModel : "unknown" },
-                    { k: "Pipeline requests", v: rail.app && rail.app.requests >= 0 ? "" + rail.app.requests : "unknown" },
-                    { k: "Auxiliary requests", v: rail.app && rail.app.auxiliaryRequests >= 0 ? "" + rail.app.auxiliaryRequests : "unknown" },
-                    { k: "Tokens in / out", v: rail.app
-                            ? (rail.app.tokensInput >= 0 || rail.app.tokensOutput >= 0
-                               ? (rail.app.tokensInput >= 0 ? "" + rail.app.tokensInput : "—") + " / "
-                                 + (rail.app.tokensOutput >= 0 ? "" + rail.app.tokensOutput : "—")
-                               : "unknown")
-                            : "unknown" },
-                    { k: "Reasoning tokens", v: rail.app && rail.app.tokensReasoning >= 0 ? "" + rail.app.tokensReasoning : "unknown" },
-                    { k: "Elapsed", v: rail.app && rail.app.elapsedSeconds >= 0 ? rail.app.elapsedSeconds.toFixed(1) + " s" : "unknown" },
-                    { k: "Correction rounds", v: rail.app && rail.app.fixRounds >= 0 ? "" + rail.app.fixRounds : "unknown" },
-                    { k: "Reported cost", v: rail.app && rail.app.reportedCost >= 0 ? "" + rail.app.reportedCost : "unknown" }
+                    { k: "Model",
+                      v: rail.app && rail.app.model.length ? rail.app.model : "—",
+                      tip: rail.app && rail.app.model.length ? rail.app.model : "No model configured" },
+                    { k: "Actual model",
+                      v: rail.app && rail.app.actualModel.length ? rail.app.actualModel : "—",
+                      tip: rail.app && rail.app.actualModel.length ? rail.app.actualModel
+                            : "Not reported by the provider for this run" },
+                    { k: "Pipeline req.",
+                      v: rail.app && rail.app.requests >= 0 ? "" + rail.app.requests : "—",
+                      tip: "AI generation requests issued by the StudyForge pipeline" },
+                    { k: "Auxiliary req.",
+                      v: rail.app && rail.app.auxiliaryRequests >= 0 ? "" + rail.app.auxiliaryRequests : "—",
+                      tip: "Auxiliary provider requests (e.g. title utility). — means not reported or unavailable." },
+                    { k: "Tokens in / out",
+                      v: rail.app && (rail.app.tokensInput >= 0 || rail.app.tokensOutput >= 0)
+                            ? (rail.app.tokensInput >= 0 ? "" + rail.app.tokensInput : "—") + " / "
+                              + (rail.app.tokensOutput >= 0 ? "" + rail.app.tokensOutput : "—")
+                            : "—",
+                      tip: "Input / output tokens reported by the provider" },
+                    { k: "Reasoning tok.",
+                      v: rail.app && rail.app.tokensReasoning >= 0 ? "" + rail.app.tokensReasoning : "—",
+                      tip: "Reasoning tokens reported by the provider" },
+                    { k: "Elapsed",
+                      v: rail.app && rail.app.elapsedSeconds >= 0 ? rail.app.elapsedSeconds.toFixed(1) + " s" : "—",
+                      tip: "Elapsed run time" },
+                    { k: "Corrections",
+                      v: rail.app && rail.app.fixRounds >= 0 ? "" + rail.app.fixRounds : "—",
+                      tip: "Correction rounds used during generation" },
+                    { k: "Reported cost",
+                      v: rail.app && rail.app.reportedCost >= 0 ? "" + rail.app.reportedCost : "—",
+                      tip: "Cost reported by the provider; — means unavailable" }
                 ]
                 delegate: RowLayout {
                     id: usageRow
                     required property var modelData
                     width: usage.width
+                    spacing: Theme.s2
+
                     Text {
                         text: usageRow.modelData.k
                         color: Theme.textMuted
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsLabel
+                        elide: Text.ElideRight
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                     }
                     Text {
+                        id: valueText
                         text: usageRow.modelData.v
                         color: Theme.textColor
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fsLabel
-                        elide: Text.ElideRight
-                        Layout.maximumWidth: 180
+                        elide: Text.ElideMiddle
+                        Layout.maximumWidth: Math.min(190, usage.width * 0.58)
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         horizontalAlignment: Text.AlignRight
+                        HoverHandler { id: valueHover }
+                        TapHandler { onTapped: rail.app.copyText(valueText.text) }
+                    }
+                    ToolTip {
+                        visible: valueHover.hovered
+                        delay: 350
+                        text: usageRow.modelData.tip + "\nClick to copy"
                     }
                 }
             }

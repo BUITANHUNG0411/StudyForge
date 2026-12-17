@@ -19,6 +19,7 @@ ApplicationWindow {
     readonly property bool narrow: width < 900
     property bool railOpen: true
     property bool promptOpen: false
+    property bool outlineOpen: false
     property bool pendingClose: false
 
     Controller {
@@ -67,6 +68,7 @@ ApplicationWindow {
     Shortcut { sequence: "Esc"; enabled: sf.busy; onActivated: sf.cancel() }
     Shortcut { sequence: "Ctrl+D"; onActivated: sf.toggleTheme() }
     Shortcut { sequence: "Ctrl+P"; onActivated: win.promptOpen = !win.promptOpen }
+    Shortcut { sequence: "Ctrl+Shift+O"; enabled: reader.visible; onActivated: win.outlineOpen = !win.outlineOpen }
     Shortcut { sequence: "Ctrl+="; enabled: reader.visible; onActivated: reader.zoom(1.15) }
     Shortcut { sequence: "Ctrl++"; enabled: reader.visible; onActivated: reader.zoom(1.15) }
     Shortcut { sequence: "Ctrl+-"; enabled: reader.visible; onActivated: reader.zoom(1 / 1.15) }
@@ -86,6 +88,12 @@ ApplicationWindow {
         title: "Choose a Markdown lesson"
         nameFilters: ["Markdown (*.md)"]
         onAccepted: sf.setPath(selectedFile.toString())
+    }
+    FileDialog {
+        id: pdfPicker
+        title: "Open a local PDF"
+        nameFilters: ["PDF (*.pdf)"]
+        onAccepted: sf.openLocalPdf(selectedFile.toString())
     }
     FolderDialog {
         id: folderPicker
@@ -126,6 +134,11 @@ ApplicationWindow {
                         font.pixelSize: Theme.fsDisplay
                         font.bold: true
                         Layout.fillWidth: true
+                    }
+                    AppButton {
+                        text: "Open PDF…"
+                        enabled: !sf.busy
+                        onClicked: pdfPicker.open()
                     }
                     IconButton {
                         glyph: "chevronRight"
@@ -242,7 +255,14 @@ ApplicationWindow {
                         id: doc
                         objectName: "pdfDocument"
                         source: sf.pdfSource
-                        onStatusChanged: if (status === PdfDocument.Ready) reader.fitWidth()
+                        onStatusChanged: if (status === PdfDocument.Ready) {
+                            reader.fitWidth()
+                            Qt.callLater(outlineTree.expandAll)
+                        }
+                    }
+                    PdfBookmarkModel {
+                        id: bookmarkModel
+                        document: doc
                     }
 
                     ColumnLayout {
@@ -262,14 +282,106 @@ ApplicationWindow {
                                 font.pixelSize: Theme.fsLabel
                                 elide: Text.ElideRight
                             }
+                            AppButton {
+                                text: win.outlineOpen ? "Hide outline" : "Outline"
+                                Accessible.name: win.outlineOpen ? "Hide PDF outline" : "Show PDF outline"
+                                onClicked: win.outlineOpen = !win.outlineOpen
+                            }
                             AppButton { text: "Open PDF"; onClicked: sf.openPdf() }
                             AppButton { text: "Open output folder"; onClicked: sf.openFolder() }
                         }
 
-                        ColumnLayout {
+                        RowLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             spacing: Theme.s2
+
+                            Rectangle {
+                                id: outlinePanel
+                                objectName: "outlinePanel"
+                                visible: win.outlineOpen && reader.visible
+                                Layout.preferredWidth: 232
+                                Layout.maximumWidth: 280
+                                Layout.fillHeight: true
+                                radius: Theme.rMd
+                                color: Theme.surfaceAlt
+                                border.width: 1
+                                border.color: Theme.border
+                                clip: true
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: Theme.s2
+                                    spacing: Theme.s1
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            text: "Outline"
+                                            color: Theme.textMuted
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: Theme.fsLabel
+                                            font.capitalization: Font.AllUppercase
+                                            Layout.fillWidth: true
+                                        }
+                                        IconButton { glyph: "x"; text: "Close outline"; onClicked: win.outlineOpen = false }
+                                    }
+                                    TreeView {
+                                        id: outlineTree
+                                        objectName: "pdfOutline"
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        model: bookmarkModel
+                                        clip: true
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        columnWidthProvider: function(column) { return Math.max(80, outlineTree.width - 2) }
+                                        rowHeightProvider: function(row) { return 32 }
+                                        onWidthChanged: forceLayout()
+                                        function expandAll() {
+                                            try { outlineTree.expandRecursively(0) } catch (e) {}
+                                        }
+                                        delegate: ItemDelegate {
+                                            id: outlineRow
+                                            required property string title
+                                            required property int page
+                                            required property int level
+                                            implicitHeight: 32
+                                            width: outlineTree.width
+                                            padding: 0
+                                            hoverEnabled: true
+                                            Accessible.name: title + ", page " + (page + 1)
+                                            background: Rectangle {
+                                                radius: Theme.rSm
+                                                color: outlineRow.hovered ? Theme.surfaceSunken : "transparent"
+                                                border.width: outlineRow.visualFocus ? 2 : 0
+                                                border.color: Theme.accent
+                                            }
+                                            contentItem: Text {
+                                                text: outlineRow.title
+                                                color: Theme.textColor
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: Theme.fsLabel
+                                                elide: Text.ElideRight
+                                                leftPadding: Theme.s1 + outlineRow.level * Theme.s3
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            onClicked: reader.goToPage(outlineRow.page)
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        visible: doc.pageCount > 0 && bookmarkModel.rowCount === 0
+                                        text: "No bookmarks in this PDF."
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: Theme.fsLabel
+                                        wrapMode: Text.Wrap
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                spacing: Theme.s2
 
                             Item {
                                 id: readerArea
@@ -434,6 +546,7 @@ ApplicationWindow {
                                     IconButton { glyph: "plus"; text: "Zoom in"; onClicked: reader.zoom(1.15) }
                                     IconButton { glyph: "fit"; text: "Fit width"; onClicked: reader.fitWidth() }
                                 }
+                            }
                             }
                         }
                     }

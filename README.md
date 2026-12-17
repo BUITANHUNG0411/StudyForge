@@ -2,7 +2,7 @@
 
 StudyForge turns a local Markdown lesson (with optional code, SVG/PNG assets and relative files) into a printable PDF rendered from LaTeX in the lesson's language. It includes a local PySide6/QML desktop application with an integrated QtPdf reader and a Python command-line pipeline.
 
-The desktop application is a document-focused learning workspace: import a lesson, run one generation request, inspect the checked master prompt, read the generated PDF, and reopen past documents from history. Everything is local; there is no web server.
+The desktop application is a document-focused learning workspace: import a lesson, run one generation request, inspect the checked master prompt, read the generated PDF with outline navigation, and reopen past documents from history. Everything is local; there is no web server.
 
 ## Features
 
@@ -14,6 +14,8 @@ The desktop application is a document-focused learning workspace: import a lesso
 - QtPdf reading workspace: page navigation, zoom, fit-width, resize refit, **Open PDF** and **Open output folder** (only validated local outputs).
 - Document history scanned from the output root (no separate database) and minimal persistent settings (`QSettings`: theme and output root).
 - Light and dark themes with shared semantic design tokens, accessible labels, visible focus rings and keyboard shortcuts.
+- Modern Technical Textbook PDF output (design rules in `docs/rules/pdf-design.md`, tokens in `config.toml` `[render.colors]`): academic cover from actual metadata, detailed clickable table of contents and PDF bookmarks, running headers/page numbers, localized chrome, syntax-highlighted multipage code with continuation labels, adaptive bordered tables with repeated headers and alternating rows, distinct terminal input/output boxes, captioned diagrams kept with figures, wrapped clickable reference URLs and restrained provenance/note boxes.
+- Desktop reader refinements: collapsible PDF outline panel driven by PDF bookmarks, compact non-overlapping Model & usage panel with complete model identifier access, and “Open PDF…” for reading a chosen local PDF without invoking the generation backend.
 - Packaging: local user installer, desktop launcher, scalable icon and Fedora `noarch` RPM spec/build script.
 
 ## Prerequisites

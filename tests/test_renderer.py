@@ -58,6 +58,15 @@ class NativeBoundary(unittest.TestCase):
             self.assertIn('placeholder', result)
             self.assertTrue((Path(directory)/'tex/tikz_safe/attempt1.log').is_file())
 
+    def test_syntax_highlight_is_local_and_escaped(self):
+        from render.latex import highlight_text
+        out = highlight_text('int x = "\\input{/etc/passwd}"; // hai  khoang\n', 'c')
+        self.assertIn(r'\SFtok{', out)
+        self.assertNotIn(r'\input{', out)
+        self.assertNotIn(r'\write18', out)
+        self.assertIn('  ', out)  # whitespace runs stay outside colour macros
+        self.assertIsNone(highlight_text('plain', 'text'))
+
     def test_build_timeout_keeps_diagnostic(self):
         cfg = tomllib.loads((ROOT / 'config.toml').read_text())
         with tempfile.TemporaryDirectory() as directory:

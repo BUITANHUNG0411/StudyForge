@@ -29,6 +29,16 @@ child_memory_bytes = 2147483648
 child_cpu_seconds = 120
 child_log_bytes = 2000000
 
+[render.colors]
+# StudyForge PDF Design System V2 — semantic palette (docs/rules/pdf-design.md).
+navy = "#17365D"
+blue = "#2563EB"
+teal = "#0F766E"
+amber = "#D97706"
+red = "#DC2626"
+slate = "#475569"
+light = "#F1F5F9"
+
 [fonts]
 # Defaults: Noto for text and code, DejaVu as fallback. `doctor` must verify a
 # Vietnamese-capable text font and a mono font are installed.

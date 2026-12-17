@@ -1,5 +1,6 @@
 """Captured C-to-ELF structured-output failure and offline recovery replay."""
 import tomllib
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -44,9 +45,64 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(schema.check_heading_order(blocks, self.lesson.sources[self.lesson.path.name]), [])
         with __import__("tempfile").TemporaryDirectory() as directory:
             out = Path(directory).resolve()
+            (out / "meta.json").write_text('{"lesson":"BAI_02_C_TO_ELF.md"}')
             renderer = Renderer(blocks, FIXTURE / "lesson", out, self.cfg, "vi", lambda _m: None)
             pdf = renderer.build("Bài 02. Từ mã C đến ELF và BIN")
             self.assertTrue(pdf.is_file())
             self.assertEqual(len(renderer.manifest), 176)
             self.assertEqual(renderer.warnings, [])
             self.assertTrue(all(m["badged"] for m in renderer.manifest if m["provenance"] != "source"))
+            # Source code artifacts remain byte-identical to the validated blocks.
+            for index, block in enumerate(blocks):
+                if block["type"] == "code":
+                    self.assertEqual((out / "tex" / f"block{index:04d}.txt").read_text(encoding="utf-8"),
+                                     block["text"].replace("\r\n", "\n"))
+            full = __import__("subprocess").run(["pdftotext", "-layout", str(pdf), "-"],
+                                                capture_output=True, text=True, check=True).stdout
+            first = __import__("subprocess").run(["pdftotext", "-f", "1", "-l", "1", "-layout", str(pdf), "-"],
+                                                 capture_output=True, text=True, check=True).stdout
+            second = __import__("subprocess").run(["pdftotext", "-f", "2", "-l", "2", "-layout", str(pdf), "-"],
+                                                  capture_output=True, text=True, check=True).stdout
+            first = unicodedata.normalize("NFC", first)
+            second = unicodedata.normalize("NFC", second)
+            full = unicodedata.normalize("NFC", full)
+            self.assertEqual(first.count("Bài 02. Từ mã C đến ELF và BIN"), 1)
+            self.assertIn("TÀI LIỆU HỌC TẬP KỸ THUẬT", first)
+            self.assertIn("BAI_02_C_TO_ELF.md", first)
+            self.assertIn("Mục lục", second)
+            self.assertIn("→", full)
+            self.assertIn("(tiếp theo)", full)
+            self.assertGreaterEqual(full.count("AI-generated, unverified"), 35)
+            for url in ("https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html",
+                        "https://www.st.com/resource/en/programming_manual/cd00228163.pdf"):
+                self.assertIn(url.replace("https://", "").split("/")[0], full)
+            try:
+                from pypdf import PdfReader
+            except ImportError:
+                PdfReader = None
+            if PdfReader is not None:
+                reader = PdfReader(str(pdf))
+                titles = []
+                def flatten(items):
+                    for item in items:
+                        if isinstance(item, list):
+                            flatten(item)
+                        else:
+                            titles.append(str(item.title))
+                flatten(reader.outline)
+                self.assertEqual(len(titles), 60)
+                self.assertEqual(len(set(titles)), 60)
+                self.assertEqual(titles[0], "Bài 02. Từ mã C đến ELF và BIN")
+                internal, external = 0, set()
+                for page in reader.pages:
+                    for annot in page.get("/Annots") or []:
+                        obj = annot.get_object()
+                        if obj.get("/Subtype") == "/Link":
+                            action = obj.get("/A")
+                            if action and action.get("/URI"):
+                                external.add(str(action["/URI"]))
+                            else:
+                                internal += 1
+                self.assertGreaterEqual(internal, 60)
+                self.assertEqual(len(external), 9)
+                self.assertIn("https://www.st.com/resource/en/programming_manual/cd00228163.pdf", external)

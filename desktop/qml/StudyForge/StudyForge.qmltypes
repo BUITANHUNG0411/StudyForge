@@ -75,6 +75,8 @@ Module {
         Method { name: "requestClose"; type: "void" }
         Method { name: "openPdf"; type: "void" }
         Method { name: "openFolder"; type: "void" }
+        Method { name: "openLocalPdf"; type: "void"; Parameter { name: "path"; type: "string" } }
+        Method { name: "copyText"; type: "void"; Parameter { name: "text"; type: "string" } }
         Method { name: "openHistory"; type: "void"; Parameter { name: "index"; type: "int" } }
     }
 }

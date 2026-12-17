@@ -177,6 +177,26 @@ class DesktopShell(Base):
         self.assertIn('line 59 column 553', error_text.property('text'))
         window.close()
 
+    def test_open_local_pdf_without_backend_and_copy_text(self):
+        controller = self.make_controller()
+        pdf = self.root.parent / 'manual.pdf'
+        pdf.write_bytes(b'%PDF-1.4')
+        with patch('desktop.controller.run.main') as generate:
+            controller.openLocalPdf(pdf.resolve().as_uri())
+            generate.assert_not_called()
+        self.assertEqual(controller.stateName, 'Done')
+        self.assertEqual(controller.pdfSource, pdf.resolve().as_uri())
+        self.assertEqual(generate.call_count, 0)
+        with patch('desktop.controller.QDesktopServices.openUrl', return_value=True) as opened:
+            controller.openPdf()
+            controller.openFolder()
+            self.assertEqual(opened.call_count, 2)
+            self.assertTrue(all(call.args[0].isLocalFile() for call in opened.call_args_list))
+        controller.openLocalPdf('https://example.com/a.pdf')
+        self.assertIn('local PDF', controller.statusText)
+        controller.copyText('opencode-go/deepseek-v4.1-flash')
+        self.assertEqual(APP.clipboard().text(), 'opencode-go/deepseek-v4.1-flash')
+
     def test_default_persistent_output_root_history_discovery(self):
         root = Path(os.environ['XDG_DATA_HOME']) / 'StudyForge' / 'out'
         run_dir = root / 'bài' / '20260101-120000-run'
@@ -436,6 +456,14 @@ class DesktopShell(Base):
             self.assertIsNotNone(reader)
             self.wait_until(lambda: reader.property('visible') is True, timeout=10)
             QTest.qWait(150)
+            window.setProperty('outlineOpen', True)
+            QTest.qWait(300)
+            outline = window.findChild(object, 'pdfOutline')
+            self.assertIsNotNone(outline)
+            self.assertEqual(window.findChild(object, 'outlinePanel').property('visible'), True)
+            self.assertGreater(outline.property('rows'), 0)
+            window.setProperty('outlineOpen', False)
+            QTest.qWait(100)
             self.assertGreater(reader.property('renderScale'), 0.1)
             self.assertLess(reader.property('renderScale'), 5)
             scale = reader.property('renderScale')

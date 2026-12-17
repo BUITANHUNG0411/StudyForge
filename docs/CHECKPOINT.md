@@ -1,5 +1,92 @@
 # StudyForge checkpoint — 17 December 2026
 
+## PDF Design System V2 — 18 December 2026 (base 4d19335)
+
+### Rules and visual system
+
+- Added `docs/rules/pdf-design.md` (Modern Technical Textbook V2): central palette
+  in `config.toml` `[render.colors]` (Academic Navy, Technical Blue, Concept
+  Teal, Amber, Error Red, Slate, Light Background), typography from `[fonts]`,
+  role mapping, cover/TOC/bookmark rules, tables/code/terminal/diagram/notes,
+  pagination, localization and desktop reader rules. Updated `docs/render.md`
+  (design-system section; safe local highlighting instead of “no highlighting”),
+  `docs/ui.md` and `README.md`.
+- LaTeX output now includes: academic cover from actual lesson metadata with no
+  duplicated body title; detailed clickable two/three-level TOC with 60 unique
+  PDF bookmarks and 60 internal links; navy running headers with current heading
+  and page numbers; symbol fallback for arrows; anchored raggedbottom layout,
+  orphan/widow control and `needspace`.
+- Adaptive `longtable` tables with navy repeating headers, white header text,
+  alternating light rows and full cell boundaries; long identifiers/URLs wrap
+  without overflow. Code blocks use local Python token highlighting through
+  fvextra `.hl` escape files inside breakable `tcolorbox` headers (language +
+  source file, continuation `(tiếp theo)` labels), preserving byte-identical
+  `.txt` source artifacts and whitespace; no shell escape, Pygments or eval.
+  Terminal input/output are distinct navy/teal boxes with labels as titles and
+  amber generated-output provenance; diagrams are `figure[H]` with captions,
+  `0.92\linewidth`/`40%` height scaling and placeholders that never fail the
+  build; notes/supplementary blocks use restrained teal/amber concept boxes.
+- Additional defects found and fixed during review: missing `→` glyph in Noto
+  Serif (font fallback added), duplicated cover/body title, TOC/bookmark
+  duplicates (removed redundant `\pdfbookmark`), header duplicate/omission on
+  first body page, 24 repeated overfull hbox warnings from tables/inline code
+  (reduced to 0), fixed-size table headers crowded on page 39, and raw URL
+  overflow on the reference table.
+
+### Desktop reader refinements
+
+- `SideRail.qml`: compact non-overlapping Model & usage rows; unavailable
+  metrics show neutral `—`; pipeline vs auxiliary request rows distinguished;
+  complete identifier accessible via tooltip, accessible text and click-to-copy
+  (`Controller.copyText`).
+- `Main.qml` + `QtPdf PdfBookmarkModel`: collapsible outline panel (`Ctrl+Shift+O`
+  or Outline button) populated from PDF bookmarks with indentation and click
+  navigation; “Open PDF…” picker calls `Controller.openLocalPdf` (local PDF only,
+  no backend invocation, remote/non-PDF rejected); `Open PDF`/`Open output
+  folder` allowed for explicitly chosen local PDF and validated run outputs.
+- `StudyForge.qmltypes` updated; `qmllint -I desktop/qml
+  desktop/qml/StudyForge/Main.qml` clean.
+
+### Offline verification
+
+- Offline replay used the preserved recovered C-to-ELF response and fixture
+  under `tests/fixtures/c_to_elf/` with real validators and renderer; zero live
+  provider requests. Output: `out/replay-c-to-elf-v2/lesson.pdf` (41 pages,
+  409,718 bytes, 176 manifest entries, 35 badged non-source blocks, no renderer
+  warnings, 0 LaTeX errors, 0 overfull hboxes, 0 missing characters; 60 unique
+  bookmarks, 60 internal links, 9 unique external links). Original
+  `out/replay-c-to-elf/lesson.pdf` preserved unchanged.
+- Visual review: all 41 pages rendered to PNG/contact sheets and inspected;
+  representative pages reviewed at readable resolution. Before/after evidence
+  stored in `docs/screenshots/pdf-v2/` (cover, TOC, body, code continuation,
+  table/diagram, references vs original title/table/URL defects).
+- Focused offline tests cover prompt/replay validation, original malformed
+  response rejection (exact parse error), recovered artifact validation and real
+  render (bookmarks, internal/external URLs, cover/TOC, continuation labels,
+  provenance markers, byte-identical code artifacts, no warnings), renderer
+  highlighting/escaping/containment, desktop local-PDF open without backend and
+  QML outline loading. Full suite result recorded below after the final run.
+
+### Verification commands/results (this phase)
+
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
+  → **76 tests passed** (includes focused replay validation + real C-to-ELF
+  render checks, desktop recorded-provider render/outline test, local-PDF open
+  without backend, highlighting/escaping/containment, and all prior regression
+  tests).
+- `compileall pipeline backends render desktop`, `qmllint -I desktop/qml
+  desktop/qml/StudyForge/Main.qml`, LaTeX log checks: passed; zero
+  errors/overfull/missing. Production QSettings hash unchanged by the suite.
+
+### Remaining limitations
+
+- Physical Fedora KDE Wayland desktop checks (native file dialog interaction,
+  fractional scaling, physical drop) remain unverified.
+- Outline panel relies on PDFs containing bookmarks; PDFs without bookmarks show
+  the explicit “No bookmarks in this PDF.” empty state.
+- No live AI provider request was made for this phase.
+
+
 Base for the production hotfix was `095a474` on `main` (previous delivery
 `afc6eb9`/`095a474`, baseline `c62fd5f`). The pre-existing unstaged `AGENTS.md`
 documentation change was preserved. No live StudyForge inference, automatic

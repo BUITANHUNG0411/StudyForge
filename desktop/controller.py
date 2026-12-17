@@ -248,6 +248,7 @@ class Controller(QObject):
         self._output_dir = ""
         self._pdf_source = ""
         self._pdf_path = ""
+        self._local_pdf_path = ""
         self._history = []
         self._model = _default_model()
         self._actual_model = ""
@@ -463,6 +464,7 @@ class Controller(QObject):
         self._output_dir = ""
         self._pdf_source = ""
         self._pdf_path = ""
+        self._local_pdf_path = ""
         self._warnings = []
         self._model = _default_model()
         self._actual_model = ""
@@ -495,6 +497,7 @@ class Controller(QObject):
         self._prompt = ""
         self._pdf_source = ""
         self._pdf_path = ""
+        self._local_pdf_path = ""
         self._error = message
         self._error_kind = "input"
         self._status = message
@@ -635,7 +638,9 @@ class Controller(QObject):
     # ---- external actions (only validated local outputs) ----
     def _valid_pdf(self):
         path = self._pdf_path
-        return bool(path) and Path(path).is_file() and self._within_root(path)
+        if not path or not Path(path).is_file():
+            return False
+        return self._within_root(path) or str(Path(path).resolve()) == self._local_pdf_path
 
     @Slot()
     def openPdf(self):
@@ -645,8 +650,47 @@ class Controller(QObject):
     @Slot()
     def openFolder(self):
         target = self._output_dir or self._output_root
-        if target and Path(target).is_dir() and (self._within_root(target) or Path(target).resolve() == Path(self._output_root).resolve()):
+        if not target or not Path(target).is_dir():
+            return
+        resolved = Path(target).resolve()
+        allowed = (self._within_root(target) or resolved == Path(self._output_root).resolve()
+                   or (bool(self._local_pdf_path) and resolved == Path(self._local_pdf_path).parent))
+        if allowed:
             QDesktopServices.openUrl(QUrl.fromLocalFile(target))
+
+    @Slot(str)
+    def openLocalPdf(self, path):
+        """Open a user-selected local PDF for reading without invoking generation."""
+        if self._worker is not None:
+            return
+        local = self._normalize_local(path)
+        if local is None:
+            self._set_status("Select a local PDF file.")
+            return
+        candidate = Path(local).expanduser()
+        if not candidate.is_file() or candidate.suffix.lower() != ".pdf":
+            self._set_status("The selected file is not a local PDF.")
+            return
+        resolved = candidate.resolve()
+        self._local_pdf_path = str(resolved)
+        self._pdf_path = str(resolved)
+        self._pdf_source = resolved.as_uri()
+        self._output_dir = str(resolved.parent)
+        self._log_path = ""
+        self._error = ""
+        self._error_kind = ""
+        self._validation_errors = []
+        self.pdfSourceChanged.emit()
+        self.outputDirChanged.emit()
+        self.logPathChanged.emit()
+        self.errorChanged.emit()
+        self._set_state(Controller.Lifecycle.Done)
+        self._set_status("Opened local PDF: " + resolved.name)
+
+    @Slot(str)
+    def copyText(self, text):
+        if text:
+            QGuiApplication.clipboard().setText(str(text))
 
     @Slot(int)
     def openHistory(self, index):
@@ -659,6 +703,7 @@ class Controller(QObject):
             return
         self._pdf_path = str(pdf_path)
         self._pdf_source = pdf_path.resolve().as_uri()
+        self._local_pdf_path = ""
         self._output_dir = item.get("outputDir", "")
         self._log_path = item.get("logPath", "") if Path(item.get("logPath", "")).is_file() else ""
         self._prompt = ""
