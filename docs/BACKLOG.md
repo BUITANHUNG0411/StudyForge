@@ -72,3 +72,13 @@
 - **Physical review:** verify Home/Read navigation, compact Model & usage,
   thumbnail cache, reading-progress restore and fractional scaling on physical
   Fedora KDE Wayland; offscreen screenshots prove layout only.
+
+## Main-view Phase A.1 follow-ups — 18 December 2026
+
+- **Physical hover/drop and scaling check:** verify dashed drop-zone hover/drop
+  highlight, Vietnamese text rendering incl. combining marks, compact Workshop
+  strip and 125/150% fractional scaling on physical Fedora KDE Wayland.
+- **Later i18n:** `desktop/strings.py` holds the Vietnamese table and
+  `Controller.tr` bridges QML; add a locale property/table when a second locale
+  is requested (no second locale implemented now).
+- **Phase B/C:** still deferred until the PDF branch merge and rebase, as above.

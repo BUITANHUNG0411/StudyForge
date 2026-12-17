@@ -18,6 +18,9 @@ Stack and structure rules for the desktop app. See `docs/ui.md` for the layout a
 
 - Expose Python to QML as registered types (`@QmlElement` / `QML_IMPORT_NAME`), not loose
   `setContextProperty` globals, so `qmllint` can type-check the boundary. A single app/controller facade is the entry point.
+- Keep all user-visible UI/status strings in `desktop/strings.py` (Vietnamese table) and
+  read them through `Controller.tr`/helper formatting; components contain no hard-coded
+  labels. Model ids, paths, code and pipeline artifacts are data and stay untranslated.
 - Properties are typed with explicit `notify` signals; prefer per-property notify over one coarse signal as surfaces grow. Slots are typed. Pass structured data (models/value types), not opaque blobs, where QML reads it.
 - Layout persistence goes through typed controller slots (`setting`,
   `setSetting`, `clearLayout`) backed by the existing `QSettings`; QML does not
@@ -27,9 +30,13 @@ Stack and structure rules for the desktop app. See `docs/ui.md` for the layout a
 ## Resizable workspace
 
 - Outer `SplitView` resizes the left column vs the centre view horizontally; the
-  workspace vertical `SplitView` resizes the centre view vs Master Prompt. While
-  reading, the outline lives in the left column; the Read state adds a right
-  context pane with collapsible sections. Model & usage is compact when idle.
+  workspace vertical `SplitView` resizes the centre view vs Master Prompt (no
+  bottom master-prompt bar in Read; the Read prompt lives in the right context
+  pane). While reading, the outline is first in the left column, Workshop is a
+  compact Bit + state strip and Model & usage is hidden. The Read right pane has
+  collapsible Lần chạy and Prompt gốc sections and no second Bit. Home/Library
+  left column is nav + Workshop only; the library list is the Thư viện tab in
+  the centre.
 - Persist key dimensions (`railWidth`, `promptHeight`) with debounced writes
   after drag/size changes; load them at startup with clamping to valid ranges.
   Collapse/reopen states remain explicit window properties and restore the

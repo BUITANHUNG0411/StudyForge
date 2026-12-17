@@ -10,5 +10,6 @@ SplitterHandle 1.0 SplitterHandle.qml
 Mascot 1.0 Mascot.qml
 WorkshopPanel 1.0 WorkshopPanel.qml
 HomeView 1.0 HomeView.qml
+LibraryView 1.0 LibraryView.qml
 ReadContextPane 1.0 ReadContextPane.qml
 typeinfo StudyForge.qmltypes

@@ -854,3 +854,45 @@ PYTHON=.venv/bin/python packaging/install-local.sh
   Wayland dialogs/drop/fractional scaling and native vision of physical desktop
   remain unverified. No pipeline/, backends/, render/, config.toml or dependency
   changes were made.
+
+## Three-state main view — Phase A.1 polish (base 62b0f02, branch ui-mascot)
+
+- Centralized all desktop UI/status strings in `desktop/strings.py` (Vietnamese
+  table, locale-selectable) and exposed `Controller.tr(key)`; QML helper bindings
+  format placeholders locally. Dialogs, buttons, settings, details, Workshop
+  states/messages, status lines/errors, nav, Home/Read/context pane and prompt
+  bar are Vietnamese; model ids, paths, code, prompt/PDF content and tool names
+  stay as data.
+- Home: top bar shows only brand + theme + settings until a lesson path is
+  selected, then reveals the path field, Run and file buttons. Left column is
+  nav + Workshop only; no Model & usage panel; library list lives under the
+  **Thư viện** tab in the centre (`LibraryView.qml`, `libraryList`). Heading is
+  "Rèn bài học thành giáo trình"; drop zone has a dashed accent Canvas border,
+  light accent tint, upload icon and hover/drop highlight; recent-card thumbnail
+  uses crop-top `PreserveAspectCrop` filling its frame.
+- Read: left column is outline-first with compact Workshop strip (small Bit +
+  state label) and no Model & usage; right pane keeps Lần chạy and adds a
+  collapsible Prompt gốc section; the second Bit and Read bottom master-prompt
+  bar are removed. Document title replaces "Tài liệu đang đọc"; context field is
+  "Giới hạn ngữ cảnh" with grouped digits (`1.000.000`); fit-width remains the
+  default. Workshop card padding is `Theme.s3` with separated sprite/props.
+- Verification (all offline, no live provider/AI request):
+  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
+    passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` clean.
+  - Updated desktop tests for Vietnamese strings/visibility rules, top-bar
+    selection state, Home rail contents, library tab, Read outline-first/compact
+    Workshop/right-pane fields/document title/prompt section, and toolkit-only
+    token scan. Full offline suite run once:
+    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -q`
+    → **98 tests passed, 1 pre-existing skip**.
+  - `desktop/capture.py --main-view` generated
+    `docs/screenshots/main-view/{home,read}-{light,dark}-v2.png` (old v1 images
+    and `contact-sheet.png` preserved) from recorded real renderer output with
+    mocked doctor checks; `contact-sheet-v2.png` rebuilt with Pillow and all four
+    v2 screenshots + labels inspected natively in 2 rounds (round 2 clean).
+- Assumptions / remaining limits: canvas boards "Ý tưởng 1–3" remain unavailable
+  so layout follows the written A.1 brief; hover highlight is implemented and
+  inspectable at runtime but not captured in static screenshots; the optional
+  environment-status row is absent in captures because doctor checks are mocked
+  empty (covered by unit test); physical KDE Wayland interactions, fractional
+  scaling and live desktop hover/drop remain unverified; Phase B/C unchanged.

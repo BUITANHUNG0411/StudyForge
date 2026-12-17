@@ -30,6 +30,7 @@ Module {
         Property { name: "state"; type: "int"; isReadonly: true; read: "state"; notify: "stateChanged" }
         Property { name: "stateName"; type: "QString"; isReadonly: true; read: "stateName"; notify: "stateChanged" }
         Property { name: "mainView"; type: "QString"; isReadonly: true; read: "mainView"; notify: "mainViewChanged" }
+        Property { name: "documentTitle"; type: "QString"; isReadonly: true; read: "documentTitle"; notify: "documentTitleChanged" }
         Property { name: "environmentStatus"; type: "QString"; isReadonly: true; read: "environmentStatus"; notify: "environmentChanged" }
         Property { name: "latexErrors"; type: "int"; isReadonly: true; read: "latexErrors"; notify: "usageChanged" }
         Property { name: "prompt"; type: "QString"; isReadonly: true; read: "prompt"; notify: "promptChanged" }
@@ -63,6 +64,7 @@ Module {
         Signal { name: "lessonPathChanged" }
         Signal { name: "stateChanged" }
         Signal { name: "mainViewChanged" }
+        Signal { name: "documentTitleChanged" }
         Signal { name: "environmentChanged" }
         Signal { name: "promptChanged" }
         Signal { name: "statusChanged" }
@@ -118,5 +120,10 @@ Module {
             Parameter { name: "value"; type: "string" }
         }
         Method { name: "clearLayout"; type: "void" }
+        Method {
+            name: "tr"
+            type: "string"
+            Parameter { name: "key"; type: "string" }
+        }
     }
 }

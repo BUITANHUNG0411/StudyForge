@@ -57,7 +57,14 @@ Visual and interaction rules. The concrete token values and the UX journey live 
   signal; visible state labels and the existing status text remain the
   accessible source of truth. It must never trigger work or network access.
   Respect reduced motion by stopping its animation on frame 0, and persist a
-  Show mascot toggle (default on).
+  Show mascot toggle (default on). Give the Workshop card padding on every side
+  so the sprite, tone dot and text never touch panel edges or each other; use
+  the compact strip variant only in Read.
+- All UI copy is Vietnamese and centralized in `desktop/strings.py`; no
+  hard-coded labels in QML. In Read, show the document title, outline first,
+  compact Workshop strip, no Model & usage, right-pane Lần chạy/Prompt gốc,
+  no second Bit, and a fit-width default reader. Home top bar shows only brand +
+  theme + settings until a lesson is selected.
 
 ## Fedora KDE Wayland and scaling
 

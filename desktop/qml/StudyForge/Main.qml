@@ -68,7 +68,6 @@ ApplicationWindow {
     function goLibrary() {
         navSection = "library"
         sf.showHome()
-        Qt.callLater(function() { homeView.scrollToRecent() })
         if (win.narrow) narrowRail.close()
     }
 
@@ -94,15 +93,24 @@ ApplicationWindow {
         return ""
     }
 
+    function tr(key, args) {
+        var s = sf.tr(key)
+        if (args) {
+            for (let k in args)
+                s = s.split("{" + k + "}").join(String(args[k]))
+        }
+        return s
+    }
+
     function stateLabel() {
-        if (sf.state === Controller.Failed) return "Failed"
-        if (sf.state === Controller.Cancelled) return "Cancelled"
-        if (sf.state === Controller.Stage1) return "Stage 1"
-        if (sf.state === Controller.Stage2) return "Stage 2"
-        if (sf.state === Controller.Render) return "Rendering"
-        if (sf.state === Controller.Doctor) return "Checking"
-        if (sf.state === Controller.Done) return "Ready"
-        return "Idle"
+        if (sf.state === Controller.Failed) return win.tr("stateFailed")
+        if (sf.state === Controller.Cancelled) return win.tr("stateCancelled")
+        if (sf.state === Controller.Stage1) return win.tr("stateStage1")
+        if (sf.state === Controller.Stage2) return win.tr("stateStage2")
+        if (sf.state === Controller.Render) return win.tr("stateRender")
+        if (sf.state === Controller.Doctor) return win.tr("stateDoctor")
+        if (sf.state === Controller.Done) return win.tr("stateDone")
+        return win.tr("stateIdle")
     }
 
     onClosing: function(close) {
@@ -119,6 +127,10 @@ ApplicationWindow {
                 win.pendingClose = false
                 win.close()
             }
+        }
+        function onStateChanged() {
+            if (sf.state === Controller.Failed || sf.state === Controller.Cancelled)
+                win.navSection = "home"
         }
     }
 
@@ -147,24 +159,24 @@ ApplicationWindow {
     }
     FileDialog {
         id: filePicker
-        title: "Choose a Markdown lesson"
+        title: win.tr("chooseLessonTitle")
         nameFilters: ["Markdown (*.md)"]
         onAccepted: sf.setPath(selectedFile.toString())
     }
     FileDialog {
         id: pdfPicker
-        title: "Open a local PDF"
+        title: win.tr("choosePdfTitle")
         nameFilters: ["PDF (*.pdf)"]
         onAccepted: sf.openLocalPdf(selectedFile.toString())
     }
     FolderDialog {
         id: folderPicker
-        title: "Choose a lesson folder"
+        title: win.tr("chooseFolderTitle")
         onAccepted: sf.setPath(selectedFolder.toString())
     }
     FolderDialog {
         id: outPicker
-        title: "Choose the output folder"
+        title: win.tr("chooseOutputFolderTitle")
         onAccepted: sf.setOutputRoot(selectedFolder.toString())
     }
 
@@ -201,17 +213,13 @@ ApplicationWindow {
                         font.bold: true
                         Layout.fillWidth: true
                     }
-                    AppButton {
-                        text: "Open PDF…"
-                        enabled: !sf.busy
-                        onClicked: pdfPicker.open()
-                    }
                     IconButton {
+                        visible: win.narrow
                         glyph: "chevronRight"
                         rotation: (win.narrow ? narrowRail.opened : win.railOpen) ? 180 : 0
                         text: win.narrow
-                              ? (narrowRail.opened ? "Close history panel" : "Open history panel")
-                              : (win.railOpen ? "Hide side panel" : "Show side panel")
+                              ? (narrowRail.opened ? win.tr("sidePanelHide") : win.tr("sidePanelShow"))
+                              : (win.railOpen ? win.tr("sidePanelHide") : win.tr("sidePanelShow"))
                         onClicked: {
                             if (win.narrow) { if (narrowRail.opened) narrowRail.close(); else narrowRail.open() }
                             else win.railOpen = !win.railOpen
@@ -219,40 +227,45 @@ ApplicationWindow {
                     }
                     IconButton {
                         glyph: sf.dark ? "sun" : "moon"
-                        text: sf.dark ? "Switch to light theme" : "Switch to dark theme"
+                        text: sf.dark ? win.tr("themeToLight") : win.tr("themeToDark")
                         onClicked: sf.toggleTheme()
                     }
                     IconButton {
                         glyph: "settings"
-                        text: "Settings"
+                        text: win.tr("settings")
                         onClicked: settings.open()
                     }
                 }
                 RowLayout {
+                    id: topBarControls
+                    objectName: "topBarControls"
                     Layout.fillWidth: true
                     spacing: Theme.s2
+                    visible: sf.lessonPath.length > 0
                     TextField {
                         id: pathField
                         Layout.fillWidth: true
                         Layout.minimumWidth: 140
                         text: sf.lessonPath
-                        placeholderText: "Drop or choose a .md lesson / lesson folder"
+                        placeholderText: win.tr("lessonPathPlaceholder")
                         enabled: !sf.busy
-                        Accessible.name: "Lesson path"
+                        Accessible.name: win.tr("lessonPathAccessible")
                         onTextChanged: if (text !== sf.lessonPath) sf.setPath(text)
                         onAccepted: if (!sf.busy) sf.run()
                     }
-                    AppButton { text: "File…"; enabled: !sf.busy; onClicked: filePicker.open() }
-                    AppButton { text: "Folder…"; enabled: !sf.busy; onClicked: folderPicker.open() }
+                    AppButton { text: win.tr("chooseLesson"); enabled: !sf.busy; onClicked: filePicker.open() }
+                    AppButton { text: win.tr("chooseFolder"); enabled: !sf.busy; onClicked: folderPicker.open() }
                     AppButton {
                         id: runButton
                         objectName: "runButton"
-                        text: sf.busy ? "Running…" : ((sf.state === Controller.Failed || sf.state === Controller.Cancelled) ? "Retry" : "Run")
+                        text: sf.busy ? win.tr("running")
+                              : ((sf.state === Controller.Failed || sf.state === Controller.Cancelled)
+                                 ? win.tr("retryShort") : win.tr("run"))
                         variant: "primary"
                         enabled: !sf.busy
                         onClicked: (sf.state === Controller.Failed || sf.state === Controller.Cancelled) ? sf.retry() : sf.run()
                     }
-                    AppButton { text: "Cancel"; variant: "danger"; visible: sf.busy; onClicked: sf.cancel() }
+                    AppButton { text: win.tr("cancel"); variant: "danger"; visible: sf.busy; onClicked: sf.cancel() }
                 }
             }
         }
@@ -277,6 +290,7 @@ ApplicationWindow {
                 bookmarkModelItem: bookmarkModel
                 reading: sf.mainView === "Read"
                 outlineOpen: win.outlineOpen
+                showUsage: sf.mainView === "Run"
                 activeNav: win.activeNav
                 visible: win.railOpen && !win.narrow
                 SplitView.preferredWidth: win.railWidth
@@ -358,12 +372,19 @@ ApplicationWindow {
                         HomeView {
                             id: homeView
                             anchors.fill: parent
-                            visible: sf.mainView === "Home"
+                            visible: sf.mainView === "Home" && win.navSection === "home"
                             app: sf
                             dropActive: dropArea.containsDrag
                             onChooseLesson: filePicker.open()
                             onChooseFolder: folderPicker.open()
                             onChoosePdf: pdfPicker.open()
+                        }
+
+                        LibraryView {
+                            id: libraryView
+                            anchors.fill: parent
+                            visible: sf.mainView === "Home" && win.navSection === "library"
+                            app: sf
                         }
 
                         // ----- Run state (phase A shell; timeline arrives in phase B) -----
@@ -391,7 +412,7 @@ ApplicationWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
-                                    text: "Đang rèn tài liệu"
+                                    text: win.tr("runHeading")
                                     color: Theme.textColor
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fsTitle
@@ -410,14 +431,14 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
                                     wrapMode: Text.Wrap
-                                    text: "Một yêu cầu AI duy nhất, không tự động thử lại."
+                                    text: win.tr("runHint")
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fsLabel
                                 }
                                 AppButton {
                                     Layout.alignment: Qt.AlignHCenter
-                                    text: "Cancel"
+                                    text: win.tr("cancel")
                                     variant: "danger"
                                     visible: sf.busy
                                     onClicked: sf.cancel()
@@ -446,20 +467,23 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         spacing: Theme.s2
                                         Text {
+                                            objectName: "documentTitle"
                                             Layout.fillWidth: true
-                                            text: "Tài liệu đang đọc"
-                                            color: Theme.textMuted
+                                            text: sf.documentTitle
+                                            color: Theme.textColor
                                             font.family: Theme.fontUi
-                                            font.pixelSize: Theme.fsLabel
+                                            font.pixelSize: Theme.fsTitle
+                                            font.bold: true
                                             elide: Text.ElideRight
                                         }
                                         AppButton {
-                                            text: win.outlineOpen ? "Hide outline" : "Outline"
-                                            Accessible.name: win.outlineOpen ? "Hide PDF outline" : "Show PDF outline"
+                                            text: win.outlineOpen ? win.tr("hideOutline") : win.tr("showOutline")
+                                            Accessible.name: win.outlineOpen ? win.tr("hideOutlineAccessible")
+                                                              : win.tr("showOutlineAccessible")
                                             onClicked: win.outlineOpen = !win.outlineOpen
                                         }
-                                        AppButton { text: "Open PDF"; onClicked: sf.openPdf() }
-                                        AppButton { text: "Open output folder"; onClicked: sf.openFolder() }
+                                        AppButton { text: win.tr("openPdfShort"); onClicked: sf.openPdf() }
+                                        AppButton { text: win.tr("openOutputFolder"); onClicked: sf.openFolder() }
                                     }
 
                                     Item {
@@ -511,7 +535,7 @@ ApplicationWindow {
                                             StatusChip {
                                                 Layout.alignment: Qt.AlignHCenter
                                                 kind: parent.docError ? "error" : "working"
-                                                label: parent.docError ? "PDF error" : "Đang tải PDF"
+                                                label: parent.docError ? win.tr("pdfErrorChip") : win.tr("loadingPdf")
                                             }
                                             BusyIndicator {
                                                 Layout.alignment: Qt.AlignHCenter
@@ -526,7 +550,8 @@ ApplicationWindow {
                                                 color: Theme.danger
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: Theme.fsBody
-                                                text: parent.docError ? "Could not load PDF: " + doc.error : ""
+                                                text: parent.docError
+                                                      ? win.tr("pdfLoadError", { error: doc.error }) : ""
                                             }
                                         }
                                     }
@@ -549,13 +574,14 @@ ApplicationWindow {
                                             IconButton {
                                                 glyph: "chevronRight"
                                                 rotation: 180
-                                                text: "Previous page"
+                                                text: win.tr("previousPage")
                                                 enabled: reader.currentPage > 0
                                                 onClicked: reader.goToPage(Math.max(0, reader.currentPage - 1))
                                             }
                                             Text {
                                                 objectName: "pageLabel"
-                                                text: (reader.currentPage + 1) + " / " + Math.max(1, doc.pageCount)
+                                                text: win.tr("pageOf", { current: reader.currentPage + 1,
+                                                                        total: Math.max(1, doc.pageCount) })
                                                 color: Theme.textColor
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: Theme.fsLabel
@@ -564,7 +590,7 @@ ApplicationWindow {
                                             }
                                             IconButton {
                                                 glyph: "chevronRight"
-                                                text: "Next page"
+                                                text: win.tr("nextPage")
                                                 enabled: reader.currentPage + 1 < doc.pageCount
                                                 onClicked: reader.goToPage(Math.min(Math.max(0, doc.pageCount - 1), reader.currentPage + 1))
                                             }
@@ -586,7 +612,7 @@ ApplicationWindow {
                                                 from: 0
                                                 to: Math.max(1, doc.pageCount)
                                                 value: doc.pageCount > 0 ? reader.currentPage + 1 : 0
-                                                Accessible.name: "Reading progress"
+                                                Accessible.name: win.tr("readingProgress")
                                                 background: Rectangle {
                                                     implicitHeight: 6
                                                     radius: 3
@@ -610,9 +636,9 @@ ApplicationWindow {
                                                 Layout.preferredHeight: 20
                                                 color: Theme.border
                                             }
-                                            IconButton { glyph: "minus"; text: "Zoom out"; onClicked: reader.zoom(1 / 1.15) }
-                                            IconButton { glyph: "plus"; text: "Zoom in"; onClicked: reader.zoom(1.15) }
-                                            IconButton { glyph: "fit"; text: "Fit width"; onClicked: reader.fitWidth() }
+                                            IconButton { glyph: "minus"; text: win.tr("zoomOut"); onClicked: reader.zoom(1 / 1.15) }
+                                            IconButton { glyph: "plus"; text: win.tr("zoomIn"); onClicked: reader.zoom(1.15) }
+                                            IconButton { glyph: "fit"; text: win.tr("fitWidth"); onClicked: reader.fitWidth() }
                                         }
                                     }
                                 }
@@ -634,7 +660,7 @@ ApplicationWindow {
                 Rectangle {
                     id: promptPanel
                     objectName: "promptPanel"
-                    visible: sf.mainView === "Run" || sf.mainView === "Read"
+                    visible: sf.mainView === "Run"
                              || sf.state === Controller.Failed || sf.state === Controller.Cancelled
                     SplitView.fillWidth: true
                     SplitView.preferredHeight: win.promptOpen ? win.promptHeight
@@ -664,11 +690,12 @@ ApplicationWindow {
                             spacing: Theme.s2
                             IconButton {
                                 glyph: win.promptOpen ? "chevronDown" : "chevronRight"
-                                text: win.promptOpen ? "Collapse master prompt" : "Expand master prompt"
+                                text: win.promptOpen ? win.tr("promptCollapse") : win.tr("promptExpand")
                                 onClicked: win.promptOpen = !win.promptOpen
                             }
                             Text {
-                                text: "MASTER PROMPT (READ-ONLY)"
+                                objectName: "promptHeaderText"
+                                text: win.tr("promptHeader")
                                 color: Theme.textMuted
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsLabel
@@ -677,14 +704,14 @@ ApplicationWindow {
                                 elide: Text.ElideRight
                             }
                             Text {
-                                text: sf.prompt.length > 0 ? sf.prompt.length + " chars"
-                                      : sf.busy ? "Waiting for Stage 1…" : "Not available"
+                                text: sf.prompt.length > 0 ? win.tr("promptChars", { n: sf.prompt.length })
+                                      : sf.busy ? win.tr("promptWaitingStage1") : win.tr("notAvailable")
                                 color: Theme.textMuted
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsLabel
                             }
                             AppButton {
-                                text: "Copy"
+                                text: win.tr("copy")
                                 enabled: sf.prompt.length > 0
                                 onClicked: sf.copyPrompt()
                             }
@@ -724,7 +751,7 @@ ApplicationWindow {
                                 }
                                 Text {
                                     visible: promptArea.text.length === 0
-                                    text: sf.busy ? "The checked prompt appears after Stage 1." : "No master prompt yet."
+                                    text: sf.busy ? win.tr("promptAppearsAfterStage1") : win.tr("noPromptYet")
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.fsBody
@@ -748,7 +775,7 @@ ApplicationWindow {
                 font.pixelSize: Theme.fsLabel
                 elide: Text.ElideRight
             }
-            AppButton { text: "Details"; onClicked: details.open() }
+            AppButton { objectName: "detailsButton"; text: win.tr("details"); onClicked: details.open() }
         }
     }
 
@@ -768,6 +795,7 @@ ApplicationWindow {
             bookmarkModelItem: bookmarkModel
             reading: sf.mainView === "Read"
             outlineOpen: win.outlineOpen
+            showUsage: sf.mainView === "Run"
             activeNav: win.activeNav
             onHomeRequested: win.goHome()
             onLibraryRequested: win.goLibrary()
@@ -796,7 +824,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Text {
-                    text: "Settings"
+                    text: win.tr("settingsTitle")
                     color: Theme.textColor
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsTitle
@@ -804,7 +832,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                 }
                 Text {
-                    text: "StudyForge 0.1.0"
+                    text: win.tr("versionLabel")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
@@ -812,32 +840,32 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Theme"; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
-                AppButton { text: sf.dark ? "Dark" : "Light"; onClicked: sf.toggleTheme() }
+                Text { text: win.tr("themeLabel"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
+                AppButton { text: sf.dark ? win.tr("themeDark") : win.tr("themeLight"); onClicked: sf.toggleTheme() }
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Show mascot"; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
+                Text { text: win.tr("showMascotLabel"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
                 AppButton {
                     objectName: "showMascotToggle"
-                    text: sf.showMascot ? "On" : "Off"
-                    Accessible.name: sf.showMascot ? "Hide mascot" : "Show mascot"
+                    text: sf.showMascot ? win.tr("on") : win.tr("off")
+                    Accessible.name: sf.showMascot ? win.tr("mascotHideAccessible") : win.tr("mascotShowAccessible")
                     onClicked: sf.setShowMascot(!sf.showMascot)
                 }
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Reduce motion"; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
+                Text { text: win.tr("reduceMotionLabel"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
                 AppButton {
                     objectName: "reducedMotionToggle"
-                    text: sf.reducedMotion ? "On" : "Off"
-                    Accessible.name: sf.reducedMotion ? "Disable reduced motion" : "Enable reduced motion"
+                    text: sf.reducedMotion ? win.tr("on") : win.tr("off")
+                    Accessible.name: sf.reducedMotion ? win.tr("reduceMotionDisable") : win.tr("reduceMotionEnable")
                     onClicked: sf.setReducedMotion(!sf.reducedMotion)
                 }
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Model"; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
+                Text { text: win.tr("modelLabel"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
                 Text {
                     text: sf.model
                     color: Theme.textColor
@@ -849,8 +877,8 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Output folder"; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
-                AppButton { text: "Change…"; enabled: !sf.busy; onClicked: outPicker.open() }
+                Text { text: win.tr("outputFolderLabel"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; Layout.fillWidth: true }
+                AppButton { text: win.tr("change"); enabled: !sf.busy; onClicked: outPicker.open() }
             }
             Text {
                 Layout.fillWidth: true
@@ -863,7 +891,7 @@ ApplicationWindow {
             Text {
                 Layout.fillWidth: true
                 visible: sf.warnings.length > 0
-                text: sf.warnings.length + " warning(s) in this run; see Details."
+                text: win.tr("runWarnings", { n: sf.warnings.length })
                 color: Theme.warning
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsLabel
@@ -873,12 +901,12 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: Theme.s2
                 AppButton {
-                    text: "Reset workspace layout"
+                    text: win.tr("resetLayout")
                     onClicked: { win.resetWorkspace(); settings.close() }
                 }
                 Item { Layout.fillWidth: true }
                 AppButton {
-                    text: "Close"
+                    text: win.tr("close")
                     variant: "primary"
                     onClicked: settings.close()
                 }
@@ -904,7 +932,7 @@ ApplicationWindow {
         contentItem: ColumnLayout {
             spacing: Theme.s3
             Text {
-                text: "Run details"
+                text: win.tr("detailsTitle")
                 color: Theme.textColor
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsTitle
@@ -945,7 +973,7 @@ ApplicationWindow {
             Text {
                 Layout.fillWidth: true
                 visible: sf.logPath.length > 0
-                text: "Log: " + sf.logPath
+                text: sf.logPath.length > 0 ? win.tr("logPrefix", { path: sf.logPath }) : ""
                 color: Theme.textMuted
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fsLabel
@@ -954,12 +982,12 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 AppButton {
-                    text: "Open output folder"
+                    text: win.tr("openOutputFolder")
                     enabled: sf.outputDir.length > 0 || sf.outputRoot.length > 0
                     onClicked: sf.openFolder()
                 }
                 Item { Layout.fillWidth: true }
-                AppButton { text: "Close"; variant: "primary"; onClicked: details.close() }
+                AppButton { text: win.tr("close"); variant: "primary"; onClicked: details.close() }
             }
         }
     }

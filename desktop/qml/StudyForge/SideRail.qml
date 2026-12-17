@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Collapsible left rail: navigation, Workshop (Bit), contextual outline/history
-// and a compact Model & usage summary.
+// Left rail: navigation, outline-first reading layout with a compact Workshop
+// strip, or the full Workshop panel on Home/Library/Run.
 Item {
     id: railRoot
     objectName: persistLayout ? "sideRail" : "narrowSideRail"
@@ -14,11 +14,21 @@ Item {
     property var bookmarkModelItem: null
     property bool reading: false
     property bool outlineOpen: false
+    property bool showUsage: false
     property string activeNav: "home"
     signal homeRequested()
     signal libraryRequested()
     signal readRequested()
     signal outlineCloseRequested()
+
+    function tr(key, args) {
+        var s = railRoot.app ? railRoot.app.tr(key) : key
+        if (args) {
+            for (let k in args)
+                s = s.split("{" + k + "}").join(String(args[k]))
+        }
+        return s
+    }
 
     function resetLayout() {
         workshopPanel.expanded = true
@@ -42,7 +52,7 @@ Item {
     component NavButton: ItemDelegate {
         id: navItem
         property string navKey: ""
-        property string navLabel: ""
+        property string labelKey: ""
         objectName: railRoot.navObjectName(navKey)
         Layout.fillWidth: true
         Layout.preferredHeight: 32
@@ -50,7 +60,7 @@ Item {
         hoverEnabled: true
         enabled: navKey !== "read" || (railRoot.app && railRoot.app.pdfSource.length > 0)
         readonly property bool active: railRoot.activeNav === navKey
-        Accessible.name: navLabel
+        Accessible.name: railRoot.tr(labelKey)
         background: Rectangle {
             radius: Theme.rMd
             color: navItem.active
@@ -61,7 +71,7 @@ Item {
             border.color: navItem.visualFocus || navItem.active ? Theme.accent : Theme.border
         }
         contentItem: Text {
-            text: navItem.navLabel
+            text: railRoot.tr(navItem.labelKey)
             color: navItem.active ? Theme.accent : Theme.textColor
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsLabel
@@ -90,9 +100,103 @@ Item {
             objectName: "sideNav"
             Layout.fillWidth: true
             spacing: Theme.s1
-            NavButton { navKey: "home"; navLabel: "Trang chủ" }
-            NavButton { navKey: "library"; navLabel: "Thư viện" }
-            NavButton { navKey: "read"; navLabel: "Đang đọc" }
+            NavButton { navKey: "home"; labelKey: "navHome" }
+            NavButton { navKey: "library"; labelKey: "navLibrary" }
+            NavButton { navKey: "read"; labelKey: "navRead" }
+        }
+
+        // ----- Read: outline first, then the compact Workshop strip -----
+        Panel {
+            id: outlinePanel
+            objectName: railRoot.persistLayout ? "outlinePanel" : "drawerOutlinePanel"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: railRoot.reading && railRoot.outlineOpen
+            title: ""
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: Theme.s1
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s1
+                    Text {
+                        Layout.fillWidth: true
+                        text: railRoot.tr("outlineTitle")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        font.capitalization: Font.AllUppercase
+                        elide: Text.ElideRight
+                    }
+                    IconButton {
+                        glyph: "x"
+                        text: railRoot.tr("closeOutline")
+                        onClicked: railRoot.outlineCloseRequested()
+                    }
+                }
+
+                TreeView {
+                    id: outlineTree
+                    objectName: railRoot.persistLayout ? "pdfOutline" : "drawerPdfOutline"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    model: railRoot.bookmarkModelItem
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    columnWidthProvider: function(column) { return Math.max(80, outlineTree.width - 2) }
+                    rowHeightProvider: function(row) { return 32 }
+                    onWidthChanged: forceLayout()
+                    delegate: ItemDelegate {
+                        id: outlineRow
+                        required property string title
+                        required property int page
+                        required property int level
+                        readonly property bool current: railRoot.readerItem && railRoot.readerItem.currentPage === outlineRow.page
+                        implicitHeight: 34
+                        width: outlineTree.width
+                        padding: 0
+                        hoverEnabled: true
+                        Accessible.name: railRoot.tr("outlineRowAccessible", { title: title, page: page + 1 })
+                        background: Rectangle {
+                            radius: Theme.rSm
+                            color: outlineRow.current ? Theme.surface
+                                 : outlineRow.hovered ? Theme.surfaceSunken : "transparent"
+                            border.width: outlineRow.visualFocus ? 2 : 0
+                            border.color: Theme.accent
+                        }
+                        contentItem: Text {
+                            text: outlineRow.title
+                            color: outlineRow.current ? Theme.accent : Theme.textColor
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            font.bold: outlineRow.level === 0 || outlineRow.current
+                            elide: Text.ElideRight
+                            leftPadding: Theme.s2 + outlineRow.level * Theme.s3
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        onClicked: if (railRoot.readerItem) railRoot.readerItem.goToPage(outlineRow.page)
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: railRoot.readerItem && railRoot.bookmarkModelItem
+                             && outlineTree.rows === 0
+                    text: railRoot.tr("noBookmarks")
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: railRoot.reading && !railRoot.outlineOpen
         }
 
         WorkshopPanel {
@@ -102,177 +206,24 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
             visible: railRoot.app ? railRoot.app.showMascot : true
+            compact: railRoot.reading
             app: railRoot.app
         }
 
-        // ----- contextual panel: outline while reading, else library/history -----
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-
-            Panel {
-                id: outlinePanel
-                objectName: railRoot.persistLayout ? "outlinePanel" : "drawerOutlinePanel"
-                anchors.fill: parent
-                visible: railRoot.reading && railRoot.outlineOpen
-                title: ""
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: Theme.s1
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.s1
-                        Text {
-                            Layout.fillWidth: true
-                            text: "MỤC LỤC"
-                            color: Theme.textMuted
-                            font.family: Theme.fontUi
-                            font.pixelSize: Theme.fsLabel
-                            font.capitalization: Font.AllUppercase
-                            elide: Text.ElideRight
-                        }
-                        IconButton {
-                            glyph: "x"
-                            text: "Close outline"
-                            onClicked: railRoot.outlineCloseRequested()
-                        }
-                    }
-
-                    TreeView {
-                        id: outlineTree
-                        objectName: railRoot.persistLayout ? "pdfOutline" : "drawerPdfOutline"
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        model: railRoot.bookmarkModelItem
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        columnWidthProvider: function(column) { return Math.max(80, outlineTree.width - 2) }
-                        rowHeightProvider: function(row) { return 32 }
-                        onWidthChanged: forceLayout()
-                        delegate: ItemDelegate {
-                            id: outlineRow
-                            required property string title
-                            required property int page
-                            required property int level
-                            readonly property bool current: railRoot.readerItem && railRoot.readerItem.currentPage === outlineRow.page
-                            implicitHeight: 34
-                            width: outlineTree.width
-                            padding: 0
-                            hoverEnabled: true
-                            Accessible.name: title + ", page " + (page + 1)
-                            background: Rectangle {
-                                radius: Theme.rSm
-                                color: outlineRow.current ? Theme.surface
-                                     : outlineRow.hovered ? Theme.surfaceSunken : "transparent"
-                                border.width: outlineRow.visualFocus ? 2 : 0
-                                border.color: Theme.accent
-                            }
-                            contentItem: Text {
-                                text: outlineRow.title
-                                color: outlineRow.current ? Theme.accent : Theme.textColor
-                                font.family: Theme.fontUi
-                                font.pixelSize: Theme.fsLabel
-                                font.bold: outlineRow.level === 0 || outlineRow.current
-                                elide: Text.ElideRight
-                                leftPadding: Theme.s2 + outlineRow.level * Theme.s3
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            onClicked: if (railRoot.readerItem) railRoot.readerItem.goToPage(outlineRow.page)
-                        }
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        visible: railRoot.readerItem && railRoot.bookmarkModelItem
-                                 && outlineTree.rows === 0
-                        text: "No bookmarks in this PDF."
-                        color: Theme.textMuted
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fsLabel
-                        wrapMode: Text.Wrap
-                    }
-                }
-            }
-
-            Panel {
-                id: historyPanel
-                objectName: railRoot.persistLayout ? "historyPanel" : "drawerHistoryPanel"
-                anchors.fill: parent
-                visible: !(railRoot.reading && railRoot.outlineOpen)
-                title: "Thư viện"
-
-                ListView {
-                    id: historyList
-                    objectName: railRoot.persistLayout ? "historyList" : "drawerHistoryList"
-                    anchors.fill: parent
-                    clip: true
-                    focus: true
-                    spacing: Theme.s1
-                    model: railRoot.app ? railRoot.app.history : []
-                    enabled: railRoot.app ? !railRoot.app.busy : false
-                    Accessible.name: "Document history"
-
-                    delegate: ItemDelegate {
-                        id: row
-                        required property var modelData
-                        required property int index
-                        width: ListView.view.width
-                        implicitHeight: 54
-                        hoverEnabled: true
-                        padding: 0
-                        Accessible.name: modelData.title + ", " + modelData.when
-                        background: Rectangle {
-                            radius: Theme.rMd
-                            color: row.hovered ? Theme.surfaceAlt : "transparent"
-                            border.width: row.visualFocus ? 2 : 0
-                            border.color: Theme.accent
-                        }
-                        contentItem: Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.leftMargin: Theme.s2
-                            anchors.rightMargin: Theme.s2
-                            spacing: 2
-                            Text {
-                                text: row.modelData.title
-                                color: Theme.textColor
-                                font.family: Theme.fontUi
-                                font.pixelSize: Theme.fsBody
-                                elide: Text.ElideRight
-                                width: parent.width
-                            }
-                            Text {
-                                text: (row.modelData.when || "")
-                                      + (row.modelData.pageCount > 0 ? " · " + row.modelData.pageCount + " trang" : "")
-                                color: Theme.textMuted
-                                font.family: Theme.fontUi
-                                font.pixelSize: Theme.fsLabel
-                            }
-                        }
-                        onClicked: railRoot.app.openHistory(index)
-                    }
-                    Text {
-                        anchors.centerIn: parent
-                        visible: historyList.count === 0
-                        text: "No generated documents yet."
-                        color: Theme.textMuted
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fsLabel
-                    }
-                }
-            }
+            visible: !railRoot.reading
         }
 
-        // ----- compact Model & usage: model + environment status only -----
+        // ----- compact Model & usage: only while a run is active -----
         Panel {
             id: usagePanel
             objectName: railRoot.persistLayout ? "usagePanel" : "drawerUsagePanel"
             Layout.fillWidth: true
             Layout.preferredHeight: 136
-            title: "Model & usage"
+            visible: !railRoot.reading && railRoot.showUsage
+            title: railRoot.tr("usageTitle")
 
             ColumnLayout {
                 anchors.fill: parent
@@ -283,7 +234,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: Theme.s2
                     Text {
-                        text: "Model"
+                        text: railRoot.tr("modelLabel")
                         color: Theme.textMuted
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsLabel
@@ -306,7 +257,7 @@ Item {
                     ToolTip {
                         visible: compactModelHover.hovered
                         delay: 350
-                        text: "Click to copy"
+                        text: railRoot.tr("clickToCopy")
                     }
                 }
 
@@ -316,7 +267,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: Theme.s2
                     Text {
-                        text: "Môi trường"
+                        text: railRoot.tr("environmentLabel")
                         color: Theme.textMuted
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsLabel

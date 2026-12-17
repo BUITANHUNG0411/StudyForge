@@ -12,7 +12,7 @@ Repository: <https://github.com/BUITANHUNG0411/StudyForge>
 |---|---|
 | ![StudyForge desktop reader](docs/screenshots/desktop/03-light-reading.png) | ![V4 PDF cover](docs/screenshots/v4/round3/pdf/page-01-cover.png) |
 
-More visual evidence lives in [docs/screenshots/desktop](docs/screenshots/desktop) and [docs/screenshots](docs/screenshots) (V2–V4 PDF iterations and the V4 hotfix before/after pages).
+More visual evidence lives in [docs/screenshots/desktop](docs/screenshots/desktop) and [docs/screenshots](docs/screenshots) (V2–V4 PDF iterations and the V4 hotfix before/after pages). Current Home/Read review evidence is `docs/screenshots/main-view/` (`*-v2.png` and `contact-sheet-v2.png`).
 
 ## Features
 
@@ -21,8 +21,9 @@ More visual evidence lives in [docs/screenshots/desktop](docs/screenshots/deskto
 - Preflight **doctor** check before generation; required failures stop the run clearly.
 - Honest lifecycle stages (`Doctor`, `Stage 1`, `Stage 2`, `Render`, `Done`, `Failed`, `Cancelled`) with cancellation and safe close-while-busy (cancel, wait for cleanup, then exit).
 - Checked master prompt inspector (collapsible, vertically resizable, read-only, selectable, Unicode clipboard copy).
-- Three-state centre view: **Home** (actions, large drop zone, three step cards, **Gần đây** thumbnails with cached off-thread QtPdf previews, page count and per-PDF reading progress), **Run** (active worker shell; step timeline planned for Phase B pending the PDF branch merge), and **Read** (PDF reader, outline in the left column, collapsible **Lần chạy** / **Xưởng** context pane, bottom page/progress/zoom bar, restored last page per PDF).
-- Left column navigation (Trang chủ / Thư viện / Đang đọc) with collapsible Workshop (Bit) and compact idle **Model & usage** (model plus doctor environment status when available; full details live in the Read pane, without placeholder rows).
+- All desktop UI/status copy is Vietnamese, centralized in `desktop/strings.py` and read through `Controller.tr` for easy later i18n.
+- Three-state centre view: **Home** ("Rèn bài học thành giáo trình", actions, dashed primary-tinted drop zone with upload icon and hover highlight, three step cards, **Gần đây** cards with crop-top cached off-thread QtPdf previews, page count and per-PDF reading progress; top bar shows only brand + theme + settings until a lesson is selected), **Run** (active worker shell; step timeline planned for Phase B pending the PDF branch merge), and **Read** (document title, outline first in the left column, compact Workshop strip, no Model & usage, right collapsible **Lần chạy** / **Prompt gốc** pane, no second Bit, bottom page/progress/zoom bar with fit-width default, restored last page per PDF).
+- Left column navigation (Trang chủ / Thư viện / Đang đọc) with Workshop (Bit, padded card or compact Read strip); the generated-document list lives under the **Thư viện** tab in the centre, and compact **Model & usage** appears only while a run is active (no placeholder rows).
 - QtPdf reading workspace: page navigation, zoom, fit-width, resize refit preserving the current page, outline in the left column, **Open PDF** and **Open output folder** (only validated local outputs).
 - Native draggable `SplitView` panels (left column/centre, centre/Master Prompt) with visible handles, resize cursors, collapse/reopen, persisted dimensions in `QSettings` and reset-layout action.
 - Document history scanned from the output root in a background thread (no separate database), cached first-page thumbnails under `$XDG_CACHE_HOME/StudyForge/thumbnails`, and minimal persistent settings (`QSettings`: theme, output root, layout, mascot options and reading progress).

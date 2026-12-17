@@ -3,18 +3,37 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Right context pane while reading: collapsible "Lần chạy" and "Xưởng" sections.
+// Right context pane while reading: collapsible "Lần chạy" and "Prompt gốc".
 Rectangle {
     id: pane
     objectName: "readContextPane"
     property var app
     property bool runOpen: true
-    property bool workshopOpen: true
+    property bool promptOpen: false
 
     radius: Theme.rMd
     color: Theme.surfaceAlt
     border.width: 1
     border.color: Theme.border
+
+    function tr(key, args) {
+        var s = pane.app ? pane.app.tr(key) : key
+        if (args) {
+            for (let k in args)
+                s = s.split("{" + k + "}").join(String(args[k]))
+        }
+        return s
+    }
+
+    function groupDigits(value) {
+        var s = String(Math.round(Number(value) || 0))
+        var out = ""
+        while (s.length > 3) {
+            out = "." + s.slice(-3) + out
+            s = s.slice(0, -3)
+        }
+        return s + out
+    }
 
     function runRows() {
         const a = pane.app
@@ -22,31 +41,32 @@ Rectangle {
             return []
         const rows = []
         if (a.model && a.model.length)
-            rows.push({ k: "Model", v: a.model, tip: "Model đã cấu hình" })
+            rows.push({ key: "model", k: pane.tr("modelLabel"), v: a.model, tip: pane.tr("tipModel") })
         if (a.actualModel && a.actualModel.length)
-            rows.push({ k: "Model thực tế", v: a.actualModel, tip: "Model nhà cung cấp báo về" })
+            rows.push({ key: "actualModel", k: pane.tr("modelActual"), v: a.actualModel, tip: pane.tr("tipActualModel") })
         if (a.requests >= 0)
-            rows.push({ k: "Yêu cầu", v: "" + a.requests, tip: "Số yêu cầu AI của pipeline" })
+            rows.push({ key: "requests", k: pane.tr("requestsLabel"), v: "" + a.requests, tip: pane.tr("tipRequests") })
         if (a.auxiliaryRequests >= 0)
-            rows.push({ k: "Yêu cầu phụ", v: "" + a.auxiliaryRequests, tip: "Yêu cầu phụ do nhà cung cấp báo về" })
+            rows.push({ key: "auxRequests", k: pane.tr("auxRequestsLabel"), v: "" + a.auxiliaryRequests, tip: pane.tr("tipAuxRequests") })
         if (a.tokensInput >= 0)
-            rows.push({ k: "Token vào", v: "" + a.tokensInput, tip: "Token đầu vào" })
+            rows.push({ key: "tokensIn", k: pane.tr("tokensInLabel"), v: "" + a.tokensInput, tip: pane.tr("tipTokensIn") })
         if (a.tokensOutput >= 0)
-            rows.push({ k: "Token ra", v: "" + a.tokensOutput, tip: "Token đầu ra" })
+            rows.push({ key: "tokensOut", k: pane.tr("tokensOutLabel"), v: "" + a.tokensOutput, tip: pane.tr("tipTokensOut") })
         if (a.tokensReasoning >= 0)
-            rows.push({ k: "Token suy luận", v: "" + a.tokensReasoning, tip: "Token suy luận" })
+            rows.push({ key: "tokensReasoning", k: pane.tr("tokensReasoningLabel"), v: "" + a.tokensReasoning, tip: pane.tr("tipTokensReasoning") })
         if (a.tokensCacheRead >= 0)
-            rows.push({ k: "Cache đọc", v: "" + a.tokensCacheRead, tip: "Token đọc từ cache" })
+            rows.push({ key: "cacheRead", k: pane.tr("cacheReadLabel"), v: "" + a.tokensCacheRead, tip: pane.tr("tipCacheRead") })
         if (a.tokensCacheWrite >= 0)
-            rows.push({ k: "Cache ghi", v: "" + a.tokensCacheWrite, tip: "Token ghi vào cache" })
+            rows.push({ key: "cacheWrite", k: pane.tr("cacheWriteLabel"), v: "" + a.tokensCacheWrite, tip: pane.tr("tipCacheWrite") })
         if (a.contextWindow > 0)
-            rows.push({ k: "Ngữ cảnh", v: "" + a.contextWindow, tip: "Giới hạn ngữ cảnh của model" })
+            rows.push({ key: "contextWindow", k: pane.tr("contextWindowLabel"), v: pane.groupDigits(a.contextWindow),
+                        tip: pane.tr("tipContextWindow") })
         if (a.elapsedSeconds >= 0)
-            rows.push({ k: "Thời gian", v: a.elapsedSeconds.toFixed(1) + " s", tip: "Thời gian chạy" })
+            rows.push({ key: "elapsed", k: pane.tr("elapsedLabel"), v: a.elapsedSeconds.toFixed(1) + " s", tip: pane.tr("tipElapsed") })
         if (a.fixRounds >= 0)
-            rows.push({ k: "Sửa lỗi", v: "" + a.fixRounds, tip: "Số vòng sửa lỗi" })
+            rows.push({ key: "fixRounds", k: pane.tr("fixRoundsLabel"), v: "" + a.fixRounds, tip: pane.tr("tipFixRounds") })
         if (a.reportedCost >= 0)
-            rows.push({ k: "Chi phí", v: "" + a.reportedCost, tip: "Chi phí nhà cung cấp báo về" })
+            rows.push({ key: "cost", k: pane.tr("costLabel"), v: "" + a.reportedCost, tip: pane.tr("tipCost") })
         return rows
     }
 
@@ -76,12 +96,12 @@ Rectangle {
                     Layout.preferredWidth: 26
                     Layout.preferredHeight: 26
                     glyph: pane.runOpen ? "chevronDown" : "chevronRight"
-                    text: pane.runOpen ? "Thu gọn Lần chạy" : "Mở Lần chạy"
+                    text: pane.runOpen ? pane.tr("runSectionCollapse") : pane.tr("runSectionExpand")
                     onClicked: pane.runOpen = !pane.runOpen
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "LẦN CHẠY"
+                    text: pane.tr("runSectionTitle")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
@@ -103,6 +123,7 @@ Rectangle {
                         Layout.fillWidth: true
                         spacing: Theme.s2
                         Text {
+                            objectName: "contextLabel_" + runRow.modelData.key
                             text: runRow.modelData.k
                             color: Theme.textMuted
                             font.family: Theme.fontUi
@@ -113,6 +134,7 @@ Rectangle {
                         }
                         Text {
                             id: runValue
+                            objectName: "contextValue_" + runRow.modelData.key
                             text: runRow.modelData.v
                             color: Theme.textColor
                             font.family: Theme.fontMono
@@ -128,7 +150,7 @@ Rectangle {
                         ToolTip {
                             visible: runHover.hovered
                             delay: 350
-                            text: runRow.modelData.tip + "\nClick to copy"
+                            text: runRow.modelData.tip + "\n" + pane.tr("clickToCopy")
                         }
                     }
                 }
@@ -136,11 +158,11 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     visible: pane.runRows().length === 0
-                    text: "Chưa có dữ liệu lần chạy cho tài liệu này."
+                    text: pane.tr("runEmpty")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
-                    wrapMode: Text.Wrap
+                    wrapMode: Text.WordWrap
                 }
 
                 Flow {
@@ -153,17 +175,17 @@ Rectangle {
                     StatusChip {
                         visible: pane.app && pane.app.warnings.length > 0
                         kind: "warning"
-                        label: pane.app ? pane.app.warnings.length + " cảnh báo" : ""
+                        label: pane.app ? pane.tr("chipWarnings", { n: pane.app.warnings.length }) : ""
                     }
                     StatusChip {
                         visible: pane.app && pane.app.validationErrors.length > 0
                         kind: "error"
-                        label: pane.app ? pane.app.validationErrors.length + " lỗi kiểm tra" : ""
+                        label: pane.app ? pane.tr("chipValidationErrors", { n: pane.app.validationErrors.length }) : ""
                     }
                     StatusChip {
                         visible: pane.app && pane.app.latexErrors > 0
                         kind: "error"
-                        label: pane.app ? pane.app.latexErrors + " lỗi LaTeX" : ""
+                        label: pane.app ? pane.tr("chipLatexErrors", { n: pane.app.latexErrors }) : ""
                     }
                 }
             }
@@ -174,39 +196,106 @@ Rectangle {
                 color: Theme.border
             }
 
-            // ----- Xưởng -----
+            // ----- Prompt gốc (moved from the bottom bar in Read) -----
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.s1
                 IconButton {
-                    objectName: "workshopSectionToggle"
+                    objectName: "promptSectionToggle"
                     implicitWidth: 26
                     implicitHeight: 26
                     Layout.preferredWidth: 26
                     Layout.preferredHeight: 26
-                    glyph: pane.workshopOpen ? "chevronDown" : "chevronRight"
-                    text: pane.workshopOpen ? "Thu gọn Xưởng" : "Mở Xưởng"
-                    onClicked: pane.workshopOpen = !pane.workshopOpen
+                    glyph: pane.promptOpen ? "chevronDown" : "chevronRight"
+                    text: pane.promptOpen ? pane.tr("promptSectionCollapse") : pane.tr("promptSectionExpand")
+                    onClicked: pane.promptOpen = !pane.promptOpen
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "XƯỞNG"
+                    text: pane.tr("promptSectionTitle")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
                     font.capitalization: Font.AllUppercase
                     elide: Text.ElideRight
                 }
+                Text {
+                    objectName: "contextPromptMeta"
+                    text: pane.app && pane.app.prompt.length > 0
+                          ? pane.tr("promptChars", { n: pane.app.prompt.length })
+                          : pane.tr("notAvailable")
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                }
             }
 
-            WorkshopPanel {
-                objectName: "readWorkshopPanel"
-                mascotObjectName: "readMascot"
+            ColumnLayout {
                 Layout.fillWidth: true
-                visible: pane.workshopOpen
-                showHeader: false
-                mascotScale: 4
-                app: pane.app
+                visible: pane.promptOpen
+                spacing: Theme.s1
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Item { Layout.fillWidth: true }
+                    AppButton {
+                        objectName: "contextPromptCopy"
+                        text: pane.tr("copy")
+                        enabled: pane.app && pane.app.prompt.length > 0
+                        onClicked: if (pane.app) pane.app.copyPrompt()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 176
+                    color: Theme.surfaceSunken
+                    radius: Theme.rSm
+                    border.width: contextPromptText.activeFocus ? 2 : 1
+                    border.color: contextPromptText.activeFocus ? Theme.accent : Theme.border
+                    clip: true
+
+                    Flickable {
+                        id: promptFlick
+                        anchors.fill: parent
+                        anchors.margins: Theme.s2
+                        clip: true
+                        contentWidth: width
+                        contentHeight: Math.max(height, contextPromptText.paintedHeight)
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                        TextEdit {
+                            id: contextPromptText
+                            objectName: "contextPromptText"
+                            width: promptFlick.width
+                            readOnly: true
+                            activeFocusOnTab: true
+                            selectByMouse: true
+                            wrapMode: TextEdit.Wrap
+                            text: pane.app ? pane.app.prompt : ""
+                            color: Theme.textColor
+                            selectionColor: Theme.accent
+                            selectedTextColor: Theme.accentText
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fsLabel
+                        }
+                    }
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: Theme.s2
+                        visible: !pane.app || pane.app.prompt.length === 0
+                        text: pane.tr("promptEmptyForDoc")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        wrapMode: Text.WordWrap
+                    }
+                }
             }
         }
     }

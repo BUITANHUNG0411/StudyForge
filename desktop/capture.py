@@ -180,24 +180,28 @@ def capture_main_view():
     page = min(2, max(0, int(item.get("pageCount", 1)) - 1))
     controller.setLastPage(item["path"], page)
 
+    # Home keeps only brand + theme + settings in the top bar when no lesson
+    # is selected; the recent card still proves history/thumbnail/progress.
+    controller.setPath("")
     controller.showHome()
     QTest.qWait(700)
-    grab(window, "home-light.png", OUT_MAIN)
+    grab(window, "home-light-v2.png", OUT_MAIN)
     controller.toggleTheme()
     QTest.qWait(250)
-    grab(window, "home-dark.png", OUT_MAIN)
+    grab(window, "home-dark-v2.png", OUT_MAIN)
     controller.toggleTheme()
     QTest.qWait(200)
 
+    controller.setPath(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
     controller.showRead()
     window.setProperty("outlineOpen", True)
     QTest.qWait(300)
     QMetaObject.invokeMethod(reader, "goToPage", Q_ARG("QVariant", page))
     QTest.qWait(500)
-    grab(window, "read-light.png", OUT_MAIN)
+    grab(window, "read-light-v2.png", OUT_MAIN)
     controller.toggleTheme()
     QTest.qWait(250)
-    grab(window, "read-dark.png", OUT_MAIN)
+    grab(window, "read-dark-v2.png", OUT_MAIN)
 
     controller.shutdown()
     window.close()

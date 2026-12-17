@@ -20,6 +20,7 @@ from PySide6.QtQml import QmlElement
 
 from pipeline import cancellation, doctor, run
 from pipeline.stages import redact
+from .strings import t
 
 QML_IMPORT_NAME = "StudyForge"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -242,7 +243,7 @@ class Worker(QThread):
         self.event.emit(event)
 
     def run(self):
-        outcome = {"kind": "error", "stage": self.stage, "message": "Run failed"}
+        outcome = {"kind": "error", "stage": self.stage, "message": t("runFailed")}
         try:
             cancellation.install(self.cancelled)
             for check in doctor.checks():
@@ -250,7 +251,7 @@ class Worker(QThread):
                 self.event.emit(dict(kind="doctor", label=check.label, ok=check.ok,
                                      required=check.required, detail=check.detail))
                 if check.required and not check.ok:
-                    raise PreflightFailed(f"Preflight failed: {check.label}: {check.detail}")
+                    raise PreflightFailed(t("preflightFailed", label=check.label, detail=check.detail))
             result = run.main(self.path, self._emit, output_root=self.output_root)
             paths = result if isinstance(result, (list, tuple)) else [result]
             outcome = {"kind": "done", "pdf_paths": [str(path) for path in paths],
@@ -313,6 +314,7 @@ class Controller(QObject):
     lessonPathChanged = Signal()
     stateChanged = Signal()
     mainViewChanged = Signal()
+    documentTitleChanged = Signal()
     environmentChanged = Signal()
     promptChanged = Signal()
     statusChanged = Signal()
@@ -344,11 +346,12 @@ class Controller(QObject):
         self._state = Controller.Lifecycle.Idle
         self._main_view = "Home"
         self._home_forced = False
+        self._document_title = ""
         self._environment_status = ""
         self._doctor_checked = False
         self._doctor_failed = ""
         self._prompt = ""
-        self._status = "Choose a Markdown lesson or folder."
+        self._status = t("initialStatus")
         self._error = ""
         self._error_kind = ""
         self._log_path = ""
@@ -382,6 +385,7 @@ class Controller(QObject):
     mascotAssetBase = Property(str, lambda self: MASCOT_DIR.as_uri() + "/", constant=True)
     busy = Property(bool, lambda self: self._worker is not None, notify=busyChanged)
     mainView = Property(str, lambda self: self._main_view, notify=mainViewChanged)
+    documentTitle = Property(str, lambda self: self._document_title, notify=documentTitleChanged)
     environmentStatus = Property(str, lambda self: self._environment_status, notify=environmentChanged)
     latexErrors = Property(int, lambda self: self._latex_errors, notify=usageChanged)
     lessonPath = Property(str, lambda self: self._lesson_path, notify=lessonPathChanged)
@@ -413,6 +417,16 @@ class Controller(QObject):
     warnings = Property("QVariantList", lambda self: self._warnings, notify=warningsChanged)
 
     # ---- helpers ----
+    @Slot(str, result=str)
+    def tr(self, key):
+        return t(str(key))
+
+    def _set_document_title(self, title):
+        title = str(title or "")
+        if title != self._document_title:
+            self._document_title = title
+            self.documentTitleChanged.emit()
+
     def _set_state(self, state):
         if self._state != state:
             self._state = state
@@ -637,11 +651,11 @@ class Controller(QObject):
     def setOutputRoot(self, path):
         path = self._normalize_local(path)
         if path is None or not path:
-            self._set_status("Select a local output folder.")
+            self._set_status(t("selectLocalOutputFolder"))
             return
         target = Path(path).expanduser()
         if target.exists() and not target.is_dir():
-            self._set_status("The output location must be a folder.")
+            self._set_status(t("outputMustBeFolder"))
             return
         self._output_root = str(target.absolute())
         self._settings.setValue("ui/outputRoot", self._output_root)
@@ -695,26 +709,27 @@ class Controller(QObject):
             return
         local = self._normalize_local(path)
         if local is None:
-            self._fail_input("Select a local file or folder.")
+            self._fail_input(t("selectLocalFileOrFolder"))
             return
         if not local.strip():
-            self._fail_input("Choose a Markdown lesson or folder.")
+            self._fail_input(t("selectMarkdownLessonOrFolder"))
             return
         candidate = Path(local).expanduser()
         if not candidate.exists():
-            self._fail_input("The selected path does not exist.")
+            self._fail_input(t("selectedPathMissing"))
             return
         if candidate.is_file() and candidate.suffix.lower() != ".md":
-            self._fail_input("Select a Markdown (.md) lesson or a folder.")
+            self._fail_input(t("selectMarkdownOrFolder"))
             return
         if ".." in Path(local).parts:
-            self._fail_input("Select a lesson without parent components.")
+            self._fail_input(t("selectNoParentParts"))
             return
         self._lesson_path = str(candidate.absolute())
         self.lessonPathChanged.emit()
         self._home_forced = False
+        self._set_document_title("")
         self._prompt = ""
-        self._status = "Checking prerequisites…"
+        self._status = t("checkingPrerequisites")
         self._error = ""
         self._error_kind = ""
         self._log_path = ""
@@ -757,6 +772,7 @@ class Controller(QObject):
 
     def _fail_input(self, message):
         self._home_forced = False
+        self._set_document_title("")
         self._prompt = ""
         self._pdf_source = ""
         self._pdf_path = ""
@@ -781,16 +797,19 @@ class Controller(QObject):
             if event.get("required") and not event.get("ok"):
                 self._doctor_failed = str(event.get("label") or "doctor")
             if self._doctor_failed:
-                self._set_environment("Lỗi: " + self._doctor_failed)
-            mark = "OK" if event.get("ok") else ("MISSING" if event.get("required") else "warn")
-            self._set_status(f"[{mark}] {event.get('label')}: {event.get('detail')}")
+                self._set_environment(t("environmentError", detail=self._doctor_failed))
+            mark = (t("doctorMarkOk") if event.get("ok")
+                    else t("doctorMarkMissing") if event.get("required")
+                    else t("doctorMarkWarn"))
+            self._set_status(t("doctorStatusLine", mark=mark,
+                               label=event.get("label"), detail=event.get("detail")))
         elif kind == "stage":
             stage = event.get("stage")
             mapping = {
-                "input": (Controller.Lifecycle.Doctor, "Loading lesson…"),
-                "stage1": (Controller.Lifecycle.Stage1, "Assembling checked master prompt…"),
-                "stage2": (Controller.Lifecycle.Stage2, "Generating lesson blocks…"),
-                "render": (Controller.Lifecycle.Render, "Rendering PDF with XeLaTeX…"),
+                "input": (Controller.Lifecycle.Doctor, t("stageLoadingLesson")),
+                "stage1": (Controller.Lifecycle.Stage1, t("stageAssemblingPrompt")),
+                "stage2": (Controller.Lifecycle.Stage2, t("stageGenerating")),
+                "render": (Controller.Lifecycle.Render, t("stageRendering")),
             }
             if stage in mapping:
                 state, label = mapping[stage]
@@ -799,13 +818,13 @@ class Controller(QObject):
         elif kind == "master_prompt":
             self._prompt = event.get("text", "")
             self.promptChanged.emit()
-            self._set_status("Checked master prompt ready.")
+            self._set_status(t("masterPromptReady"))
         elif kind == "review_round":
-            self._set_status(f"AI request {int(event.get('attempt', 0)) + 1}")
+            self._set_status(t("aiRequest", n=int(event.get("attempt", 0)) + 1))
         elif kind == "warning":
             message = str(event.get("message", ""))
             self._append_warning(message)
-            self._set_status("Warning: " + message)
+            self._set_status(t("warningPrefix", message=message))
         elif kind == "error":
             self._record_error(event)
         elif kind == "done":
@@ -816,6 +835,13 @@ class Controller(QObject):
                 self._pdf_path = str(pdf_path)
                 self._pdf_source = pdf_path.as_uri()
                 self.pdfSourceChanged.emit()
+                run_meta = _read_json(Path(out) / "meta.json") if out else {}
+                title = str(run_meta.get("lesson") or "")
+                if title.lower().endswith(".md"):
+                    title = title[:-3]
+                if not title and self._lesson_path:
+                    title = Path(self._lesson_path).stem
+                self._set_document_title(title or pdf_path.stem)
             if out:
                 self._output_dir = str(out)
                 self.outputDirChanged.emit()
@@ -823,12 +849,12 @@ class Controller(QObject):
                 self._log_path = str(event.get("log_path"))
                 self.logPathChanged.emit()
             self._usage(event.get("summary"))
-            self._set_status(f"PDF ready: {pdf}")
+            self._set_status(t("pdfReady", path=pdf))
 
     def _record_error(self, event):
         stage = event.get("stage", "")
         message = redact(str(event.get("message", "")))
-        first = message.splitlines()[0] if message else "Run failed"
+        first = message.splitlines()[0] if message else t("runFailed")
         self._error = first
         self._error_kind = _error_kind(stage, message)
         summary = event.get("summary") if isinstance(event.get("summary"), dict) else {}
@@ -845,7 +871,7 @@ class Controller(QObject):
             self._output_dir = str(event.get("output_dir"))
             self.outputDirChanged.emit()
         self.errorChanged.emit()
-        self._set_status("Error: " + first)
+        self._set_status(t("errorPrefix", message=first))
 
     @Slot(object)
     def _outcome(self, outcome):
@@ -854,16 +880,16 @@ class Controller(QObject):
             self._set_environment("OK")
         if kind == "done":
             self._set_state(Controller.Lifecycle.Done)
-            self._set_status("Finished. The PDF is ready to read.")
+            self._set_status(t("finishedReady"))
             self.reload_history()
         elif kind == "cancelled":
-            self._error = "Run cancelled."
+            self._error = t("cancelledError")
             self._error_kind = "cancelled"
             if outcome.get("summary"):
                 self._usage(outcome.get("summary"))
             self._validation_errors = []
             self.errorChanged.emit()
-            self._set_status("Run cancelled. You can start again.")
+            self._set_status(t("cancelledStatus"))
             self._set_state(Controller.Lifecycle.Cancelled)
         else:
             if not self._error:
@@ -907,7 +933,7 @@ class Controller(QObject):
     def cancel(self):
         if self._worker is not None:
             self._worker.cancelled.set()
-            self._set_status("Cancelling…")
+            self._set_status(t("cancelling"))
 
     # ---- external actions (only validated local outputs) ----
     def _valid_pdf(self):
@@ -939,14 +965,15 @@ class Controller(QObject):
             return
         local = self._normalize_local(path)
         if local is None:
-            self._set_status("Select a local PDF file.")
+            self._set_status(t("selectLocalPdf"))
             return
         candidate = Path(local).expanduser()
         if not candidate.is_file() or candidate.suffix.lower() != ".pdf":
-            self._set_status("The selected file is not a local PDF.")
+            self._set_status(t("selectedNotLocalPdf"))
             return
         resolved = candidate.resolve()
         self._home_forced = False
+        self._set_document_title(resolved.stem)
         self._local_pdf_path = str(resolved)
         self._pdf_path = str(resolved)
         self._pdf_source = resolved.as_uri()
@@ -973,7 +1000,7 @@ class Controller(QObject):
         self.usageChanged.emit()
         self._set_state(Controller.Lifecycle.Done)
         self._refresh_main_view()
-        self._set_status("Opened local PDF: " + resolved.name)
+        self._set_status(t("openedLocalPdf", name=resolved.name))
 
     @Slot(str)
     def copyText(self, text):
@@ -987,9 +1014,10 @@ class Controller(QObject):
         item = self._history[index]
         pdf_path = Path(item.get("pdfPath", ""))
         if not pdf_path.is_file() or not self._within_root(pdf_path):
-            self._set_status("That PDF is no longer available.")
+            self._set_status(t("pdfNoLongerAvailable"))
             return
         self._home_forced = False
+        self._set_document_title(str(item.get("title") or pdf_path.stem))
         self._pdf_path = str(pdf_path)
         self._pdf_source = pdf_path.resolve().as_uri()
         self._local_pdf_path = ""
@@ -1021,7 +1049,7 @@ class Controller(QObject):
         self.usageChanged.emit()
         self._set_state(Controller.Lifecycle.Done)
         self._refresh_main_view()
-        self._set_status("Opened: " + str(item.get("title", "lesson")))
+        self._set_status(t("openedHistory", title=str(item.get("title", "lesson"))))
 
     @Slot()
     def shutdown(self):

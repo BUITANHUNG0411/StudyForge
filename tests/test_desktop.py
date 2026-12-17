@@ -110,6 +110,19 @@ class Base(unittest.TestCase):
         QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
         QTest.qWait(120)
 
+    @staticmethod
+    def find_visual(window, name):
+        queue = [window.contentItem()]
+        while queue:
+            item = queue.pop()
+            if item.objectName() == name:
+                return item
+            try:
+                queue.extend(item.childItems())
+            except Exception:
+                pass
+        return None
+
 
 class DesktopShell(Base):
     def test_isolated_qsettings_cannot_touch_production(self):
@@ -217,7 +230,7 @@ class DesktopShell(Base):
             self.assertEqual(opened.call_count, 2)
             self.assertTrue(all(call.args[0].isLocalFile() for call in opened.call_args_list))
         controller.openLocalPdf('https://example.com/a.pdf')
-        self.assertIn('local PDF', controller.statusText)
+        self.assertIn('PDF cục bộ', controller.statusText)
         controller.copyText('opencode-go/deepseek-v4.1-flash')
         self.assertEqual(APP.clipboard().text(), 'opencode-go/deepseek-v4.1-flash')
 
@@ -302,7 +315,7 @@ class DesktopShell(Base):
             generate.assert_not_called()
         self.assertEqual(controller.stateName, 'Failed')
         self.assertEqual(controller.errorKind, 'doctor')
-        self.assertIn('Preflight failed', controller.errorText)
+        self.assertIn('Kiểm tra điều kiện tiên quyết thất bại', controller.errorText)
         self.assertEqual(controller.pdfSource, '')
 
     def test_cancel_and_failure_recovery(self):
@@ -316,7 +329,7 @@ class DesktopShell(Base):
         with patch('desktop.controller.doctor.checks', return_value=[]), \
                 patch('desktop.controller.run.main', side_effect=generate):
             controller.start('samples/vi-gpio/lesson.md')
-            self.wait_until(lambda: 'Cancel' in controller.statusText or controller.busy)
+            self.wait_until(lambda: 'Đang huỷ' in controller.statusText or controller.busy)
             QTest.qWait(30)
             controller.cancel()
             self.wait(controller)
@@ -330,10 +343,10 @@ class DesktopShell(Base):
             controller.start('https://example.com/lesson.md')
             self.assertEqual(controller.stateName, 'Failed')
             self.assertEqual(controller.errorKind, 'input')
-            self.assertIn('local', controller.errorText.lower())
+            self.assertIn('cục bộ', controller.errorText.lower())
             missing = str(self.root / 'missing.md')
             controller.start(missing)
-            self.assertIn('does not exist', controller.errorText)
+            self.assertIn('không tồn tại', controller.errorText)
             other = self.root / 'note.txt'
             other.write_text('x')
             controller.start(str(other))
@@ -450,7 +463,7 @@ class DesktopShell(Base):
         self.wait_until(lambda: len(second.history) == 1)
         pdf.unlink()
         second.openHistory(0)
-        self.assertIn('no longer available', second.statusText)
+        self.assertIn('không còn khả dụng', second.statusText)
 
     def test_recorded_provider_to_real_pdf_and_reader(self):
         from pipeline import run
@@ -508,14 +521,20 @@ class DesktopShell(Base):
             self.assertGreater(reader.property('renderScale'), 0.2)
             window.resize(1180, 760)
             QTest.qWait(250)
-            # Prompt inspector renders the checked prompt in a read-only view.
-            window.setProperty('promptOpen', True)
-            QTest.qWait(200)
-            prompt_area = window.findChild(object, 'promptArea')
+            # In Read the prompt lives in the right context section, not the bottom bar.
+            self.assertFalse(window.findChild(object, 'promptPanel').property('visible'))
+            prompt_toggle = window.findChild(object, 'promptSectionToggle')
+            self.assertIsNotNone(prompt_toggle)
+            self.click_item(window, prompt_toggle)
+            QTest.qWait(120)
+            prompt_area = window.findChild(object, 'contextPromptText')
             self.assertEqual(prompt_area.property('text'), controller.prompt)
             self.assertTrue(prompt_area.property('readOnly'))
             self.wait_until(lambda: len(controller.history) == 1)
-            history = window.findChild(object, 'historyList')
+            nav_library = window.findChild(object, 'navLibrary')
+            self.click_item(window, nav_library)
+            self.wait_until(lambda: window.findChild(object, 'libraryView').property('visible'))
+            history = window.findChild(object, 'libraryList')
             self.assertIsNotNone(history)
             # Open the history entry through the actual delegate click path.
             content = history.property('contentItem')
@@ -543,17 +562,6 @@ class DesktopShell(Base):
         from PySide6.QtCore import QMetaObject, Q_ARG, QPoint
         engine, window, controller = self.make_engine()
         controller.setOutputRoot(str(self.root))
-        sample = self.write_pdf(self.root.parent / 'multi-page.pdf', pages=3)
-        controller.openLocalPdf(str(sample.resolve()))
-        reader = window.findChild(object, 'pdfReader')
-        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
-        doc = window.findChild(object, 'pdfDocument')
-        self.wait_until(lambda: doc.property('pageCount') == 3, timeout=10)
-        QTest.qWait(150)
-        # The outline lives in the left column while reading.
-        self.assertTrue(window.property('outlineOpen'))
-        self.assertTrue(window.findChild(object, 'outlinePanel').property('visible'))
-        self.assertIsNone(window.findChild(object, 'outlineSplitHandle'))
 
         def drag(name, dx, dy):
             handle = window.findChild(object, name)
@@ -569,6 +577,48 @@ class DesktopShell(Base):
                                point.toPoint() + QPoint(dx, dy))
             QTest.qWait(350)
 
+        # Prompt inspector is available on Run/Home failure, not in Read.
+        def fail(path, callback, output_root=None):
+            callback(dict(kind='master_prompt', text='checked prompt'))
+            callback(dict(kind='error', stage='stage2', message='Review gate failed: bad block',
+                          log_path=self.root / 'run.log', output_dir=self.root))
+            raise RuntimeError('Review gate failed: bad block')
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fail):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait(controller)
+        self.assertEqual(controller.stateName, 'Failed')
+        prompt_panel = window.findChild(object, 'promptPanel')
+        self.assertTrue(prompt_panel.property('visible'))
+        window.setProperty('promptOpen', True)
+        QTest.qWait(250)
+        prompt_before = window.property('promptHeight')
+        drag('promptSplitHandle', 0, -60)
+        self.assertGreater(window.property('promptHeight'), prompt_before)
+        self.assertEqual(controller.setting('promptHeight', ''), str(round(window.property('promptHeight'))))
+        saved_prompt = window.property('promptHeight')
+        window.setProperty('promptOpen', False)
+        QTest.qWait(180)
+        collapsed_h = prompt_panel.property('height')
+        self.assertLess(collapsed_h, 100)
+        window.setProperty('promptOpen', True)
+        QTest.qWait(180)
+        self.assertAlmostEqual(prompt_panel.property('height'), saved_prompt, delta=4)
+
+        sample = self.write_pdf(self.root.parent / 'multi-page.pdf', pages=3)
+        controller.openLocalPdf(str(sample.resolve()))
+        reader = window.findChild(object, 'pdfReader')
+        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+        doc = window.findChild(object, 'pdfDocument')
+        self.wait_until(lambda: doc.property('pageCount') == 3, timeout=10)
+        QTest.qWait(150)
+        # Read: outline lives in the left column; bottom prompt bar is hidden.
+        self.assertTrue(window.property('outlineOpen'))
+        self.assertTrue(window.findChild(object, 'outlinePanel').property('visible'))
+        self.assertIsNone(window.findChild(object, 'outlineSplitHandle'))
+        self.assertFalse(prompt_panel.property('visible'))
+
         rail_before = window.property('railWidth')
         drag('mainSplitHandle', 60, 0)
         self.assertGreater(window.property('railWidth'), rail_before)
@@ -579,21 +629,6 @@ class DesktopShell(Base):
         drag('mainSplitHandle', -30, 0)
         QTest.qWait(120)
         self.assertEqual(reader.property('currentPage'), 1)
-
-        window.setProperty('promptOpen', True)
-        QTest.qWait(220)
-        prompt_before = window.property('promptHeight')
-        drag('promptSplitHandle', 0, -60)
-        self.assertGreater(window.property('promptHeight'), prompt_before)
-        self.assertEqual(controller.setting('promptHeight', ''), str(round(window.property('promptHeight'))))
-        saved_prompt = window.property('promptHeight')
-        window.setProperty('promptOpen', False)
-        QTest.qWait(180)
-        collapsed_h = window.findChild(object, 'promptPanel').property('height')
-        self.assertLess(collapsed_h, 100)
-        window.setProperty('promptOpen', True)
-        QTest.qWait(180)
-        self.assertAlmostEqual(window.findChild(object, 'promptPanel').property('height'), saved_prompt, delta=4)
 
         # Persisted dimensions survive a fresh QML engine/window.
         saved = (round(window.property('railWidth')), round(window.property('promptHeight')))
@@ -635,11 +670,30 @@ class DesktopShell(Base):
         home = window.findChild(object, 'homeView')
         run_view = window.findChild(object, 'runView')
         read_view = window.findChild(object, 'readView')
+        library = window.findChild(object, 'libraryView')
+        top_controls = window.findChild(object, 'topBarControls')
         self.assertIsNotNone(home)
+        self.assertIsNotNone(library)
+        self.assertIsNotNone(top_controls)
         self.assertEqual(controller.mainView, 'Home')
         self.assertTrue(home.property('visible'))
         self.assertFalse(run_view.property('visible'))
         self.assertFalse(read_view.property('visible'))
+        self.assertFalse(library.property('visible'))
+        # Home without a selected lesson keeps the top bar minimal.
+        self.assertFalse(top_controls.property('visible'))
+        self.assertFalse(window.findChild(object, 'usagePanel').property('visible'))
+        self.assertIsNone(window.findChild(object, 'historyList'))
+        self.assertFalse(window.findChild(object, 'workshopPanel').property('compact'))
+        self.assertIsNone(window.findChild(object, 'readMascot'))
+        self.assertIsNone(window.findChild(object, 'readWorkshopPanel'))
+
+        # Selecting a lesson reveals the path/Run/file controls in the top bar.
+        controller.setPath('samples/vi-gpio/lesson.md')
+        QTest.qWait(60)
+        self.assertTrue(top_controls.property('visible'))
+        self.assertEqual(controller.mainView, 'Home')
+        self.assertEqual(window.findChild(object, 'runButton').property('text'), 'Rèn')
 
         def generate(path, callback, output_root=None):
             while True:
@@ -651,6 +705,7 @@ class DesktopShell(Base):
             controller.start('samples/vi-gpio/lesson.md')
             self.wait_until(lambda: controller.mainView == 'Run')
             self.wait_until(lambda: run_view.property('visible'))
+            self.assertTrue(top_controls.property('visible'))
             self.assertFalse(home.property('visible'))
             controller.cancel()
             self.wait(controller)
@@ -662,6 +717,15 @@ class DesktopShell(Base):
         self.assertEqual(controller.mainView, 'Read')
         self.wait_until(lambda: read_view.property('visible'))
         self.assertFalse(home.property('visible'))
+        # Read: outline first in the left column, compact Workshop, no usage panel.
+        outline = window.findChild(object, 'outlinePanel')
+        workshop = window.findChild(object, 'workshopPanel')
+        self.assertTrue(outline.property('visible'))
+        self.assertTrue(workshop.property('compact'))
+        self.assertFalse(window.findChild(object, 'usagePanel').property('visible'))
+        self.assertLess(outline.mapToScene(QPointF(0, 0)).y(),
+                        workshop.mapToScene(QPointF(0, 0)).y())
+        self.assertFalse(window.findChild(object, 'promptPanel').property('visible'))
 
         nav_home = window.findChild(object, 'navHome')
         self.assertIsNotNone(nav_home)
@@ -675,6 +739,8 @@ class DesktopShell(Base):
         self.click_item(window, nav_library)
         self.assertEqual(controller.mainView, 'Home')
         self.assertEqual(window.property('navSection'), 'library')
+        self.wait_until(lambda: library.property('visible'))
+        self.assertFalse(home.property('visible'))
 
         nav_read = window.findChild(object, 'navRead')
         self.assertIsNotNone(nav_read)
@@ -770,9 +836,22 @@ class DesktopShell(Base):
         QTest.qWait(150)
         usage = window.findChild(object, 'usagePanel')
         self.assertIsNotNone(usage)
+        # Home hides Model & usage entirely; only nav + Workshop remain in the rail.
+        self.assertFalse(usage.property('visible'))
+        self.assertFalse(window.findChild(object, 'topBarControls').property('visible'))
+        workshop = window.findChild(object, 'workshopPanel')
+        self.assertTrue(workshop.property('visible'))
+        self.assertFalse(workshop.property('compact'))
+        self.assertEqual(window.findChild(object, 'homeHeading').property('text'),
+                         'Rèn bài học thành giáo trình')
+        self.assertEqual(window.findChild(object, 'homeChooseLesson').property('text'),
+                         'Chọn bài…')
+        self.assertEqual(window.findChild(object, 'detailsButton').property('text'),
+                         'Chi tiết')
+        self.assertEqual(window.findChild(object, 'mascotStateLabel').property('text'),
+                         'Chờ')
         texts = [child.property('text') for child in usage.findChildren(QObject)
                  if isinstance(child.property('text'), str)]
-        self.assertTrue(any('Model' in text for text in texts))
         for text in texts:
             self.assertNotIn('—', text)
             self.assertNotIn('–', text)
@@ -780,11 +859,58 @@ class DesktopShell(Base):
         self.assertIsNotNone(env_row)
         self.assertFalse(env_row.property('visible'))
         self.assertEqual(controller.environmentStatus, '')
+        self.assertEqual(controller.tr('run'), 'Rèn')
         qml_dir = Path(__file__).resolve().parent.parent / 'desktop' / 'qml' / 'StudyForge'
         for path in qml_dir.glob('*.qml'):
             if path.name == 'Theme.qml':
                 continue
             self.assertIsNone(re.search(r'#[0-9A-Fa-f]{6}\b', path.read_text()), path.name)
+        window.close()
+
+    def test_read_layout_context_fields_prompt_section_and_title(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        run_dir = self.root / 'bài' / 'run-read'
+        pdf = self.write_pdf(run_dir / 'lesson.pdf', pages=4)
+        (run_dir / 'meta.json').write_text(json.dumps({'lesson': 'bài.md'}))
+        (run_dir / 'summary.json').write_text(json.dumps({
+            'model': 'opencode-go/deepseek-v4.1-flash',
+            'requested_model': 'opencode-go/deepseek-v4.1-flash',
+            'actual_model': 'deepseek-v4.1-flash', 'ai_requests': 1,
+            'pipeline_requests': 1, 'auxiliary_requests': None,
+            'context_window': 1000000, 'fix_rounds': 0, 'warnings': [],
+            'tokens': {'input': 1200, 'output': 300, 'reasoning': 40,
+                       'cache_read': 0, 'cache_write': 0},
+            'elapsed_s': 2.5, 'reported_cost': 0.0}))
+        controller.reload_history()
+        self.wait_until(lambda: len(controller.history) == 1)
+        controller.openHistory(0)
+        reader = window.findChild(object, 'pdfReader')
+        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+        QTest.qWait(150)
+        self.assertEqual(controller.documentTitle, 'bài')
+        self.assertEqual(window.findChild(object, 'documentTitle').property('text'), 'bài')
+        self.assertTrue(window.findChild(object, 'outlinePanel').property('visible'))
+        workshop = window.findChild(object, 'workshopPanel')
+        self.assertTrue(workshop.property('compact'))
+        self.assertFalse(window.findChild(object, 'usagePanel').property('visible'))
+        self.assertFalse(window.findChild(object, 'promptPanel').property('visible'))
+        self.assertIsNone(window.findChild(object, 'readMascot'))
+        self.assertIsNone(window.findChild(object, 'readWorkshopPanel'))
+        self.assertEqual(self.find_visual(window, 'contextLabel_contextWindow').property('text'),
+                         'Giới hạn ngữ cảnh')
+        self.assertEqual(self.find_visual(window, 'contextValue_contextWindow').property('text'),
+                         '1.000.000')
+        # Master prompt section exists in the right pane and is collapsible.
+        prompt_toggle = window.findChild(object, 'promptSectionToggle')
+        self.assertIsNotNone(prompt_toggle)
+        self.assertIsNotNone(window.findChild(object, 'contextPromptMeta'))
+        self.click_item(window, prompt_toggle)
+        QTest.qWait(120)
+        self.assertEqual(window.findChild(object, 'contextPromptText').property('text'), '')
+        # Fit-width is the default when the document becomes ready.
+        self.assertGreater(reader.property('renderScale'), 0.2)
+        self.assertLess(reader.property('renderScale'), 5)
         window.close()
 
     def test_environment_status_from_doctor_events(self):

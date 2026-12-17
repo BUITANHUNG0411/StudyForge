@@ -2,13 +2,15 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Compact collapsible "Workshop" card at the top of the left rail: Bit the
-// mascot, its state label, one status line and an indeterminate busy bar.
+// Collapsible "Workshop" card: Bit the mascot, its state label, one status
+// line and an indeterminate busy bar. `compact` keeps a small Bit + state
+// label strip for the Read state.
 Rectangle {
     id: panel
     objectName: "workshopPanel"
     property var app
     property bool expanded: true
+    property bool compact: false
     property bool showHeader: true
     property int mascotScale: 6
     property string mascotObjectName: "mascot"
@@ -18,23 +20,27 @@ Rectangle {
     readonly property string statusLine: lastLine(app ? app.statusText : "")
     readonly property bool busy: app ? app.busy : false
 
-    implicitHeight: content.implicitHeight + Theme.s2 * 2
+    implicitHeight: content.implicitHeight + Theme.s3 * 2
     color: Theme.surface
     radius: Theme.rLg
     border.width: 1
     border.color: Theme.border
     clip: true
 
+    function tr(key) {
+        return panel.app ? panel.app.tr(key) : key
+    }
+
     function labelFor(state) {
-        if (state === "reading") return "Reading"
-        if (state === "prompt") return "Prompt"
-        if (state === "generating") return "Generating"
-        if (state === "render") return "Rendering"
-        if (state === "done") return "Done"
-        if (state === "failed") return "Failed"
-        if (state === "cancelled") return "Cancelled"
-        if (state === "resting") return "Resting"
-        return "Idle"
+        if (state === "reading") return panel.tr("mascotReading")
+        if (state === "prompt") return panel.tr("mascotPrompt")
+        if (state === "generating") return panel.tr("mascotGenerating")
+        if (state === "render") return panel.tr("mascotRender")
+        if (state === "done") return panel.tr("mascotDone")
+        if (state === "failed") return panel.tr("mascotFailed")
+        if (state === "cancelled") return panel.tr("mascotCancelled")
+        if (state === "resting") return panel.tr("mascotResting")
+        return panel.tr("mascotIdle")
     }
 
     function lastLine(text) {
@@ -62,12 +68,12 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: Theme.s2
-        spacing: Theme.s1
+        anchors.margins: Theme.s3
+        spacing: Theme.s2
 
         RowLayout {
             Layout.fillWidth: true
-            visible: panel.showHeader
+            visible: panel.showHeader && !panel.compact
             spacing: Theme.s1
             IconButton {
                 objectName: panel.mascotObjectName === "mascot" ? "workshopToggle" : "drawerWorkshopToggle"
@@ -76,12 +82,12 @@ Rectangle {
                 Layout.preferredWidth: 26
                 Layout.preferredHeight: 26
                 glyph: panel.expanded ? "chevronDown" : "chevronRight"
-                text: panel.expanded ? "Collapse workshop panel" : "Expand workshop panel"
+                text: panel.expanded ? panel.tr("workshopCollapse") : panel.tr("workshopExpand")
                 onClicked: panel.expanded = !panel.expanded
             }
             Text {
                 Layout.fillWidth: true
-                text: "WORKSHOP"
+                text: panel.tr("workshopTitle")
                 color: Theme.textMuted
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsLabel
@@ -92,8 +98,8 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: panel.expanded
-            spacing: Theme.s2
+            visible: panel.compact || panel.expanded
+            spacing: panel.compact ? Theme.s2 : Theme.s3
 
             Mascot {
                 id: mascotItem
@@ -103,7 +109,7 @@ Rectangle {
                 assetBase: panel.app ? panel.app.mascotAssetBase : ""
                 reducedMotion: panel.app ? panel.app.reducedMotion : false
                 lifecycle: panel.app ? panel.app.stateName : "Idle"
-                scaleFactor: panel.mascotScale
+                scaleFactor: panel.compact ? 2 : panel.mascotScale
             }
 
             ColumnLayout {
@@ -139,6 +145,7 @@ Rectangle {
                 Text {
                     objectName: panel.mascotObjectName === "mascot" ? "mascotStatusLine" : "drawerMascotStatusLine"
                     Layout.fillWidth: true
+                    visible: !panel.compact
                     text: panel.statusLine
                     color: Theme.textMuted
                     font.family: Theme.fontUi
@@ -156,9 +163,10 @@ Rectangle {
             Layout.preferredHeight: 4
             implicitHeight: 4
             padding: 0
+            visible: !panel.compact
             opacity: panel.busy ? 1 : 0
             indeterminate: panel.busy
-            Accessible.name: "Work in progress"
+            Accessible.name: panel.tr("workInProgress")
             background: Rectangle {
                 implicitHeight: 4
                 radius: 2

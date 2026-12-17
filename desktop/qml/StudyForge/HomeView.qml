@@ -3,7 +3,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Home state: choose a lesson, drop target, three steps and recent documents.
+// Home state: choose a lesson, draw attention to the drop target, three steps
+// and recent documents.
 Item {
     id: root
     objectName: "homeView"
@@ -15,6 +16,24 @@ Item {
 
     readonly property bool failed: app && app.state === Controller.Failed
     readonly property bool cancelled: app && app.state === Controller.Cancelled
+
+    function tr(key, args) {
+        var s = root.app ? root.app.tr(key) : key
+        if (args) {
+            for (let k in args)
+                s = s.split("{" + k + "}").join(String(args[k]))
+        }
+        return s
+    }
+
+    function errorKindText(kind) {
+        if (kind === "doctor") return root.tr("errorKindDoctor")
+        if (kind === "input") return root.tr("errorKindInput")
+        if (kind === "validation") return root.tr("errorKindValidation")
+        if (kind === "render") return root.tr("errorKindRender")
+        if (kind === "generation") return root.tr("errorKindGeneration")
+        return ""
+    }
 
     component StepCard: Rectangle {
         id: step
@@ -58,11 +77,6 @@ Item {
         }
     }
 
-    function scrollToRecent() {
-        var target = recentHeading.y - Theme.s4
-        flick.contentY = Math.max(0, Math.min(Math.max(0, flick.contentHeight - flick.height), target))
-    }
-
     Flickable {
         id: flick
         anchors.fill: parent
@@ -84,8 +98,9 @@ Item {
                 Layout.fillWidth: true
                 spacing: Theme.s1
                 Text {
+                    objectName: "homeHeading"
                     Layout.fillWidth: true
-                    text: "Học bài thành tài liệu đọc được"
+                    text: root.tr("homeHeading")
                     color: Theme.textColor
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsDisplay
@@ -94,7 +109,7 @@ Item {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "Chọn một bài Markdown hoặc thư mục bài học, StudyForge rèn thành PDF có mục lục để bạn đọc và kiểm tra."
+                    text: root.tr("homeExplanation")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsBody
@@ -107,27 +122,27 @@ Item {
                 spacing: Theme.s2
                 AppButton {
                     objectName: "homeChooseLesson"
-                    text: "Chọn bài…"
+                    text: root.tr("chooseLesson")
                     variant: "primary"
                     enabled: !root.app || !root.app.busy
                     onClicked: root.chooseLesson()
                 }
                 AppButton {
                     objectName: "homeChooseFolder"
-                    text: "Chọn thư mục…"
+                    text: root.tr("chooseFolder")
                     enabled: !root.app || !root.app.busy
                     onClicked: root.chooseFolder()
                 }
                 AppButton {
                     objectName: "homeOpenPdf"
-                    text: "Mở PDF…"
+                    text: root.tr("openPdf")
                     enabled: !root.app || !root.app.busy
                     onClicked: root.choosePdf()
                 }
                 Item { Layout.fillWidth: true }
                 Text {
                     objectName: "homeShortcutHints"
-                    text: "Ctrl+O mở bài · Ctrl+Enter chạy"
+                    text: root.tr("homeShortcuts")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
@@ -136,7 +151,7 @@ Item {
                 }
             }
 
-            // ----- large drop zone (reuses window-wide DropArea) -----
+            // ----- large dashed drop zone (reuses window-wide DropArea) -----
             Button {
                 id: dropButton
                 objectName: "homeDropZone"
@@ -144,37 +159,115 @@ Item {
                 Layout.preferredHeight: 88
                 padding: 0
                 enabled: !root.app || !root.app.busy
-                Accessible.name: "Thả hoặc chọn bài học"
+                Accessible.name: root.tr("dropAccessible")
                 background: Rectangle {
                     radius: Theme.rMd
-                    color: root.dropActive ? Theme.surfaceSunken
-                         : dropButton.hovered ? Theme.surfaceAlt : Theme.surface
-                    border.width: 2
-                    border.color: root.dropActive || dropButton.visualFocus ? Theme.accent : Theme.border
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b,
+                                    root.dropActive || dropButton.hovered
+                                    ? (Theme.dark ? 0.20 : 0.12)
+                                    : (Theme.dark ? 0.09 : 0.06))
+                    Canvas {
+                        id: dropBorder
+                        anchors.fill: parent
+                        property bool activeDrop: root.dropActive
+                        property bool hovered: dropButton.hovered
+                        property bool focused: dropButton.visualFocus
+                        property bool dark: Theme.dark
+                        onActiveDropChanged: requestPaint()
+                        onHoveredChanged: requestPaint()
+                        onFocusedChanged: requestPaint()
+                        onDarkChanged: requestPaint()
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.reset()
+                            var w = width, h = height, r = Theme.rMd
+                            var lw = dropButton.visualFocus ? 3 : 2
+                            var inset = lw / 2 + 1
+                            ctx.clearRect(0, 0, w, h)
+                            ctx.lineWidth = lw
+                            ctx.strokeStyle = (root.dropActive || dropButton.hovered || dropButton.visualFocus)
+                                    ? Theme.accent
+                                    : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b,
+                                              Theme.dark ? 0.80 : 0.62)
+                            ctx.lineCap = "round"
+                            ctx.setLineDash([8, 6])
+                            ctx.beginPath()
+                            ctx.moveTo(inset + r, inset)
+                            ctx.lineTo(w - inset - r, inset)
+                            ctx.quadraticCurveTo(w - inset, inset, w - inset, inset + r)
+                            ctx.lineTo(w - inset, h - inset - r)
+                            ctx.quadraticCurveTo(w - inset, h - inset, w - inset - r, h - inset)
+                            ctx.lineTo(inset + r, h - inset)
+                            ctx.quadraticCurveTo(inset, h - inset, inset, h - inset - r)
+                            ctx.lineTo(inset, inset + r)
+                            ctx.quadraticCurveTo(inset, inset, inset + r, inset)
+                            ctx.closePath()
+                            ctx.stroke()
+                            ctx.setLineDash([])
+                        }
+                    }
                 }
                 contentItem: Item {
-                    ColumnLayout {
+                    RowLayout {
                         anchors.centerIn: parent
-                        width: Math.min(parent.width - Theme.s5 * 2, 520)
-                        spacing: Theme.s1
-                        Text {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: root.dropActive ? "Thả để chọn bài học" : "Thả bài học vào đây"
-                            color: Theme.textColor
-                            font.family: Theme.fontUi
-                            font.pixelSize: Theme.fsTitle
-                            font.bold: true
-                            elide: Text.ElideRight
+                        width: Math.min(parent.width - Theme.s5 * 2, 560)
+                        spacing: Theme.s3
+                        Canvas {
+                            id: dropIcon
+                            implicitWidth: 34
+                            implicitHeight: 34
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            Layout.alignment: Qt.AlignVCenter
+                            onPaint: {
+                                var ctx = getContext("2d")
+                                ctx.reset()
+                                var w = width, h = height, cx = w / 2
+                                ctx.strokeStyle = Theme.accent
+                                ctx.lineWidth = 2.2
+                                ctx.lineCap = "round"
+                                ctx.lineJoin = "round"
+                                ctx.beginPath()
+                                ctx.moveTo(cx, h * 0.62)
+                                ctx.lineTo(cx, h * 0.20)
+                                ctx.stroke()
+                                ctx.beginPath()
+                                ctx.moveTo(cx - 7, h * 0.32)
+                                ctx.lineTo(cx, h * 0.19)
+                                ctx.lineTo(cx + 7, h * 0.32)
+                                ctx.stroke()
+                                ctx.beginPath()
+                                ctx.moveTo(w * 0.20, h * 0.68)
+                                ctx.lineTo(w * 0.20, h * 0.85)
+                                ctx.lineTo(w * 0.80, h * 0.85)
+                                ctx.lineTo(w * 0.80, h * 0.68)
+                                ctx.stroke()
+                            }
+                            Connections {
+                                target: Theme
+                                function onDarkChanged() { dropIcon.requestPaint() }
+                            }
                         }
-                        Text {
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: "Tệp .md hoặc thư mục bài học, hoặc bấm để chọn"
-                            color: Theme.textMuted
-                            font.family: Theme.fontUi
-                            font.pixelSize: Theme.fsLabel
-                            elide: Text.ElideRight
+                            spacing: Theme.s1
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.dropActive ? root.tr("dropActiveTitle") : root.tr("dropTitle")
+                                color: Theme.textColor
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsTitle
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.tr("dropHint")
+                                color: Theme.textMuted
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsLabel
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
@@ -187,8 +280,8 @@ Item {
                 spacing: Theme.s2
                 StepCard {
                     number: "1"
-                    title: "Chọn bài"
-                    detail: "Tệp .md hoặc thư mục"
+                    title: root.tr("stepChooseTitle")
+                    detail: root.tr("stepChooseDetail")
                 }
                 Text {
                     text: "→"
@@ -199,8 +292,8 @@ Item {
                 }
                 StepCard {
                     number: "2"
-                    title: "Rèn"
-                    detail: "Một yêu cầu AI duy nhất"
+                    title: root.tr("stepForgeTitle")
+                    detail: root.tr("stepForgeDetail")
                 }
                 Text {
                     text: "→"
@@ -211,8 +304,8 @@ Item {
                 }
                 StepCard {
                     number: "3"
-                    title: "Đọc & kiểm tra"
-                    detail: "PDF có mục lục để kiểm tra"
+                    title: root.tr("stepReadTitle")
+                    detail: root.tr("stepReadDetail")
                 }
             }
 
@@ -238,17 +331,17 @@ Item {
                         spacing: Theme.s2
                         StatusChip {
                             kind: root.failed ? "error" : "warning"
-                            label: root.failed ? "Failed" : "Cancelled"
+                            label: root.failed ? root.tr("failedChip") : root.tr("cancelledChip")
                         }
                         Item { Layout.fillWidth: true }
                         AppButton {
-                            text: "Retry (new request)"
+                            text: root.tr("retryNewRequest")
                             variant: "primary"
                             enabled: root.app && root.app.lessonPath.length > 0 && !root.app.busy
                             onClicked: root.app.retry()
                         }
                         AppButton {
-                            text: "Open output folder"
+                            text: root.tr("openOutputFolder")
                             enabled: root.app && root.app.outputDir.length > 0
                             onClicked: root.app.openFolder()
                         }
@@ -256,7 +349,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: root.failed ? root.app.errorText : "Run cancelled. You can start again."
+                        text: root.failed ? root.app.errorText : root.tr("cancelledMessage")
                         color: root.failed ? Theme.danger : Theme.textMuted
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
@@ -264,12 +357,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         visible: root.failed && root.app.errorKind !== ""
-                        text: root.app && root.app.errorKind === "doctor" ? "Environment check failed (doctor)"
-                            : root.app && root.app.errorKind === "input" ? "Input error"
-                            : root.app && root.app.errorKind === "validation" ? "Generation output failed validation"
-                            : root.app && root.app.errorKind === "render" ? "PDF rendering failed"
-                            : root.app && root.app.errorKind === "generation" ? "Generation failed"
-                            : ""
+                        text: root.app ? root.errorKindText(root.app.errorKind) : ""
                         color: Theme.textMuted
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsLabel
@@ -279,7 +367,7 @@ Item {
                         Layout.fillWidth: true
                         visible: root.failed && root.app.validationErrors.length > 0
                         text: root.app && root.app.validationErrors.length > 0
-                              ? "Validation errors:\n" + root.app.validationErrors.join("\n") : ""
+                              ? root.tr("validationErrorsHeader") + "\n" + root.app.validationErrors.join("\n") : ""
                         color: Theme.danger
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fsLabel
@@ -288,7 +376,8 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         visible: root.failed && root.app.logPath.length > 0
-                        text: root.app && root.app.logPath.length > 0 ? "Log: " + root.app.logPath : ""
+                        text: root.app && root.app.logPath.length > 0
+                              ? root.tr("logPrefix", { path: root.app.logPath }) : ""
                         color: Theme.textMuted
                         font.family: Theme.fontMono
                         font.pixelSize: Theme.fsLabel
@@ -303,7 +392,7 @@ Item {
                 Layout.fillWidth: true
                 spacing: Theme.s2
                 Text {
-                    text: "Gần đây"
+                    text: root.tr("recentTitle")
                     color: Theme.textColor
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsTitle
@@ -312,7 +401,7 @@ Item {
                 }
                 Text {
                     visible: root.app && root.app.history.length > 0
-                    text: root.app ? root.app.history.length + " tài liệu" : ""
+                    text: root.app ? root.tr("docCount", { n: root.app.history.length }) : ""
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
@@ -322,7 +411,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 visible: !root.app || root.app.history.length === 0
-                text: "Các tài liệu đã tạo sẽ xuất hiện ở đây."
+                text: root.tr("recentEmpty")
                 color: Theme.textMuted
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsBody
@@ -370,9 +459,10 @@ Item {
                                     Image {
                                         id: thumbImage
                                         anchors.fill: parent
-                                        anchors.margins: Theme.s1
                                         source: card.modelData.thumbnail ? card.modelData.thumbnail : ""
-                                        fillMode: Image.PreserveAspectFit
+                                        fillMode: Image.PreserveAspectCrop
+                                        verticalAlignment: Image.AlignTop
+                                        horizontalAlignment: Image.AlignHCenter
                                         smooth: true
                                         visible: String(thumbImage.source).length > 0
                                         Accessible.ignored: true
@@ -396,7 +486,7 @@ Item {
                                         spacing: Theme.s2
                                         Text {
                                             text: card.modelData.pageCount > 0
-                                                  ? card.modelData.pageCount + " trang" : ""
+                                                  ? root.tr("pageCount", { n: card.modelData.pageCount }) : ""
                                             color: Theme.textMuted
                                             font.family: Theme.fontUi
                                             font.pixelSize: Theme.fsLabel
@@ -424,10 +514,12 @@ Item {
                                     Text {
                                         Layout.fillWidth: true
                                         text: card.modelData.lastPage >= 0 && card.modelData.pageCount > 0
-                                              ? "Đã đọc " + Math.round((card.modelData.progress || 0) * 100)
-                                                + "% · Trang " + (card.modelData.lastPage + 1)
-                                                + "/" + card.modelData.pageCount
-                                              : "Chưa đọc"
+                                              ? root.tr("readingProgressCard", {
+                                                    percent: Math.round((card.modelData.progress || 0) * 100),
+                                                    current: card.modelData.lastPage + 1,
+                                                    total: card.modelData.pageCount
+                                                })
+                                              : root.tr("unread")
                                         color: Theme.textMuted
                                         font.family: Theme.fontUi
                                         font.pixelSize: Theme.fsLabel
@@ -442,17 +534,17 @@ Item {
                                         StatusChip {
                                             visible: card.modelData.warnings && card.modelData.warnings.length > 0
                                             kind: "warning"
-                                            label: (card.modelData.warnings ? card.modelData.warnings.length : 0) + " cảnh báo"
+                                            label: root.tr("chipWarnings", { n: card.modelData.warnings ? card.modelData.warnings.length : 0 })
                                         }
                                         StatusChip {
                                             visible: card.modelData.validationErrors && card.modelData.validationErrors.length > 0
                                             kind: "error"
-                                            label: (card.modelData.validationErrors ? card.modelData.validationErrors.length : 0) + " lỗi kiểm tra"
+                                            label: root.tr("chipValidationErrors", { n: card.modelData.validationErrors ? card.modelData.validationErrors.length : 0 })
                                         }
                                         StatusChip {
                                             visible: (card.modelData.latexErrors || 0) > 0
                                             kind: "error"
-                                            label: (card.modelData.latexErrors || 0) + " lỗi LaTeX"
+                                            label: root.tr("chipLatexErrors", { n: card.modelData.latexErrors || 0 })
                                         }
                                     }
                                 }
