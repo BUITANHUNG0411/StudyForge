@@ -37,7 +37,16 @@ def _exact(s):
     return s.replace("\r\n", "\n").strip("\n")
 
 def _lines(s):
-    return "\n".join(l.rstrip() for l in _exact(s).split("\n"))
+    return _exact(s)
+
+def _verbatim_code(text, source):
+    # Match at a line boundary so a substring cannot discard leading indentation.
+    text, source = _lines(text), _lines(source)
+    return any(source.startswith(text, start) and
+               (start + len(text) == len(source) or source[start + len(text)] == "\n")
+               for start in [0] +
+               [m.end() for m in re.finditer("\n", source)])
+
 
 _VI = re.compile("[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", re.I)
 
@@ -56,8 +65,8 @@ def validate(blocks, lesson_dir, source_texts):
         else:
             ids.add(b["id"])
         t = b.get("type")
-        if t not in TYPES: errs.append(f"{w}: invalid type {t!r}"); continue
-        if b.get("provenance") not in PROVENANCE: errs.append(f"{w}: invalid provenance {b.get('provenance')!r}")
+        if not isinstance(t, str) or t not in TYPES: errs.append(f"{w}: invalid type {t!r}"); continue
+        if not isinstance(b.get("provenance"), str) or b.get("provenance") not in PROVENANCE: errs.append(f"{w}: invalid provenance {b.get('provenance')!r}")
         need = {"theory": ["text"], "note": ["text"], "code": ["lang", "text", "source_file"],
                 "terminal": ["shell", "input"], "table": ["header", "rows"], "diagram": ["kind", "caption"]}[t]
         for f in need:
@@ -72,12 +81,12 @@ def validate(blocks, lesson_dir, source_texts):
         if "title" in b and not isinstance(b["title"], str): errs.append(f"{w}: title must be a string")
         if t == "terminal" and not isinstance(b.get("output"), str):
             errs.append(f"{w}: terminal needs an 'output' string (empty string if the command prints nothing)")
-        if t == "terminal" and b.get("provenance") != "source" and not (b.get("output") or "").strip():
+        if t == "terminal" and b.get("provenance") != "source" and isinstance(b.get("output"), str) and not b["output"].strip():
             errs.append(f"{w}: empty output needs provenance 'source' (nothing was generated)")
         if t == "code" and b.get("text"):
-            sf = src_all.get(b.get("source_file"))
+            sf = src_all.get(b.get("source_file")) if isinstance(b.get("source_file"), str) else None
             if sf is None: errs.append(f"{w}: source_file {b.get('source_file')!r} is not a lesson file")
-            elif not isinstance(b["text"], str) or _lines(b["text"]) not in raw_all[b["source_file"]]: errs.append(f"{w}: code is not verbatim from {b.get('source_file')}")
+            elif not isinstance(b["text"], str) or not _verbatim_code(b["text"], raw_all[b["source_file"]]): errs.append(f"{w}: code is not verbatim from {b.get('source_file')}")
         if t == "terminal" and b.get("provenance") == "source":
             for f in ("input", "output"):
                 if isinstance(b.get(f), str) and b[f].strip() and not any(_lines(b[f]) in s for s in raw_all.values()):
@@ -93,7 +102,7 @@ def validate(blocks, lesson_dir, source_texts):
             if any(len(r) != n for r in b["rows"]): errs.append(f"{w}: row length differs from header length")
         if t == "diagram":
             k = b.get("kind")
-            if k not in KINDS: errs.append(f"{w}: invalid diagram kind {k!r}")
+            if not isinstance(k, str) or k not in KINDS: errs.append(f"{w}: invalid diagram kind {k!r}")
             elif k == "embedded":
                 ap = b.get("asset_path")
                 if not ap: errs.append(f"{w}: embedded diagram needs asset_path")

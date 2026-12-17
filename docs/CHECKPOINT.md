@@ -44,3 +44,19 @@ Outstanding gates: M1-B live-provider run (BLOCKED, quota reset reported for 17:
 Known weaknesses: language fidelity is a diacritic heuristic; first-line indentation of code blocks is not enforced; early stop on repeated errors can shorten retries; the provider timeout kill has no dedicated test; the second M1-C review read the diff and test names but not every test body.
 
 Resume only when the owner says so: check `git status`/`git log`, then run `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md`, inspect the PDF per the sections above, then mark M1-B and M1-C DONE and start M1-D.
+
+## Takeover correction — 17 December 2026
+
+Owner resumed autonomous Codex-only development. Baseline: clean main at
+1b444e67de8c03aeb9f461f2925edede92824abe. Self-review replaces independent
+review per owner instruction; no independent review is claimed.
+
+Corrected code matching to require complete lines, preserving first-line
+indentation and trailing spaces. Malformed enum/source/output types now return
+validation errors rather than raising incidental exceptions. Added mocked
+provider timeout/interruption kill-and-reap tests. Corrected the stale provider
+failure integration mock from subprocess.run to Popen; it previously failed to
+isolate the real adapter. Final regression: `.venv/bin/python -B -m unittest
+discover -s tests -q`: 40 tests passed. Targeted validation/backend/input suite:
+31 passed. Live provider and fresh PDF inspection were not verified in this
+pass. Language detection remains heuristic. M1-D and desktop remain TODO.

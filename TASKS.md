@@ -60,3 +60,8 @@ All checks in each row must pass. The state and evidence ledger follows.
 | M1-J | TODO | — |
 | M1-K | TODO | — |
 | M1-G | TODO | — |
+
+Takeover verification update (17 December 2026): M1-C remains IMPLEMENTED with
+acceptance incomplete. Self-reviewed whitespace/type corrections and mocked
+provider cleanup regression tests pass in the cumulative 40-test suite.
+See CHECKPOINT.md; no additional milestone is declared DONE.

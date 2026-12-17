@@ -139,3 +139,18 @@ class Review2(unittest.TestCase):
             self.assertNotIn("sk-abcdefgh12345", str(cm.exception))
             for f in Path(d).iterdir():
                 self.assertNotIn("sk-abcdefgh12345", f.read_text())
+
+
+class IntegrityRegression(unittest.TestCase):
+    def test_first_line_and_trailing_whitespace(self):
+        source = {"lesson.md": "```python\n    value = 1  \n```"}
+        block = blk(type="code", lang="python", source_file="lesson.md", text="    value = 1  ")
+        self.assertEqual(schema.validate([block], Path("."), source), [])
+        for text in ("value = 1  ", "    value = 1"):
+            self.assertTrue(schema.validate([dict(block, text=text)], Path("."), source))
+
+    def test_unhashable_enum_and_source_fields(self):
+        for field in ("type", "provenance"):
+            self.assertTrue(schema.validate([blk(**{field: []})], Path("."), SRC))
+        self.assertTrue(schema.validate([blk(type="code", lang="python", source_file=[], text="x")], Path("."), SRC))
+        self.assertTrue(schema.validate([blk(type="terminal", shell="sh", input="ls", output=42, provenance="ai-generated")], Path("."), SRC))

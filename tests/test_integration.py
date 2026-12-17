@@ -112,8 +112,10 @@ class PipelineTests(unittest.TestCase):
 
     def test_provider_error_is_terminal_and_private(self):
         private = "private-account-diagnostic"
-        result = subprocess.CompletedProcess([], 1, private, private)
-        with patch.object(claude_code.subprocess, "run", return_value=result):
+        from unittest.mock import Mock
+        result = Mock(returncode=1)
+        result.communicate.return_value = (private, private)
+        with patch.object(claude_code.subprocess, "Popen", return_value=result):
             with self.assertRaisesRegex(RuntimeError, "Claude generation failed"):
                 self.invoke(self.observe)
         error = self.events[-1]
