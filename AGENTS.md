@@ -4,9 +4,44 @@
 
 Start with Git status, branch and HEAD, then read [the checkpoint](docs/CHECKPOINT.md) and [task graph](TASKS.md). Establish the task's baseline before editing. Preserve user changes. Implementation starts only after explicit approval of initialization.
 
-- [README](README.md) describes the available CLI, installation and smoke commands. [CLAUDE.md](CLAUDE.md) contains product invariants and the universal rules consumed by Stage 1. Preserve its runtime heading and content contract.
-- Read the relevant [flow](docs/flow.md), [input](docs/input.md), [schema](docs/schema.md), [rendering](docs/render.md), [UI](docs/ui.md), [decisions](docs/decisions.md) and [coding profile](profiles/coding.md) before changing their contracts. Open conflicts and deferred work live in [the backlog](docs/BACKLOG.md).
-- Apply the [engineering](docs/rules/engineering.md), [security](docs/rules/security.md), [frontend](docs/rules/frontend.md) and [verification and handoff](docs/rules/workflow.md) rules. The frontend rules index the focused [ui-architecture](docs/rules/ui-architecture.md), [ui-design-system](docs/rules/ui-design-system.md) and [ui-testing](docs/rules/ui-testing.md) files. Record conflicts and block the affected decision until resolved.
-- Keep Python in four-space indentation with snake_case identifiers. Use English for code, comments and documentation. Preserve each lesson's language. Keep limits and font choices in config.toml.
-- Keep provider-specific behavior in backends/, orchestration and validation in pipeline/, LaTeX in render/ and subject rules in profiles/. Use Codex native sessions for development reviews. Product AI runs through local CLI adapters.
+## Commands
+
+Use the existing `.venv` (`--system-site-packages`) and system TeX/sandbox tools:
+
+```sh
+.venv/bin/python -m pipeline.doctor
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest tests.test_validation -v   # focused module
+.venv/bin/python -m compileall -q pipeline backends render desktop
+.venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md
+.venv/bin/python -m desktop
+.venv/bin/python prototype/main.py
+.venv/bin/python prototype/capture.py
+```
+
+Run syntax/import checks, the focused test module, then the cumulative suite. Tests are offline/mocked-provider; renderer and desktop tests still need the real TeX, font, `bwrap`, `prlimit` and Qt packages. Use `python3 -m venv --system-site-packages .venv` only to recreate `.venv`. Keep fixtures outside ignored `out/`.
+
+## Layout and boundaries
+
+- `pipeline/`: input loading, Stage 1 prompt assembly, validation, orchestration, events, doctor. Must not import Qt.
+- `backends/opencode.py`: the only AI adapter. Runtime is OpenCode CLI with the paid model in `config.toml` (`[backend].model`), tool-free fresh sessions and NDJSON `--format json` parsing. No fallback provider or hidden AI calls.
+- `render/`: LaTeX/XeLaTeX via `latexmk`, native converters and the mandatory Linux bubblewrap sandbox.
+- `desktop/`: PySide6/QML shell and one QThread worker; imports pipeline, never the reverse. QML imports nothing from `pipeline/`.
+- `profiles/`: self-contained subject rules (only `coding.md` exists). `prototype/`: isolated QML UX mock; imports no production code and must not be integrated without approval.
+- Run artifacts go to `out/<lesson-dir>/<timestamp>/` (prompt, blocks, summary, manifest, logs, PDF).
+
+## Constraints
+
+- `CLAUDE.md` holds product invariants; `pipeline/run.py` parses its `## Universal content rules (all subjects)` heading to build prompts, so preserve that heading and content contract. Details live in `docs/flow.md`, `input.md`, `schema.md`, `render.md`, `ui.md`, `decisions.md`; read before changing their contracts. Open gaps: `docs/BACKLOG.md`.
+- Apply `docs/rules/` (engineering, security, frontend, workflow). Frontend rules index `ui-architecture.md`, `ui-design-system.md`, `ui-testing.md`; selected design spec is `docs/ui-design.md`.
+- Block list is the single source of truth; renderer reads only blocks. Provenance (`source`/`ai-inferred`/`ai-generated`) is required, non-source blocks must show a visible marker, code/terminal text must match source verbatim, master prompt must not leak lesson content. Invalid diagrams degrade to captioned placeholders.
+- Default is one AI request (`[flow].review_rounds = 0`); no automatic live retries or model fallback. Raise only on explicit user request.
+- All tunable limits, timeouts and font names live in `config.toml`; docs/code reference it rather than hardcoding numbers. Preserve each lesson's language; code/comments/docs are English.
+- Python: four-space indentation, snake_case. Stages exchange plain data (files/JSON) and stay testable without a harness. Prefer the smallest change across existing seams; add backend/profile behavior only at those seams.
+- `README.md` summarizes setup and usage; `config.toml`, `backends/`, `TASKS.md` and `docs/CHECKPOINT.md` remain authoritative for current runtime and status.
+
+## Conventions
+
 - Use concise imperative commit subjects. PRs explain the change and why, link relevant issues, list commands and outcomes, and show runtime screenshots for visible changes.
+- Verify pipeline changes with the sample CLI or recorded-provider rendering, not only unit tests. Offscreen Qt screenshots cover layout, not physical-desktop dialog/drop acceptance.
+- Update `README.md`, `TASKS.md` and `docs/CHECKPOINT.md` after verified functional work; record deferred items in `docs/BACKLOG.md`.

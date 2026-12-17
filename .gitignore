@@ -2,16 +2,34 @@
 /out/
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
 venv/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
+htmlcov/
 .env
 .env.*
 !.env.example
+
 # Use these directories for private lesson inputs and local scratch work.
 /local-lessons/
 /tmp/
 
-# Packaging build output
+# Packaging/build output and LaTeX intermediates
 /build/
+/dist/
+*.aux
+*.fls
+*.fdb_latexmk
+*.xdv
+*.synctex.gz
+
+# OS/editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*~
+

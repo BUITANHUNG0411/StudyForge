@@ -1,1 +1,0 @@
-(không có đầu ra trên terminal; đèn LED ở GPIO17 sáng)

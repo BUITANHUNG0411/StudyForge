@@ -4,6 +4,16 @@ StudyForge turns a local Markdown lesson (with optional code, SVG/PNG assets and
 
 The desktop application is a document-focused learning workspace: import a lesson, run one generation request, inspect the checked master prompt, read the generated PDF with outline navigation, and reopen past documents from history. Everything is local; there is no web server.
 
+Repository: <https://github.com/BUITANHUNG0411/StudyForge>
+
+## Screenshots
+
+| Desktop reading workspace | Generated PDF handbook |
+|---|---|
+| ![StudyForge desktop reader](docs/screenshots/desktop/03-light-reading.png) | ![V4 PDF cover](docs/screenshots/v4/round3/pdf/page-01-cover.png) |
+
+More visual evidence lives in [docs/screenshots/desktop](docs/screenshots/desktop) and [docs/screenshots](docs/screenshots) (V2–V4 PDF iterations and the V4 hotfix before/after pages).
+
 ## Features
 
 - Native file/folder pickers, typed local paths and single-file drag-and-drop.
@@ -48,6 +58,22 @@ python3 -m venv --system-site-packages .venv
 Run artifacts go to `<output-root>/<lesson-dir>/<timestamp>/` containing `master_prompt.txt`, `blocks.json`, `summary.json`, `manifest.latex.json`, `logs/run.log` and `lesson.pdf`. The CLI default output root is `out/` in the repository; the desktop application defaults to `$XDG_DATA_HOME/StudyForge/out` (`~/.local/share/StudyForge/out`) and can be changed in Settings.
 
 Folder inputs process Markdown lessons in deterministic filename order with a separate output directory per lesson. UTF-8 and BOM-marked Unicode inputs are supported. Symlinks, escapes and URL fetches are rejected at the input boundary.
+
+## Project layout
+
+| Path | Role |
+|---|---|
+| `pipeline/` | Input boundary, deterministic Stage 1 prompt assembly, validation, orchestration, events and `doctor` (must not import Qt). |
+| `backends/opencode.py` | The single AI adapter: fresh tool-free OpenCode CLI sessions, NDJSON parsing, usage reporting and cleanup. |
+| `render/` | LaTeX/XeLaTeX rendering with `latexmk`, syntax highlighting, SVG conversion and the mandatory Linux bubblewrap sandbox. |
+| `desktop/` | PySide6/QML shell, `Controller`, one `QThread` worker and the integrated QtPdf reader. |
+| `profiles/`, `samples/` | Subject rules (`coding.md`) and local sample lessons. |
+| `tests/` | Offline/mocked-provider unit, replay, renderer and desktop tests; fixtures under `tests/fixtures/`. |
+| `docs/` | Contracts, engineering rules, design docs, checkpoint, task graph and committed visual evidence. |
+| `packaging/` | Local user installer and Fedora RPM spec/build scripts. |
+| `prototype/` | Isolated QML UX mock reference; not imported by production code. |
+
+Local run outputs (`out/`), virtual environments, caches, build products and LaTeX intermediates are ignored by `.gitignore` and are not committed. Use the CLI or desktop application to regenerate PDFs locally.
 
 ## Desktop usage
 
