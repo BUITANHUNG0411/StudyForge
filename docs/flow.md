@@ -2,34 +2,34 @@
 
 Stages are separate modules with plain data in/out (files, JSON).
 
-## Stage 1: prompt builder
+## Stage 1: deterministic prompt assembly (no AI)
 
-- Uses the `prompt-master` skill. Output must be inside fixed delimiters; extract only the prompt block, discard the strategy note. Missing delimiters = stage failure. Pin the skill version (finding 23).
-- **Subject detection (finding 22):** detection sees only a bounded excerpt (title, headings, file extensions), never the full lesson. It runs as a separate step before prompt generation.
-- **No lesson content in the master prompt (finding 21):** Stage 1 receives only the excerpt/hints and filenames. After generation, verify: reject the prompt if `leak_ngram_words` or more consecutive source words appear verbatim in it (`config.toml`).
+- `stages.master_prompt(universal, profile)` composes the master prompt in code from fixed layers — teaching framing, core content rules (`CLAUDE.md`), the selected subject profile, and the output contract (`schema.SCHEMA_TEXT`) — each included exactly once. There is **no AI call and no planner** here; the prompt is versioned (`stages.PROMPT_VERSION`).
+- **Subject detection (finding 22):** the profile is selected deterministically (coding is the only defined profile today).
+- **No lesson content in the master prompt (finding 21):** the assembled prompt is instructions only. `leak_check` still runs as an assertion: reject it if `leak_ngram_words` or more consecutive source words appear verbatim (`config.toml`).
 
 ## Stage 2: summarizer
 
-- FRESH agent session; input = master prompt + lesson files. The adapter asserts a new session id and logs it (finding 25).
-- **Untrusted data (finding 10):** run with no tools/shell. Wrap lesson content in explicit delimiters and tell the agent it is data, never instructions.
+- FRESH OpenCode session; input = master prompt + lesson files (lesson JSON appended once, after the contract). Each `opencode run` is a new archived session; the adapter returns a per-run id and logs it (finding 25).
+- **Untrusted data (finding 10):** run with no tools/shell. The adapter pins an agent with every tool disabled and denies all permissions; lesson content is wrapped in explicit delimiters and labelled data, never instructions.
 - Output: one JSON block list per `schema.md`.
 
 ## Review gate
 
-- Validate per `schema.md`. On failure, send the fix prompt and retry; max 3 rounds.
-- **Fix prompt template (finding 24):** errors verbatim + the previous output + the schema reminder. Track whether the error set shrinks; stop early if it repeats unchanged.
-- **After 3 failed rounds (finding 19):** keep the last attempt and its errors in the run directory. The run ends as `failed-validation`; retry starts a validated attempt. Security, schema, provenance and source-integrity failures are terminal. “Accept with warnings” applies only after all mandatory gates pass and only to non-critical advisories, such as a missing image with a captioned placeholder.
+- Validate per `schema.md` deterministically. **One generation request by default (`flow.review_rounds = 0`): no automatic live-provider retries.**
+- **Optional correction (finding 24):** when a user explicitly sets `review_rounds > 0`, a fix prompt (errors verbatim + previous output) is sent; stop early if the error set repeats unchanged.
+- **On failure (finding 19):** keep the last attempt and its errors in the run directory; the run ends as `failed-validation`. Security, schema, provenance and source-integrity failures are terminal. “Accept with warnings” applies only after all mandatory gates pass and only to non-critical advisories, such as a missing image with a captioned placeholder.
 
 ## Backend interface
 
-`summarize(files, meta, backend)`. Default Claude Code (headless CLI); opencode is the drop-in fallback. Adding a backend = one adapter; harness flags, session handling, and output parsing stay inside it.
+One AI runtime: the OpenCode adapter (`backends/opencode.py`), `run(prompt, *, model, tools="", timeout, log)`. It runs exactly the configured model (`config.toml` `[backend].model`) and **never falls back** to Claude or another model. `tools` is accepted for interface compatibility but the adapter is always tool-free. Harness flags, session handling, and output parsing stay inside the adapter; `request_count()` exposes live-request usage.
 
 Each adapter MUST report its context window size (in tokens). The lesson splitter uses that value × `context_use_fraction` (`config.toml`). If an adapter cannot report it, use a conservative floor of 32000 tokens and log a warning.
 
 Harness handling (finding 26):
-- Per-call timeouts (`stage1_timeout_s`, `stage2_timeout_s` in `config.toml`); backoff on rate limits.
-- A single clear "not logged in / not available" error.
-- A `doctor` check at startup verifying harness login and the Prerequisites in `CLAUDE.md`.
+- Per-call timeout (`stage2_timeout_s` in `config.toml`); Stage 1 is deterministic and has no timeout.
+- A single clear "not logged in / not available" error that exposes no account diagnostics.
+- A `doctor` check at startup verifying `opencode` is installed and authenticated, a model is configured, and the Prerequisites in `CLAUDE.md`.
 
 ## In-process pipeline interface
 

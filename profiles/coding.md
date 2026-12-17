@@ -58,11 +58,16 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   diagrams, memory maps, sequence diagrams, error trees.
 - Embed usable source photographs with captions. Use a captioned placeholder for a missing or unusable image. Never recreate a photograph.
 
-### No unprompted content
-- Only condense and restructure what is in the lesson. Never add facts, notes, or
-  explanations that are not in it (no free-standing "helpful" notes).
-- The ONLY permitted non-source content: a genuinely omitted terminal output (case
-  a above) and a TikZ recreation of a text-described diagram, each badged.
+### Supplementary explanation, never fabrication
+- You MAY add a badged supplementary explanation (a `theory`/`note` block with
+  provenance `ai-generated`) to clarify or connect a concept the lesson already
+  raises — e.g. why a register bit matters, how two steps relate. Keep it short
+  and clearly separate from source content.
+- Never fabricate: do NOT invent facts, specifications, measurements, register
+  values/addresses, pin numbers, versions, timings, or source references, and
+  never attribute added content to the source.
+- The other permitted non-source content: a genuinely omitted terminal output
+  (case a above) and a TikZ recreation of a text-described diagram, each badged.
 
 ### theory / note
 - Follow the universal theory rule (short, clear, correct, no rambling).

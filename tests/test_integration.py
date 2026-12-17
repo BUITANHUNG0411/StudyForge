@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from backends import claude_code
+from backends import opencode
 from pipeline import doctor, run
 
 
@@ -25,23 +25,23 @@ class DoctorTests(unittest.TestCase):
             result = subprocess.run([sys.executable, "-m", "pipeline.doctor"],
                                     env={**os.environ, "PATH": empty}, capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("[MISSING] claude", result.stdout)
+        self.assertIn("[MISSING] opencode", result.stdout)
         self.assertNotIn("Traceback", result.stderr)
 
     def test_timeout_and_missing_login(self):
-        with patch.object(claude_code, "logged_in", return_value=False), \
+        with patch.object(opencode, "logged_in", return_value=False), \
              patch.object(doctor, "trial_compile", side_effect=subprocess.TimeoutExpired("xelatex", 1)), \
              patch.object(doctor, "font_ok", return_value=True), \
              patch.object(doctor.F, "static", return_value=True):
             rows = {row.label: row for row in doctor.checks()}
-        self.assertFalse(rows["Claude login"].ok)
+        self.assertFalse(rows["OpenCode login"].ok)
         self.assertEqual(rows["xelatex trial"].detail, "check timed out")
         self.assertFalse(rows["xelatex trial"].ok)
 
     def test_static_fallback_is_an_advisory(self):
         with patch.object(doctor.F, "static", side_effect=lambda name: name.startswith("DejaVu")), \
              patch.object(doctor, "font_ok", return_value=True), \
-             patch.object(claude_code, "logged_in", return_value=True), \
+             patch.object(opencode, "logged_in", return_value=True), \
              patch.object(doctor, "trial_compile", return_value=(True, "")):
             rows = list(doctor.checks())
         warning = next(row for row in rows if row.label == "text preferred static font")
@@ -79,18 +79,15 @@ class PipelineTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             return run.main(self.lesson, callback, output_root=self.root / "runs")
 
-    def test_prompt_retry_render_and_repeat(self):
+    def test_single_generation_render_and_repeat(self):
         block = {"id": "a", "type": "theory", "provenance": "source", "text": "Đèn"}
         response = "<<<BLOCKS" + json.dumps({"blocks": [block]}) + "BLOCKS>>>"
 
-        def answer(prompt, *, tools, **kwargs):
-            if tools == "Skill":
-                text = "```\nSummarize.\n```"
-            else:
-                if self.events:
-                    self.assertIn("master_prompt", [event["kind"] for event in self.events])
-                text = response if "previous answer" in prompt else "invalid"
-            return dict(text=text, session_id=tools or "stage2", context_window=10000)
+        def answer(prompt, *, model, tools, **kwargs):
+            self.assertEqual(tools, "")  # Stage 2 is always tool-free
+            if self.events:
+                self.assertIn("master_prompt", [event["kind"] for event in self.events])
+            return dict(text=response, session_id="stage2", context_window=10000, model=model)
 
         def render(renderer, title):
             renderer.manifest = [dict(id="a", provenance="source", badged=False)]
@@ -98,13 +95,14 @@ class PipelineTests(unittest.TestCase):
             pdf.touch()
             return pdf
 
-        with patch.object(claude_code, "run", side_effect=answer), patch.object(run.Renderer, "build", render):
+        with patch.object(opencode, "run", side_effect=answer), patch.object(run.Renderer, "build", render):
             pdf = self.invoke(self.observe)
             repeated = self.invoke(None)
         self.assertNotEqual(pdf.parent, repeated.parent)
         self.assertEqual([e["stage"] for e in self.events if e["kind"] == "stage"],
                          ["input", "stage1", "stage2", "render"])
-        self.assertEqual([e["attempt"] for e in self.events if e["kind"] == "review_round"], [0, 1])
+        # One generation request by default: a single review round, no live retries.
+        self.assertEqual([e["attempt"] for e in self.events if e["kind"] == "review_round"], [0])
         self.assertEqual([e["kind"] for e in self.events].count("warning"), 1)
         self.assertEqual([e["kind"] for e in self.events if e["kind"] in ("error", "done")], ["done"])
         self.assertEqual(self.events[-1]["pdf_path"], pdf)
@@ -115,15 +113,15 @@ class PipelineTests(unittest.TestCase):
         from unittest.mock import Mock
         result = Mock(returncode=1)
         result.communicate.return_value = (private, private)
-        with patch.object(claude_code.subprocess, "Popen", return_value=result):
-            with self.assertRaisesRegex(RuntimeError, "Claude generation failed"):
+        with patch.object(opencode.subprocess, "Popen", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "OpenCode generation failed"):
                 self.invoke(self.observe)
         error = self.events[-1]
-        self.assertEqual((error["kind"], error["stage"]), ("error", "stage1"))
+        self.assertEqual((error["kind"], error["stage"]), ("error", "stage2"))
         self.assertEqual(sum(e["kind"] in ("error", "done") for e in self.events), 1)
         self.assertNotIn(private, str(self.events))
         self.assertNotIn(private, error["log_path"].read_text())
-        self.assertIn("ERROR [stage1]", error["log_path"].read_text())
+        self.assertIn("ERROR [stage2]", error["log_path"].read_text())
 
     def test_placeholder_warning_survives_build_failure(self):
         blocks = [dict(id="d", type="diagram", kind="reference", caption="Ảnh", provenance="source")]

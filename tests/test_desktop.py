@@ -86,8 +86,8 @@ class Desktop(unittest.TestCase):
         from pipeline import run
         controller = Controller()
         blocks = Path('samples/vi-gpio/blocks.golden.json').read_text()
-        replies = [dict(text='```\nPreserve lesson language and source code; return the required block schema.\n```', session_id='fixture-stage1', context_window=32000),
-                   dict(text='<<<BLOCKS\n' + blocks + '\nBLOCKS>>>', session_id='fixture-stage2', context_window=32000)]
+        # Stage 1 is deterministic now; the provider is called once, for Stage 2.
+        replies = [dict(text='<<<BLOCKS\n' + blocks + '\nBLOCKS>>>', session_id='fixture-stage2', context_window=32000, model='opencode-go/deepseek-v4.1-flash')]
         engine = QQmlApplicationEngine()
         engine.rootContext().setContextProperty('controller', controller)
         engine.load(QUrl.fromLocalFile(str(Path('desktop/Main.qml').resolve())))

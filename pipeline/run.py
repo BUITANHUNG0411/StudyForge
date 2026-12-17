@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from pipeline import inputs, stages, cancellation
 from pipeline.stages import redact
+from backends import opencode as backend
 from render.latex import Renderer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -106,7 +107,10 @@ def _generate(lesson, cfg, out, log, emit, change_stage):
     log(f"Context window {window}; budget {budget}; estimated lesson tokens {est}; splitting triggered: {split}")
     if split: raise RuntimeError("lesson exceeds budget; splitting is not implemented in this slice")
     change_stage("stage2")
-    blocks, rounds, _ = stages.stage2_and_gate(master, md_text, "\n".join(manifest), lesson_dir, sources, cfg, s1["session_id"], out, log, on_round=lambda n: emit("review_round", attempt=n))
+    model = cfg.get("backend", {}).get("model")
+    before = backend.request_count()
+    blocks, rounds, _ = stages.stage2_and_gate(master, md_text, "\n".join(manifest), lesson_dir, sources, cfg, s1["session_id"], out, log, rounds=cfg["flow"].get("review_rounds", 0), on_round=lambda n: emit("review_round", attempt=n))
+    ai_requests = backend.request_count() - before
     (out / "blocks.json").write_text(json.dumps({"blocks": blocks}, ensure_ascii=False, indent=1))
     title = next((l[2:].strip() for l in md_text.splitlines() if l.startswith("# ")), md.stem)
     lang = "vi" if re.search(r"[ăâđêôơưĂÂĐÊÔƠƯ]", md_text) else "en"
@@ -117,7 +121,8 @@ def _generate(lesson, cfg, out, log, emit, change_stage):
     assert [m["id"] for m in rd.manifest] == [b["id"] for b in blocks], "manifest differs from blocks.json"
     assert not bad, f"non-source blocks without marker: {bad}"
     log(f"PDF: {pdf}")
-    summary = {"context_window": window, "split": split, "fix_rounds": rounds, "warnings": warnings + rd.warnings, "manifest": rd.manifest}
+    log(f"Usage: model {model}; AI generation requests {ai_requests}; fix rounds {rounds}")
+    summary = {"model": model, "ai_requests": ai_requests, "context_window": window, "split": split, "fix_rounds": rounds, "prompt_version": stages.PROMPT_VERSION, "warnings": warnings + rd.warnings, "manifest": rd.manifest}
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     return pdf
 

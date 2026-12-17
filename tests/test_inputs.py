@@ -73,14 +73,18 @@ class InputTests(unittest.TestCase):
         self.assertFalse(output_root.exists())
         self.assertIsNone(events[-1]["output_dir"])
 
-    def test_stage1_receives_source_and_asset_extension_hints(self):
+    def test_discovered_sources_and_assets_reach_the_provider(self):
+        # Stage 1 is deterministic (no provider call); the single provider call is
+        # Stage 2, and it must carry the discovered source files and asset manifest.
         self.md.write_text("![figure](figure.svg)")
         (self.root / "led.py").write_text("print(1)")
         (self.root / "figure.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
         with patch.object(run.stages.backend, "run", side_effect=RuntimeError("end probe")) as provider, \
              contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "end probe"):
             run.main(self.md, output_root=self.root / "results")
-        self.assertIn("File extensions: .md, .py, .svg", provider.call_args.args[0])
+        prompt = provider.call_args.args[0]
+        self.assertIn("led.py", prompt)        # discovered sibling source file
+        self.assertIn("figure.svg", prompt)    # discovered asset, in the manifest
 
     def test_discovery_bounds_ignored_entries(self):
         self.md.write_text("# Study")

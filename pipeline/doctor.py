@@ -5,7 +5,7 @@ from pathlib import Path
 
 if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from backends import claude_code
+from backends import opencode
 from pipeline import fonts as F
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,11 +58,11 @@ def checks():
     cfg = tomllib.loads((ROOT / "config.toml").read_text())
     f = cfg["fonts"]
     yield Check("python>=3.11", sys.version_info >= (3, 11), True, sys.version.split()[0])
-    for name in ("xelatex", "latexmk", "claude", "bwrap", "prlimit"):
+    for name in ("xelatex", "latexmk", "opencode", "bwrap", "prlimit"):
         path = shutil.which(name)
         yield Check(name, bool(path), True, path or "")
-    logged_in, detail = probe(claude_code.logged_in)
-    yield Check("Claude login", bool(logged_in), True, detail or ("" if logged_in else "authenticate Claude Code"))
+    logged_in, detail = probe(opencode.logged_in)
+    yield Check("OpenCode login", bool(logged_in), True, detail or ("" if logged_in else "run `opencode auth login`"))
     svg = shutil.which("rsvg-convert") or shutil.which("inkscape")
     yield Check("rsvg-convert|inkscape", bool(svg), True, svg or "")
     qt, detail = probe(lambda: subprocess.run(
@@ -88,8 +88,8 @@ def checks():
     trial, why = probe(trial_compile)
     ok, detail = trial or (False, why)
     yield Check("xelatex trial", ok, True, detail)
-    skill = Path.home() / ".claude/skills/prompt-master/SKILL.md"
-    yield Check("prompt-master skill", skill.is_file(), True, str(skill))
+    model = cfg.get("backend", {}).get("model", "")
+    yield Check("backend model configured", bool(model), True, model or "set [backend].model in config.toml")
     sample = next((ROOT / "samples").glob("**/*.md"), None)
     yield Check("sample lesson under samples/", bool(sample), True, str(sample or ""))
 

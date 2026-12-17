@@ -50,7 +50,9 @@ class Retry(unittest.TestCase):
             return {"text": replies[min(len(calls), len(replies)) - 1], "session_id": f"s{len(calls)}", "context_window": 1}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(stages.backend, "run", fake):
             try:
-                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print)
+                # rounds=3 exercises the optional user-initiated correction loop;
+                # the default (0) is a single request with no live retries.
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, rounds=3)
             except RuntimeError as e:
                 return calls, str(e)
         return calls, None

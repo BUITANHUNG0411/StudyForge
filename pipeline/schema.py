@@ -18,7 +18,7 @@ Types and extra fields:
 - terminal: "shell", "input" (command, verbatim), "output" (string). If the source omitted an output the command would really print, generate a plausible one with provenance "ai-generated". If the command prints nothing by nature (e.g. a GPIO write), use "output": "" with provenance "source": never describe or invent output for it.
 - table: "header" (list of strings), "rows" (list of lists of strings)
 - diagram: "kind" + "caption". kind "embedded": "asset_path" (an asset that exists, relative to the lesson). kind "tikz": "tikz" (a complete tikzpicture, no preamble) and provenance MUST be "ai-generated". kind "reference": for an image that is missing or unusable: caption only, no asset_path.
-Provenance: "source" for content taken from the lesson; "ai-generated" for terminal output you generate, TikZ, or other generated material; "ai-inferred" only for trivial restructuring wording. Never add facts, notes, or explanations that are not in the lesson: the only allowed non-source content is a generated terminal output (genuinely omitted) and a TikZ recreation of a text-described diagram."""
+Provenance: "source" for content copied or faithfully condensed from the lesson; "ai-generated" for content you write; "ai-inferred" for trivial restructuring wording. Supplementary explanation channel: a "theory" or "note" block with provenance "ai-generated" that clarifies or connects concepts the lesson already raises. It renders with a visible "AI-generated" marker, so keep it clearly separate from source material. It must NEVER introduce facts, specifications, measurements, register values, versions, or source references absent from the lesson, and must never be attributed to the source. The other allowed non-source content is a genuinely omitted terminal output and a TikZ recreation of a text-described diagram. Give a supplementary block its own short "title" (not a source heading); keep source blocks under their source headings in source order."""
 
 def parse_blocks(text):
     m = re.search(r"<<<BLOCKS\s*(.*?)\s*BLOCKS>>>", text, re.S)
@@ -116,8 +116,11 @@ def validate(blocks, lesson_dir, source_texts):
     return errs
 
 def check_heading_order(blocks, md_text):
+    # Only source blocks are pinned to source headings and source order; synthesized
+    # supplementary (non-source) sections may carry their own titles anywhere.
     heads = [re.sub(r"^#+\s*", "", l).strip() for l in md_text.splitlines() if re.match(r"^#{1,6}\s", l)]
-    titles = [b["title"] for b in blocks if isinstance(b, dict) and b.get("title")]
+    titles = [b["title"] for b in blocks if isinstance(b, dict) and b.get("title")
+              and b.get("provenance") == "source"]
     titles = [t for t in titles if isinstance(t, str)]
     unknown = [t for t in titles if t not in heads]
     if unknown:

@@ -83,3 +83,21 @@ instructions replace independent-agent review with a separate self-review pass.
 | M1-J | IMPLEMENTED | Progress, rounds, diagnostics, retry and cancellation connected; failure/recovery tests pass. |
 | M1-K | IMPLEMENTED | QtPdf reader, navigation/zoom/fit/open actions; dynamic PDF load and page navigation tested. Corrupt-PDF acceptance remains unverified. |
 | M1-G | IMPLEMENTED | Live desktop pipeline PDF and recorded-response real-render regression pass. Exhaustive platform interaction matrix remains open; see CHECKPOINT. |
+
+
+## OpenCode / DeepSeek runtime migration — 17 December 2026
+
+Supersedes the Claude Code runtime above. The single AI runtime is now the
+OpenCode CLI running the configured paid model (`config.toml`
+`[backend].model = "opencode-go/deepseek-v4.1-flash"`, verified via
+`opencode models` / `~/.local/state/opencode/model.json`). No AI leader,
+planner, reviewer, hidden AI call, or automatic model fallback.
+
+| Area | Status | Evidence / remaining acceptance |
+|---|---|---|
+| Deterministic Stage 1 | DONE | `prompt-master`/AI planner removed; `stages.master_prompt()` composes framing + core rules + profile + contract once each (`PROMPT_VERSION`). `leak_check` kept as assertion. |
+| Teaching prompt + supplementary channel | DONE | Badged `ai-generated` `theory`/`note` explanation channel sanctioned in contract, `CLAUDE.md`, `profiles/coding.md`; `check_heading_order` pins only source titles; anti-fabrication rule added. |
+| OpenCode adapter | DONE | `backends/opencode.py` (tool-free agent + permission deny, archived session, stdin prompt, tolerant JSON parse, process-group reap, cancellation, `context_window`/`request_count`). `backends/claude_code.py` removed. |
+| Usage limits | DONE | `flow.review_rounds = 0` → one request, no live retries; optional user-set rounds. Summary records model, `ai_requests`, context window, prompt version. |
+| Offline tests | DONE | Full suite 55 tests pass (`QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests`), mocked provider only. |
+| Live acceptance | PENDING (user-authorized only) | No live OpenCode/Claude inference or PDF acceptance run during implementation. Pending: one `opencode run` live Stage 2 to confirm `--format json` output shape and the tool-free agent config against the real CLI. |
