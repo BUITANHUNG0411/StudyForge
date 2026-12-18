@@ -71,5 +71,6 @@ Button {
         }
         Connections { target: Theme; function onDarkChanged() { cv.requestPaint() } }
         Connections { target: control; function onHoveredChanged() { cv.requestPaint() } }
+        Connections { target: control; function onGlyphChanged() { cv.requestPaint() } }
     }
 }

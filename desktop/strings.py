@@ -4,7 +4,6 @@ All user-visible text lives in this table so a later locale switch only needs a
 new table plus a Controller locale property. Model ids, paths, code and pipeline
 artifacts are data and are never translated here.
 """
-import re
 
 STRINGS = {
     "vi": {
@@ -250,26 +249,32 @@ STRINGS = {
         "qualityTocUnknown": "Chưa có tiêu đề bài học để đối chiếu",
         "qualityLatexLabel": "Lỗi LaTeX",
         "qualityAiPartsLabel": "Phần AI viết",
-        "qualityWarningsLabel": "Cảnh báo",
-        "qualityWarningsExpand": "Xem chi tiết cảnh báo",
-        "qualityWarningsCollapse": "Thu gọn cảnh báo",
+        "qualityAttentionLabel": "Cần chú ý",
+        "qualityAttentionExpand": "Xem chi tiết cần chú ý",
+        "qualityAttentionCollapse": "Thu gọn cần chú ý",
+        "qualityInfoTitle": "Thông tin",
+        "qualityInfoExpand": "Xem thông tin",
+        "qualityInfoCollapse": "Thu gọn thông tin",
         "qualityProseLine": "Tỉ lệ văn bản (chỉ tham khảo): {ratio}",
         "qualityProseUnknown": "không có dữ liệu",
         "qualityAiJump": "Nhảy tới phần AI viết tiếp theo",
         "qualityAiJumpCount": "{current}/{total}",
         "qualityAiJumpNone": "PDF này không có phần nào do AI viết.",
         "qualityWarningAsset": "Không tìm thấy hoặc không dùng được tệp đi kèm: {path}.",
-        "qualityWarningSummaryShort": "Bỏ tóm tắt chương “{chapter}” vì chương quá ngắn.",
-        "qualityWarningSummaryBullets": "Bỏ một tóm tắt chương vì không đủ 3–5 ý.",
-        "qualityWarningSummaryDropped": "Bỏ một tóm tắt chương vì không đạt điều kiện nội dung.",
-        "qualityWarningSummaryTrimmed": "Đã lọc bớt ý trùng lặp hoặc ngoài bài trong tóm tắt chương.",
-        "qualityWarningDiagram": "Sơ đồ {id} được thay bằng khung chú thích.",
+        "qualityWarningDiagramBoth": "Hình '{caption}' trong chương '{chapter}' chưa có ảnh, đang hiện khung chú thích",
+        "qualityWarningDiagramCaption": "Hình '{caption}' chưa có ảnh, đang hiện khung chú thích",
+        "qualityWarningDiagramChapter": "Một hình trong chương '{chapter}' chưa có ảnh, đang hiện khung chú thích",
+        "qualityWarningDiagramGeneric": "Một hình trong tài liệu chưa có ảnh, đang hiện khung chú thích",
         "qualityWarningLeadIn": "Có câu dẫn kết thúc bằng “:” hoặc “ví dụ” nhưng không đứng ngay trước nội dung được giới thiệu.",
         "qualityWarningLeadInMultiple": "Có câu dẫn chứa nhiều ý kết thúc bằng “:”/“ví dụ”; nên tách thành câu riêng.",
         "qualityWarningUrls": "Thiếu một số liên kết nguồn; đã thêm bảng Tài liệu tra cứu.",
         "qualityWarningConverted": "Tệp {file} đã được chuyển sang UTF-8.",
         "qualityWarningContext": "Không xác định được giới hạn ngữ cảnh; dùng giá trị an toàn tối thiểu.",
+        "qualityWarningOutlineMismatch": "Mục lục không khớp với tiêu đề bài học.",
+        "qualityWarningLatexErrors": "Có {n} lỗi LaTeX khi dàn trang.",
         "qualityWarningOther": "Có cảnh báo khác trong lần rèn này.",
+        "qualityInfoSummariesSkipped": "Không tạo tóm tắt cho {n} chương ngắn",
+        "qualityInfoSummariesTrimmed": "Đã lọc bớt tóm tắt cho {n} chương",
         # Controller status/error text
         "initialStatus": "Chọn một bài Markdown hoặc thư mục.",
         "selectLocalOutputFolder": "Chọn một thư mục đầu ra cục bộ.",
@@ -327,37 +332,44 @@ def t(key, **values):
         return template
 
 
-def warning_text(message):
-    """Plain Vietnamese one-line description for a pipeline warning."""
-    raw = str(message or "").strip()
-    if raw.startswith("WARNING: "):
-        raw = raw.removeprefix("WARNING: ")
-    if raw.startswith("missing or unusable asset:"):
-        path = raw.split(":", 1)[1].strip()
-        return t("qualityWarningAsset", path=path)
-    if raw.startswith("summary block "):
-        if " trimmed:" in raw:
-            return t("qualityWarningSummaryTrimmed")
-        if " dropped:" in raw:
-            if "source words" in raw:
-                match = re.search(r"chapter ['\"](.+?)['\"] has only", raw)
-                if match:
-                    return t("qualityWarningSummaryShort", chapter=match.group(1))
-            if "expected 3-5 bullets" in raw:
-                return t("qualityWarningSummaryBullets")
-            return t("qualityWarningSummaryDropped")
-    if "diagram degraded to placeholder" in raw:
-        block_id = raw.split(":", 1)[0].strip() or "?"
-        return t("qualityWarningDiagram", id=block_id)
-    if "multiple lead-in clauses" in raw:
+def quality_item_text(item):
+    """Plain Vietnamese one-line text for a classified quality report item."""
+    if not isinstance(item, dict):
+        return t("qualityWarningOther")
+    code = item.get("code")
+    if code == "asset_missing":
+        return t("qualityWarningAsset", path=item.get("path") or "")
+    if code == "diagram_placeholder":
+        caption = str(item.get("caption") or "").strip()
+        chapter = str(item.get("chapter") or "").strip()
+        if caption and chapter:
+            return t("qualityWarningDiagramBoth", caption=caption, chapter=chapter)
+        if caption:
+            return t("qualityWarningDiagramCaption", caption=caption)
+        if chapter:
+            return t("qualityWarningDiagramChapter", chapter=chapter)
+        return t("qualityWarningDiagramGeneric")
+    if code == "lead_in_multiple":
         return t("qualityWarningLeadInMultiple")
-    if "lead-in ends with" in raw:
+    if code == "lead_in":
         return t("qualityWarningLeadIn")
-    if raw.startswith("missing source URLs"):
+    if code == "missing_urls":
         return t("qualityWarningUrls")
-    if "converted" in raw and "to UTF-8" in raw:
-        file_name = raw.split(":", 1)[0].strip()
-        return t("qualityWarningConverted", file=file_name)
-    if "could not determine context window" in raw:
+    if code == "outline_mismatch":
+        return t("qualityWarningOutlineMismatch")
+    if code == "latex_errors":
+        return t("qualityWarningLatexErrors", n=int(item.get("count") or 0))
+    if code == "summaries_skipped":
+        return t("qualityInfoSummariesSkipped", n=int(item.get("count") or 0))
+    if code == "summaries_trimmed":
+        return t("qualityInfoSummariesTrimmed", n=int(item.get("count") or 0))
+    if code == "encoding_converted":
+        return t("qualityWarningConverted", file=item.get("file") or "")
+    if code == "context_window":
         return t("qualityWarningContext")
+    if code == "prose_ratio":
+        ratio = item.get("ratio")
+        if isinstance(ratio, (int, float)) and not isinstance(ratio, bool):
+            return t("qualityProseLine", ratio=f"{float(ratio):.2f}")
+        return t("qualityProseLine", ratio=t("qualityProseUnknown"))
     return t("qualityWarningOther")

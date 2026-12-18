@@ -20,7 +20,7 @@ from PySide6.QtQml import QmlElement
 
 from pipeline import cancellation, doctor, quality as quality_report, run
 from pipeline.stages import redact
-from .strings import t, warning_text
+from .strings import quality_item_text, t
 
 QML_IMPORT_NAME = "StudyForge"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -559,9 +559,12 @@ def _quality_view(report):
                     and value not in pages_list:
                 pages_list.append(value)
         pages_list.sort()
-    raw_warnings = report.get("warnings")
-    plain = ([warning_text(item) for item in raw_warnings if str(item).strip()]
-             if isinstance(raw_warnings, list) else [])
+    def item_texts(key):
+        raw = report.get(key)
+        return ([quality_item_text(item) for item in raw if isinstance(item, dict)]
+                if isinstance(raw, list) else [])
+    attention = item_texts("attention")
+    info = item_texts("info")
     ratio = report.get("prose_ratio")
     ratio_known = isinstance(ratio, (int, float)) and not isinstance(ratio, bool)
     return {
@@ -572,8 +575,12 @@ def _quality_view(report):
         "latexErrors": latex_errors,
         "aiParts": ai_parts,
         "aiPages": pages_list,
-        "warningCount": len(plain),
-        "warnings": plain,
+        "attentionCount": len(attention),
+        "attention": attention,
+        "infoCount": len(info),
+        "info": info,
+        "warningCount": len(attention),
+        "warnings": attention,
         "proseRatioKnown": ratio_known,
         "proseRatio": float(ratio) if ratio_known else 0.0,
     }

@@ -5,6 +5,7 @@ for earlier PDFs that have no report yet. The UI reads it off the UI thread.
 """
 import json
 import os
+import re
 import tempfile
 import unicodedata
 from pathlib import Path
@@ -13,7 +14,7 @@ from pipeline import pdf_audit, schema
 from render.latex import LABELS
 
 QUALITY_FILE = "quality.json"
-QUALITY_VERSION = 1
+QUALITY_VERSION = 2
 MARKERS = tuple(dict.fromkeys(label["marker"] for label in LABELS.values()))
 
 
@@ -104,6 +105,101 @@ def _language(source_text, pages):
     return "vi" if len(schema._VI.findall(unicodedata.normalize("NFC", sample))) >= 5 else "en"
 
 
+def _diagram_caption(caption):
+    text = " ".join(str(caption or "").split())
+    return re.sub(r"\s*\([^()]*\)\s*$", "", text).strip()
+
+
+def _diagram_contexts(blocks):
+    """Map block ids and renderer blockNNNN ids to diagram caption/chapter."""
+    contexts = {}
+    chapter = ""
+    for index, block in enumerate(blocks or []):
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "heading":
+            title = block.get("title")
+            if isinstance(title, str) and title.strip():
+                chapter = title.strip()
+        elif (isinstance(block.get("title"), str) and block.get("title").strip()
+              and block.get("level") and not (block.get("type") == "note"
+                                              and block.get("role") == "summary")):
+            chapter = block["title"].strip()
+        if block.get("type") != "diagram":
+            continue
+        context = {
+            "caption": _diagram_caption(block.get("caption")),
+            "chapter": chapter,
+            "key": f"block{index:04d}",
+        }
+        block_id = block.get("id")
+        if isinstance(block_id, str) and block_id:
+            contexts[block_id] = context
+        contexts[f"block{index:04d}"] = context
+    return contexts
+
+
+def _classify_items(warnings, blocks, latex_errors, toc_match, prose_ratio):
+    """Split render warnings into reader-facing attention items and normal info."""
+    contexts = _diagram_contexts(blocks)
+    attention, info = [], []
+    seen_diagrams = set()
+    summary_dropped = 0
+    summary_trimmed = 0
+    for raw in warnings or []:
+        text = str(raw or "").strip()
+        if text.startswith("WARNING: "):
+            text = text.removeprefix("WARNING: ")
+        if not text:
+            continue
+        if text.startswith("missing or unusable asset:"):
+            attention.append({"code": "asset_missing",
+                              "path": text.split(":", 1)[1].strip()})
+        elif text.startswith("summary block "):
+            if " trimmed:" in text:
+                summary_trimmed += 1
+            elif " dropped:" in text:
+                summary_dropped += 1
+            else:
+                attention.append({"code": "other_warning"})
+        elif "diagram degraded to placeholder" in text:
+            block_id = text.split(":", 1)[0].strip()
+            context = contexts.get(block_id, {})
+            key = context.get("key") or (
+                f"caption:{context.get('caption')}|chapter:{context.get('chapter')}"
+                if context.get("caption") or context.get("chapter") else "__diagram__")
+            if key in seen_diagrams:
+                continue
+            seen_diagrams.add(key)
+            attention.append({"code": "diagram_placeholder",
+                              "caption": context.get("caption", ""),
+                              "chapter": context.get("chapter", "")})
+        elif "multiple lead-in clauses" in text:
+            attention.append({"code": "lead_in_multiple"})
+        elif "lead-in ends with" in text:
+            attention.append({"code": "lead_in"})
+        elif text.startswith("missing source URLs"):
+            attention.append({"code": "missing_urls"})
+        elif "converted" in text and "to UTF-8" in text:
+            info.append({"code": "encoding_converted",
+                         "file": text.split(":", 1)[0].strip()})
+        elif "could not determine context window" in text:
+            info.append({"code": "context_window"})
+        else:
+            attention.append({"code": "other_warning"})
+    if summary_dropped:
+        info.insert(0, {"code": "summaries_skipped", "count": summary_dropped})
+    if summary_trimmed:
+        info.insert(1 if summary_dropped else 0,
+                    {"code": "summaries_trimmed", "count": summary_trimmed})
+    if toc_match is False:
+        attention.append({"code": "outline_mismatch"})
+    if latex_errors > 0:
+        attention.append({"code": "latex_errors", "count": latex_errors})
+    info.append({"code": "prose_ratio", "ratio": prose_ratio})
+    return attention, info
+
+
 def build_quality_report(pdf_path, *, source_text=None, blocks=None, summary=None,
                          warnings=None, latex_errors=None, lang=None):
     pdf = Path(pdf_path)
@@ -158,6 +254,7 @@ def build_quality_report(pdf_path, *, source_text=None, blocks=None, summary=Non
         latex_errors = max(0, int(latex_errors))
     except (TypeError, ValueError):
         latex_errors = 0
+    attention, info = _classify_items(warnings, blocks, latex_errors, toc_match, prose_ratio)
     return {
         "version": QUALITY_VERSION,
         "available": True,
@@ -169,6 +266,10 @@ def build_quality_report(pdf_path, *, source_text=None, blocks=None, summary=Non
         "latex_errors": latex_errors,
         "ai_parts": ai_parts,
         "ai_pages": ai_pages,
+        "attention": attention,
+        "attention_count": len(attention),
+        "info": info,
+        "info_count": len(info),
         "warnings": list(warnings),
         "prose_ratio": prose_ratio,
         "prose_ratio_report_only": True,

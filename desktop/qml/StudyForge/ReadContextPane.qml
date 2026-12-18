@@ -12,7 +12,8 @@ Rectangle {
     property bool qualityOpen: true
     property bool runOpen: true
     property bool promptOpen: false
-    property bool warningsOpen: false
+    property bool attentionOpen: false
+    property bool infoOpen: false
     property int readerPageIndex: 0
 
     radius: Theme.rMd
@@ -34,8 +35,8 @@ Rectangle {
         }
         return out
     }
-    readonly property var qualityWarnings: {
-        const items = pane.qualityReport.warnings
+    readonly property var qualityAttention: {
+        const items = pane.qualityReport.attention
         const out = []
         if (items) {
             for (let i = 0; i < items.length; ++i)
@@ -43,6 +44,16 @@ Rectangle {
         }
         return out
     }
+    readonly property var qualityInfo: {
+        const items = pane.qualityReport.info
+        const out = []
+        if (items) {
+            for (let i = 0; i < items.length; ++i)
+                out.push(String(items[i]))
+        }
+        return out
+    }
+    readonly property int qualityAttentionCount: pane.qualityAttention.length
     readonly property int qualityAiCount: pane.qualityAiPages.length
     readonly property int qualityAiPosition: {
         if (pane.qualityAiCount === 0)
@@ -321,46 +332,46 @@ Rectangle {
                         Text {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: pane.tr("qualityWarningsLabel")
+                            text: pane.tr("qualityAttentionLabel")
                             color: Theme.textMuted
                             font.family: Theme.fontUi
                             font.pixelSize: Theme.fsLabel
                             elide: Text.ElideRight
                         }
                         Text {
-                            objectName: "qualityWarningsCount"
-                            text: pane.qualityStatus === "ready" ? String(pane.qualityReport.warningCount || 0) : ""
+                            objectName: "qualityAttentionCount"
+                            text: pane.qualityStatus === "ready" ? String(pane.qualityReport.attentionCount || 0) : ""
                             color: Theme.textColor
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.fsLabel
                         }
                         IconButton {
-                            objectName: "qualityWarningsToggle"
-                            visible: pane.qualityStatus === "ready" && pane.qualityWarnings.length > 0
+                            objectName: "qualityAttentionToggle"
+                            visible: pane.qualityStatus === "ready" && pane.qualityAttention.length > 0
                             implicitWidth: 26
                             implicitHeight: 26
                             Layout.preferredWidth: 26
                             Layout.preferredHeight: 26
-                            glyph: pane.warningsOpen ? "chevronDown" : "chevronRight"
-                            text: pane.warningsOpen ? pane.tr("qualityWarningsCollapse")
-                                                    : pane.tr("qualityWarningsExpand")
-                            onClicked: pane.warningsOpen = !pane.warningsOpen
+                            glyph: pane.attentionOpen ? "chevronDown" : "chevronRight"
+                            text: pane.attentionOpen ? pane.tr("qualityAttentionCollapse")
+                                                     : pane.tr("qualityAttentionExpand")
+                            onClicked: pane.attentionOpen = !pane.attentionOpen
                         }
                     }
 
                     Column {
-                        id: warningsColumn
-                        objectName: "qualityWarningsList"
+                        id: attentionColumn
+                        objectName: "qualityAttentionList"
                         Layout.fillWidth: true
-                        visible: pane.qualityStatus === "ready" && pane.warningsOpen
-                                 && pane.qualityWarnings.length > 0
+                        visible: pane.qualityStatus === "ready" && pane.attentionOpen
+                                 && pane.qualityAttention.length > 0
                         spacing: Theme.s1
                         Repeater {
-                            model: pane.qualityWarnings
+                            model: pane.qualityAttention
                             Text {
-                                objectName: "qualityWarningItem"
+                                objectName: "qualityAttentionItem"
                                 required property var modelData
-                                width: warningsColumn.width
+                                width: attentionColumn.width
                                 text: "• " + modelData
                                 color: Theme.textColor
                                 font.family: Theme.fontUi
@@ -370,19 +381,53 @@ Rectangle {
                         }
                     }
 
-                    Text {
-                        objectName: "qualityProseRatio"
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: pane.qualityStatus !== "ready" ? ""
-                              : pane.tr("qualityProseLine", {
-                                    ratio: pane.qualityReport.proseRatioKnown
-                                           ? Number(pane.qualityReport.proseRatio).toFixed(2)
-                                           : pane.tr("qualityProseUnknown")
-                                })
-                        color: Theme.textMuted
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fsLabel
-                        wrapMode: Text.WordWrap
+                        spacing: Theme.s1
+                        IconButton {
+                            objectName: "qualityInfoToggle"
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            Layout.preferredWidth: 26
+                            Layout.preferredHeight: 26
+                            glyph: pane.infoOpen ? "chevronDown" : "chevronRight"
+                            tint: Theme.textMuted
+                            text: pane.infoOpen ? pane.tr("qualityInfoCollapse")
+                                                : pane.tr("qualityInfoExpand")
+                            onClicked: pane.infoOpen = !pane.infoOpen
+                        }
+                        Text {
+                            objectName: "qualityInfoTitle"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: pane.tr("qualityInfoTitle")
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Column {
+                        id: infoColumn
+                        objectName: "qualityInfoList"
+                        Layout.fillWidth: true
+                        visible: pane.qualityStatus === "ready" && pane.infoOpen
+                                 && pane.qualityInfo.length > 0
+                        spacing: Theme.s1
+                        Repeater {
+                            model: pane.qualityInfo
+                            Text {
+                                objectName: "qualityInfoItem"
+                                required property var modelData
+                                width: infoColumn.width
+                                text: "• " + modelData
+                                color: Theme.textMuted
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsLabel
+                                wrapMode: Text.WordWrap
+                            }
+                        }
                     }
 
                     RowLayout {

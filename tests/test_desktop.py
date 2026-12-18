@@ -1343,11 +1343,18 @@ class ReadQualityPanel(Base):
             "latex_errors": 2,
             "ai_parts": 3,
             "ai_pages": [2, 4],
-            "warnings": [
-                "missing or unusable asset: assets/board-photo.png",
-                "block0007: diagram degraded to placeholder (x)",
-                "summary block 'sum-khainiem' dropped: chapter 'Khái niệm' has only 49 source words and 0 subsections (needs 150 words or 2 subsections)",
+            "attention": [
+                {"code": "asset_missing", "path": "assets/board-photo.png"},
+                {"code": "diagram_placeholder",
+                 "caption": "Ảnh bảng mạch thực tế", "chapter": "Sơ đồ mạch"},
+                {"code": "latex_errors", "count": 2},
             ],
+            "attention_count": 3,
+            "info": [
+                {"code": "summaries_skipped", "count": 6},
+                {"code": "prose_ratio", "ratio": 0.96},
+            ],
+            "info_count": 2,
             "prose_ratio": 0.96,
             "prose_ratio_report_only": True,
             "language": "vi",
@@ -1389,7 +1396,10 @@ class ReadQualityPanel(Base):
             self.assertEqual(len(calls), 1)
             self.assertIn('Không tìm thấy hoặc không dùng được tệp đi kèm: '
                           'assets/board-photo.png.',
-                          controller.quality['warnings'])
+                          controller.quality['attention'])
+            self.assertEqual(controller.quality['attentionCount'], 1)
+            self.assertIn('Tỉ lệ văn bản (chỉ tham khảo): không có dữ liệu',
+                          controller.quality['info'])
             self.assertTrue(pdf.with_name('quality.json').is_file())
             controller.openHistory(0)
             self.assertEqual(controller.qualityState, 'checking')
@@ -1423,25 +1433,48 @@ class ReadQualityPanel(Base):
         self.assertEqual(latex.property('text'), '2')
         self.assertEqual(latex.property('color').name(), '#b91c1c')
         self.assertEqual(self.find_visual(window, 'qualityAiParts').property('text'), '3')
-        warnings_count = self.find_visual(window, 'qualityWarningsCount')
-        self.assertEqual(warnings_count.property('text'), '3')
-        warnings_list = self.find_visual(window, 'qualityWarningsList')
-        self.assertFalse(warnings_list.property('visible'))
-        self.click_item(window, self.find_visual(window, 'qualityWarningsToggle'))
-        self.wait_until(lambda: warnings_list.property('visible'))
-        warning_texts = [item.property('text') for item in
-                         self.find_visuals(window, 'qualityWarningItem')]
-        self.assertEqual(len(warning_texts), 3)
+        attention_count = self.find_visual(window, 'qualityAttentionCount')
+        self.assertEqual(attention_count.property('text'), '3')
+        attention_list = self.find_visual(window, 'qualityAttentionList')
+        self.assertFalse(attention_list.property('visible'))
+        attention_toggle = self.find_visual(window, 'qualityAttentionToggle')
+        self.assertTrue(attention_toggle.property('visible'))
+        self.click_item(window, attention_toggle)
+        self.wait_until(lambda: attention_list.property('visible'))
+        attention_texts = [item.property('text') for item in
+                           self.find_visuals(window, 'qualityAttentionItem')]
+        self.assertEqual(len(attention_texts), 3)
         self.assertTrue(any('Không tìm thấy hoặc không dùng được tệp đi kèm' in t
-                            for t in warning_texts))
-        self.assertTrue(any('Sơ đồ block0007 được thay bằng khung chú thích.' in t
-                            for t in warning_texts))
-        self.assertTrue(any('Bỏ tóm tắt chương “Khái niệm” vì chương quá ngắn.' in t
-                            for t in warning_texts))
-        prose = self.find_visual(window, 'qualityProseRatio')
-        self.assertIn('chỉ tham khảo', prose.property('text'))
-        self.assertIn('0.96', prose.property('text'))
-        self.assertEqual(prose.property('color').name(), '#5b6779')
+                            for t in attention_texts))
+        self.assertTrue(any("Hình 'Ảnh bảng mạch thực tế' trong chương 'Sơ đồ mạch' "
+                            "chưa có ảnh, đang hiện khung chú thích" in t
+                            for t in attention_texts))
+        self.assertTrue(any('Có 2 lỗi LaTeX khi dàn trang.' in t
+                            for t in attention_texts))
+        joined_attention = '\n'.join(attention_texts)
+        self.assertNotIn('img-board', joined_attention)
+        self.assertNotIn('block0007', joined_attention)
+        info_title = self.find_visual(window, 'qualityInfoTitle')
+        self.assertEqual(info_title.property('text'), 'Thông tin')
+        self.assertEqual(info_title.property('color').name(), '#5b6779')
+        info_list = self.find_visual(window, 'qualityInfoList')
+        self.assertFalse(info_list.property('visible'))
+        self.click_item(window, self.find_visual(window, 'qualityInfoToggle'))
+        self.wait_until(lambda: info_list.property('visible'))
+        info_texts = [item.property('text') for item in
+                      self.find_visuals(window, 'qualityInfoItem')]
+        self.assertEqual(len(info_texts), 2)
+        self.assertTrue(any('Không tạo tóm tắt cho 6 chương ngắn' in t
+                            for t in info_texts))
+        self.assertTrue(any('Tỉ lệ văn bản (chỉ tham khảo): 0.96' in t
+                            for t in info_texts))
+        info_items = self.find_visuals(window, 'qualityInfoItem')
+        self.assertTrue(all(item.property('color').name() == '#5b6779'
+                            for item in info_items))
+        self.click_item(window, attention_toggle)
+        self.wait_until(lambda: not attention_list.property('visible'))
+        self.click_item(window, self.find_visual(window, 'qualityInfoToggle'))
+        self.wait_until(lambda: not info_list.property('visible'))
         quality_toggle = self.find_visual(window, 'qualitySectionToggle')
         run_toggle = self.find_visual(window, 'runSectionToggle')
         self.assertLess(quality_toggle.mapToScene(QPointF(0, 0)).y(),
@@ -1472,7 +1505,9 @@ class ReadQualityPanel(Base):
         pdf = self.write_pdf(run_dir / 'lesson.pdf', pages=2)
         quality_report.write_quality_report(pdf, report=self.sample_report(
             pages=2, toc_entries=2, toc_expected=2, latex_errors=0, ai_parts=0,
-            ai_pages=[], warnings=[], prose_ratio=None))
+            ai_pages=[], attention=[], attention_count=0,
+            info=[{"code": "prose_ratio", "ratio": None}], info_count=1,
+            prose_ratio=None))
         engine, window, controller = self.make_engine()
         controller.setOutputRoot(str(self.root))
         self.wait_until(lambda: len(controller.history) == 1)
@@ -1494,10 +1529,16 @@ class ReadQualityPanel(Base):
         latex = self.find_visual(window, 'qualityLatexErrors')
         self.assertEqual(latex.property('text'), '0')
         self.assertNotEqual(latex.property('color').name(), '#b91c1c')
-        prose = self.find_visual(window, 'qualityProseRatio')
-        self.assertIn('không có dữ liệu', prose.property('text'))
-        self.assertEqual(prose.property('color').name(), '#5b6779')
-        self.assertFalse(self.find_visual(window, 'qualityWarningsToggle').property('visible'))
+        self.assertEqual(self.find_visual(window, 'qualityAttentionCount').property('text'), '0')
+        self.assertFalse(self.find_visual(window, 'qualityAttentionToggle').property('visible'))
+        info_list = self.find_visual(window, 'qualityInfoList')
+        self.assertFalse(info_list.property('visible'))
+        self.click_item(window, self.find_visual(window, 'qualityInfoToggle'))
+        self.wait_until(lambda: info_list.property('visible'))
+        info_texts = [item.property('text') for item in
+                      self.find_visuals(window, 'qualityInfoItem')]
+        self.assertEqual(len(info_texts), 1)
+        self.assertIn('không có dữ liệu', info_texts[0])
         self.click_item(window, button)
         self.assertEqual(reader.property('currentPage'), 0)
         window.close()

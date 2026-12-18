@@ -459,8 +459,10 @@ def capture_quality():
         print(f"quality {name}: " + json.dumps({
             key: quality.get(key) for key in (
                 "pages", "toc_entries", "toc_expected", "toc_match", "latex_errors",
-                "ai_parts", "ai_pages", "prose_ratio")
-        } | {"warnings": len(quality.get("warnings", []))}, ensure_ascii=False))
+                "ai_parts", "ai_pages", "prose_ratio", "attention_count", "info_count")
+        }, ensure_ascii=False))
+        print(f"attention {name}: " + json.dumps(quality.get("attention", []), ensure_ascii=False))
+        print(f"info {name}: " + json.dumps(quality.get("info", []), ensure_ascii=False))
         rendered.append((name, pdf, int(quality.get("pages", 0))))
 
     engine = create_engine()
@@ -482,21 +484,29 @@ def capture_quality():
         wait_until(lambda: reader.property("visible") is True, 10000)
         wait_until(lambda: window.property("readerReady") is True, 10000)
         QTest.qWait(350)
-        grab(window, f"{name}-light.png", OUT_QUALITY)
+        grab(window, f"{name}-light-v2.png", OUT_QUALITY)
         if name == "vi-gpio":
-            toggle = window.findChild(object, "qualityWarningsToggle")
-            if toggle is not None:
-                from PySide6.QtCore import QPointF
+            from PySide6.QtCore import QPointF
+            for object_name in ("qualityAttentionToggle", "qualityInfoToggle"):
+                toggle = window.findChild(object, object_name)
+                if toggle is None:
+                    continue
                 point = toggle.mapToScene(QPointF(toggle.property("width") / 2,
                                                   toggle.property("height") / 2))
                 QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
-                QTest.qWait(200)
-                grab(window, "vi-gpio-warnings-light.png", OUT_QUALITY)
+                QTest.qWait(180)
+            grab(window, "vi-gpio-warnings-light-v2.png", OUT_QUALITY)
+            for object_name in ("qualityAttentionToggle", "qualityInfoToggle"):
+                toggle = window.findChild(object, object_name)
+                if toggle is None:
+                    continue
+                point = toggle.mapToScene(QPointF(toggle.property("width") / 2,
+                                                  toggle.property("height") / 2))
                 QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
-                QTest.qWait(150)
+                QTest.qWait(120)
         controller.toggleTheme()
         QTest.qWait(250)
-        grab(window, f"{name}-dark.png", OUT_QUALITY)
+        grab(window, f"{name}-dark-v2.png", OUT_QUALITY)
         controller.toggleTheme()
         QTest.qWait(200)
 

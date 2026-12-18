@@ -1,5 +1,59 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Three-state main view — Phase C.1 meaningful warnings (base c9e6116)
+
+- Scope: quality report item classification, no-internal-id diagram naming,
+  separated attention/info UI, tests, v2 screenshots, README/docs. No AI
+  requests, no new dependencies, no PDF changes.
+- Report classification (`pipeline/quality.py`, `QUALITY_VERSION = 2`):
+  - `_classify_items` splits items into `attention` ("Cần chú ý") and `info`
+    ("Thông tin"). Attention contains missing/unusable source assets, diagram
+    placeholders (deduplicated when both original and `blockNNNN` renderer ids
+    are reported; caption stripped of its unavailable-reason parenthetical and
+    chapter resolved from heading blocks), dangling lead-ins, outline mismatch,
+    LaTeX errors and unknown/other real warnings. Info collapses all dropped
+    summaries into one `{"code": "summaries_skipped", "count": N}` item (trimmed
+    summaries likewise), plus the report-only prose ratio item.
+  - No internal block ids are emitted into attention items. `quality.json`
+    keeps raw warnings alongside `attention`/`info` plus counts; version bump
+    invalidates old cached reports. UI formatting lives in
+    `desktop/strings.py:quality_item_text` (e.g. `Hình 'Ảnh bảng mạch thực tế'
+    trong chương 'Sơ đồ mạch' chưa có ảnh, đang hiện khung chú thích`,
+    `Không tạo tóm tắt cho 6 chương ngắn`).
+- UI (`ReadContextPane.qml`, `desktop/controller.py`, `desktop/strings.py`):
+  - Quality rows show **Cần chú ý** count (chip counts only attention items)
+    with expandable plain list; **Thông tin** is a muted, collapsed sub-list
+    (chevron + muted title/items) containing collapsed skipped-summary line and
+    prose ratio. Removed the old mixed "Cảnh báo" list and standalone prose line.
+  - Visual review found expanded attention/info chevrons still pointed right
+    because `IconButton.qml` Canvas did not repaint on `glyph` changes; added
+    `onGlyphChanged` repaint to the shared component, recaptured and rechecked
+    clean.
+- Verification (offline, no live provider/AI request):
+  - Recorded fixture replays: `c-to-elf` -> attention 2 (`lead_in`,
+    `lead_in_multiple`), info 1 (prose ratio 0.96); `vi-gpio` -> attention 2
+    (`asset_missing` `assets/board-photo.png`; `diagram_placeholder` caption
+    `Ảnh bảng mạch thực tế`, chapter `Sơ đồ mạch`), info 2
+    (`summaries_skipped` count 6, prose ratio 1.00).
+  - Captured `docs/screenshots/quality/{c-to-elf,vi-gpio}-{light,dark}-v2.png`
+    and `vi-gpio-warnings-light-v2.png` (v1 images kept). Native inspection:
+    collapsed light/dark views show `Cần chú ý 2` and muted collapsed
+    `Thông tin`; expanded view shows the two plain attention lines without
+    `img-board`/`block0005`, and muted `Thông tin` with
+    `Không tạo tóm tắt cho 6 chương ngắn` + `Tỉ lệ văn bản (chỉ tham khảo): 1.00`;
+    chevrons update and nothing clips.
+  - Tests updated for classification, caption/chapter naming, no internal ids,
+    attention count vs info sub-list, collapsed/expanded states, no-attention
+    state. `.venv/bin/python -m compileall -q pipeline backends render desktop
+    tests` passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml`
+    clean; focused `tests.test_quality`, `tests.test_desktop.ReadQualityPanel`,
+    `tests.test_events` vi-gpio real-render case passed; full offline suite run
+    once: `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s
+    tests -v` → **143 tests OK**.
+  - README screenshots/text and `docs/ui.md`/`docs/ui-design.md` updated.
+- Remaining limits: offscreen screenshots prove layout/state only; physical KDE
+  Wayland scaling/dialog/drop checks remain unverified. No live AI request made.
+
 ## Three-state main view — Phase C Read quality panel (base ac4d3cf)
 
 - Scope: reusable audit module + quality report writing/caching, Read right-pane

@@ -152,6 +152,21 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(len(quality["warnings"]), len(summary["warnings"]))
         self.assertIsInstance(quality["prose_ratio"], (int, float))
         self.assertTrue(quality["prose_ratio_report_only"])
+        self.assertEqual([item["code"] for item in quality["attention"]],
+                         ["asset_missing", "diagram_placeholder"])
+        self.assertEqual(quality["attention"][0]["path"], "assets/board-photo.png")
+        self.assertEqual(quality["attention"][1]["caption"], "Ảnh bảng mạch thực tế")
+        self.assertEqual(quality["attention"][1]["chapter"], "Sơ đồ mạch")
+        self.assertEqual(quality["attention_count"], 2)
+        attention_dump = json.dumps(quality["attention"], ensure_ascii=False)
+        self.assertNotIn("img-board", attention_dump)
+        self.assertNotIn("block0005", attention_dump)
+        self.assertEqual(len(quality["info"]), 2)
+        self.assertEqual(quality["info"][0],
+                         {"code": "summaries_skipped", "count": 6})
+        self.assertEqual(quality["info"][1]["code"], "prose_ratio")
+        self.assertAlmostEqual(quality["info"][1]["ratio"], quality["prose_ratio"])
+        self.assertEqual(quality["info_count"], 2)
 
     def test_c_to_elf_v7_recorded_fixture_events(self):
         fixture_summary = json.loads((V7 / "summary.json").read_text(encoding="utf-8"))
