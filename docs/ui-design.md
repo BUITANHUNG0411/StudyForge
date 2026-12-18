@@ -115,7 +115,7 @@ The top bar and left column adapt cleanly while all UI strings remain Vietnamese
 
 Import lesson → Configure → Generate → Monitor → Read → Export / reopen.
 
-1. **Home / Import.** Drag-drop a `.md` file or lesson folder onto the large drop zone, use **Chọn bài…** (`Ctrl+O`), **Chọn thư mục…**, or **Mở PDF…**, or type a local path. One lesson at a time.
+1. **Home / Import.** Drag-drop one or more `.md` files or lesson folders onto the large drop zone, use **Chọn bài…** (`Ctrl+O`, multi-select), **Chọn thư mục…** (multi-lesson folder shows a checklist with title + path, all checked), or **Mở PDF…**, or type a local path. Lessons run as independent jobs (one job for a single lesson).
 2. **Configure (minimal).** Show the active subject profile (read-only while only `coding` exists) and the model id. Settings sheet holds theme, output location and the model id; most knobs stay in `config.toml`.
 3. **Generate.** One Run → one AI request by default. `doctor` runs first; on failure, show what is missing and stop.
 4. **Monitor.** The Run state shows the five-step timeline with honest event facts/durations, collapsible event log, Cancel and the checked master prompt on the right as soon as Stage 1 is ready; the active step is marked on failure/cancellation.

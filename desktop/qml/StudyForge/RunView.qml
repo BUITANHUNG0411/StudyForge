@@ -10,6 +10,42 @@ Item {
     objectName: "runView"
     property var app
     property bool logOpen: false
+    property real nowTick: Date.now() / 1000
+
+    Timer {
+        interval: 500
+        repeat: true
+        running: root.app ? root.app.busy : false
+        onTriggered: root.nowTick = Date.now() / 1000
+    }
+
+    function elapsedText(job) {
+        if (!job || job.status === "queued")
+            return ""
+        const end = job.endedAt > 0 ? job.endedAt
+                  : Math.max(job.startedAt + (job.elapsed || 0), root.nowTick)
+        const seconds = Math.max(0, end - job.startedAt)
+        if (seconds < 60)
+            return seconds.toFixed(1) + " s"
+        const total = Math.floor(seconds)
+        return Math.floor(total / 60) + ":" + ("0" + (total % 60)).slice(-2)
+    }
+
+    function activeCount() {
+        if (!root.app)
+            return 0
+        return root.app.jobs.filter(function(job) { return job.active }).length
+    }
+
+    function selectedStatus() {
+        if (!root.app)
+            return ""
+        for (const job of root.app.jobs) {
+            if (job.id === root.app.selectedJobId)
+                return job.status
+        }
+        return ""
+    }
 
     function tr(key, args) {
         var s = root.app ? root.app.tr(key) : key
@@ -105,14 +141,29 @@ Item {
             spacing: Theme.s2
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 120
                 spacing: Theme.s1
-                Text {
-                    objectName: "runHeadingText"
-                    text: root.headingText()
-                    color: Theme.textColor
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.fsTitle
-                    font.bold: true
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Text {
+                        objectName: "runHeadingText"
+                        text: root.headingText()
+                        color: Theme.textColor
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsTitle
+                        font.bold: true
+                    }
+                    Text {
+                        objectName: "overallProgressText"
+                        Layout.fillWidth: true
+                        visible: root.app && root.app.jobs.length > 0
+                        text: root.app ? root.app.jobsOverallText : ""
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        elide: Text.ElideRight
+                    }
                 }
                 Text {
                     Layout.fillWidth: true
@@ -126,16 +177,36 @@ Item {
             }
             AppButton {
                 objectName: "runCancelButton"
-                text: root.tr("cancel")
+                text: root.activeCount() > 1 ? root.tr("cancelAll") : root.tr("cancel")
                 variant: "danger"
                 visible: root.app ? root.app.busy : false
                 onClicked: if (root.app) root.app.cancel()
+            }
+        }
+        RowLayout {
+            objectName: "runFailedActions"
+            Layout.fillWidth: true
+            spacing: Theme.s2
+            visible: root.app ? (root.selectedStatus() === "failed"
+                                 || root.selectedStatus() === "cancelled") : false
+            Text {
+                objectName: "runValidationErrorText"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 120
+                visible: root.app && root.app.plainValidationError.length > 0
+                text: root.app ? root.app.plainValidationError : ""
+                color: Theme.danger
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsLabel
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
             }
             AppButton {
                 objectName: "runRevalidateButton"
                 text: root.tr("revalidateAction")
                 variant: "primary"
-                visible: root.app ? (!root.app.busy && root.app.state === Controller.Failed
+                visible: root.app ? (root.selectedStatus() === "failed"
                                             && root.app.canRevalidate) : false
                 onClicked: if (root.app) root.app.revalidate()
             }
@@ -143,8 +214,8 @@ Item {
                 objectName: "runRetryButton"
                 text: root.tr("retryNewRequest")
                 variant: "ghost"
-                visible: root.app ? (!root.app.busy && (root.app.state === Controller.Failed
-                                                             || root.app.state === Controller.Cancelled)) : false
+                visible: root.app ? (root.selectedStatus() === "failed"
+                                            || root.selectedStatus() === "cancelled") : false
                 onClicked: if (root.app) root.app.retry()
             }
         }
@@ -157,6 +228,250 @@ Item {
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsLabel
             wrapMode: Text.Wrap
+        }
+
+        // ----- compact job list (left/top); selecting a job shows its detail below -----
+        Rectangle {
+            objectName: "jobsPanel"
+            visible: root.app && root.app.jobs.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: jobsList.height + Theme.s2 * 2
+            color: Theme.surfaceAlt
+            radius: Theme.rMd
+            border.width: 1
+            border.color: Theme.border
+            clip: true
+
+            ListView {
+                id: jobsList
+                objectName: "jobsList"
+                x: Theme.s2
+                y: Theme.s2
+                width: parent.width - Theme.s4
+                height: 90
+                orientation: ListView.Horizontal
+                spacing: Theme.s2
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                model: root.app ? root.app.jobs : []
+
+                delegate: ItemDelegate {
+                    id: jobCard
+                    objectName: "jobCard_" + modelData.id
+                    required property var modelData
+                    required property int index
+                    width: 228
+                    height: 82
+                    padding: 0
+                    hoverEnabled: true
+                    Accessible.name: root.tr("jobSelectAccessible", {
+                        title: modelData.title || ""
+                    }) + " · " + (modelData.stepText || "")
+                    background: Rectangle {
+                        radius: Theme.rMd
+                        color: jobCard.modelData.selected ? Theme.surface : Theme.surfaceAlt
+                        border.width: jobCard.modelData.selected || jobCard.hovered ? 2 : 1
+                        border.color: jobCard.modelData.selected || jobCard.hovered
+                                      ? Theme.accent : Theme.border
+                    }
+                    contentItem: Item {
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: Theme.s2
+                            spacing: Theme.s1
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.s2
+                                Rectangle {
+                                    objectName: "jobTone_" + jobCard.modelData.id
+                                    implicitWidth: 10
+                                    implicitHeight: 10
+                                    Layout.preferredWidth: 10
+                                    Layout.preferredHeight: 10
+                                    radius: 5
+                                    color: Theme.stateTone(jobCard.modelData.toneState)
+                                    Accessible.ignored: true
+                                }
+                                Text {
+                                    objectName: "jobTitle_" + jobCard.modelData.id
+                                    Layout.fillWidth: true
+                                    text: jobCard.modelData.title || ""
+                                    color: Theme.textColor
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fsLabel
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                }
+                                IconButton {
+                                    objectName: "jobCancel_" + jobCard.modelData.id
+                                    visible: jobCard.modelData.active && !jobCard.modelData.cancelling
+                                    glyph: "x"
+                                    tint: Theme.textMuted
+                                    implicitWidth: 22
+                                    implicitHeight: 22
+                                    Layout.preferredWidth: 22
+                                    Layout.preferredHeight: 22
+                                    Accessible.name: root.tr("cancelJobAccessible", {
+                                        title: jobCard.modelData.title || ""
+                                    })
+                                    onClicked: if (root.app) root.app.cancelJob(jobCard.modelData.id)
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.s2
+                                Text {
+                                    objectName: "jobStep_" + jobCard.modelData.id
+                                    Layout.fillWidth: true
+                                    text: jobCard.modelData.stepText || ""
+                                    color: jobCard.modelData.status === "failed"
+                                           ? Theme.danger : Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: Theme.fsLabel
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    objectName: "jobElapsed_" + jobCard.modelData.id
+                                    text: root.elapsedText(jobCard.modelData)
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: Theme.fsLabel
+                                }
+                            }
+                        }
+                    }
+                    onClicked: if (root.app) root.app.selectJob(jobCard.modelData.id)
+                }
+            }
+        }
+
+        // ----- all-finished summary for a multi-lesson batch -----
+        Rectangle {
+            objectName: "batchSummary"
+            visible: root.app && root.app.allJobsFinished && root.app.jobs.length > 1
+                     && !root.app.busy
+            Layout.fillWidth: true
+            implicitHeight: summaryColumn.implicitHeight + Theme.s3 * 2
+            color: Theme.surfaceAlt
+            radius: Theme.rMd
+            border.width: 1
+            border.color: Theme.border
+            ColumnLayout {
+                id: summaryColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: Theme.s3
+                spacing: Theme.s1
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Text {
+                        objectName: "batchSummaryTitle"
+                        text: root.tr("batchSummaryTitle", { total: root.app ? root.app.jobs.length : 0 })
+                        color: Theme.textColor
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsBody
+                        font.bold: true
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        objectName: "batchSummaryCounts"
+                        text: {
+                            if (!root.app)
+                                return ""
+                            let done = 0, failed = 0, cancelled = 0
+                            for (const job of root.app.jobs) {
+                                if (job.status === "done") done += 1
+                                else if (job.status === "failed") failed += 1
+                                else if (job.status === "cancelled") cancelled += 1
+                            }
+                            return root.tr("batchSummaryCounts", {
+                                done: done, failed: failed, cancelled: cancelled
+                            })
+                        }
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: root.tr("batchSummaryHint")
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                    wrapMode: Text.Wrap
+                }
+                Repeater {
+                    model: root.app ? root.app.jobs : []
+                    delegate: RowLayout {
+                        id: summaryRow
+                        objectName: "summaryRow_" + modelData.id
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: Theme.s2
+                        Rectangle {
+                            implicitWidth: 8
+                            implicitHeight: 8
+                            Layout.preferredWidth: 8
+                            Layout.preferredHeight: 8
+                            radius: 4
+                            color: Theme.stateTone(summaryRow.modelData.toneState)
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: summaryRow.modelData.title || ""
+                            color: Theme.textColor
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            visible: summaryRow.modelData.plainValidationError.length > 0
+                            Layout.maximumWidth: 220
+                            text: summaryRow.modelData.plainValidationError || ""
+                            color: Theme.danger
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            elide: Text.ElideRight
+                        }
+                        AppButton {
+                            objectName: "summaryOpenPdf_" + summaryRow.modelData.id
+                            visible: summaryRow.modelData.status === "done"
+                                     && String(summaryRow.modelData.pdfPath).length > 0
+                            implicitHeight: 28
+                            font.pixelSize: Theme.fsLabel
+                            text: root.tr("batchOpenPdf")
+                            Accessible.name: root.tr("batchOpenPdfAccessible", {
+                                title: summaryRow.modelData.title || ""
+                            })
+                            onClicked: if (root.app) root.app.openJobPdf(summaryRow.modelData.id)
+                        }
+                        AppButton {
+                            objectName: "summaryRevalidate_" + summaryRow.modelData.id
+                            visible: summaryRow.modelData.status === "failed"
+                                     && summaryRow.modelData.canRevalidate
+                            variant: "primary"
+                            implicitHeight: 28
+                            font.pixelSize: Theme.fsLabel
+                            text: root.tr("batchRevalidate")
+                            onClicked: if (root.app) root.app.revalidateJob(summaryRow.modelData.id)
+                        }
+                        AppButton {
+                            objectName: "summaryRetry_" + summaryRow.modelData.id
+                            visible: summaryRow.modelData.status === "failed"
+                                     || summaryRow.modelData.status === "cancelled"
+                            variant: "ghost"
+                            implicitHeight: 28
+                            font.pixelSize: Theme.fsLabel
+                            text: root.tr("batchRetry")
+                            onClicked: if (root.app) root.app.retryJob(summaryRow.modelData.id)
+                        }
+                    }
+                }
+            }
         }
 
         RowLayout {
@@ -172,7 +487,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.minimumHeight: 220
+                    Layout.minimumHeight: 150
                     color: Theme.surfaceAlt
                     radius: Theme.rMd
                     border.width: 1
@@ -302,6 +617,8 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: logColumn.implicitHeight + Theme.s3 * 2
+                    visible: !(root.app && root.app.allJobsFinished && root.app.jobs.length > 1
+                               && !root.app.busy)
                     color: Theme.surfaceAlt
                     radius: Theme.rMd
                     border.width: 1

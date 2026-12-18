@@ -43,6 +43,8 @@ OUT_TRASH = ROOT / "docs" / "screenshots" / "trash"
 OUT_TRASH.mkdir(parents=True, exist_ok=True)
 OUT_REVALIDATE = ROOT / "docs" / "screenshots" / "revalidate"
 OUT_REVALIDATE.mkdir(parents=True, exist_ok=True)
+OUT_BATCH = ROOT / "docs" / "screenshots" / "batch"
+OUT_BATCH.mkdir(parents=True, exist_ok=True)
 
 
 def wait_until(predicate, timeout=15000):
@@ -712,6 +714,270 @@ def capture_revalidate():
     temp.cleanup()
 
 
+def capture_batch():
+    """Capture multi-lesson jobs, folder checklist, summary, failure copy and
+    the neutral Home delete control in light/dark (mocked pipeline, no AI)."""
+    import json
+    import shutil
+    from PySide6.QtCore import QMarginsF, Qt
+    from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
+    from pipeline import cancellation
+
+    temp = tempfile.TemporaryDirectory()
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+    app.setOrganizationName("StudyForgeCapture")
+    app.setApplicationName("StudyForgeCapture")
+    from desktop.__main__ import create_engine
+
+    def write_pdf(path, title, pages=2):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        writer = QPdfWriter(str(path))
+        writer.setResolution(72)
+        writer.setTitle(title)
+        writer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait,
+                                         QMarginsF(12, 12, 12, 12)))
+        painter = QPainter(writer)
+        from PySide6.QtGui import QFont
+        font = QFont("Noto Sans")
+        font.setPointSize(17)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(48, 420, title)
+        for page in range(1, pages):
+            writer.newPage()
+            painter.drawText(48, 200, f"Trang {page + 1}")
+        painter.end()
+        return path
+
+    base = Path(temp.name)
+    out_root = base / "out"
+    out_root.mkdir()
+    lessons = {}
+    previews = {}
+    titles = {
+        "gpio": "Bài 1: Điều khiển LED bằng GPIO",
+        "timer": "Bài 2: Lập trình ngắt Timer",
+        "uart": "Bài 3: Giao tiếp UART",
+    }
+    for key, title in titles.items():
+        md = base / f"{key}.md"
+        md.write_text(f"# {title}\n\n## Khái niệm\n\nNội dung bài học.\n", encoding="utf-8")
+        lessons[key] = str(md)
+        previews[key] = write_pdf(base / "previews" / f"{key}.pdf", title)
+
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    controller.setOutputRoot(str(out_root))
+    controller.setShowMascot(True)
+    controller.setReducedMotion(True)
+    window.resetWorkspace()
+    if controller.property("dark"):
+        controller.toggleTheme()
+    QTest.qWait(250)
+
+    def make_fake(behaviors, holds=None):
+        holds = holds or {}
+
+        def fake(path, callback, output_root=None):
+            key = Path(path).stem
+            behavior = behaviors.get(key, "done")
+            run_root = Path(output_root) / key
+            run_root.mkdir(parents=True, exist_ok=True)
+            out = run_root / f"20261218-120000-{key}"
+            (out / "logs").mkdir(parents=True, exist_ok=True)
+            log_path = out / "logs" / "run.log"
+            log_path.write_text("fixture capture (no AI request)\n", encoding="utf-8")
+            base_facts = dict(output_dir=out, log_path=log_path)
+
+            def step(name, status, **facts):
+                callback(dict(kind="step", step=name, status=status,
+                              started_at=time.time() - 0.4, ended_at=time.time(),
+                              duration_s=0.4, **facts, **base_facts))
+
+            callback(dict(kind="stage", stage="stage1", **base_facts))
+            step("read", "done", title=titles.get(key, key), heading_count=2,
+                 image_count=0, code_file_count=0, warnings=[])
+            callback(dict(kind="master_prompt",
+                          text=f"Master prompt đã kiểm tra cho {titles.get(key, key)}.",
+                          **base_facts))
+            step("prompt", "done", prompt_version="9", chars=21720,
+                 layers=["teaching", "editorial", "core_rules", "profile:coding", "contract"])
+            callback(dict(kind="stage", stage="stage2", **base_facts))
+            step("generate", "running", attempt=0)
+            if behavior != "fail" and behavior != "hold":
+                time.sleep(0.15)
+            if behavior == "fail":
+                step("generate", "done", attempt=0, request_sent=True,
+                     tokens={"input": 30675, "output": 20504, "reasoning": 16621},
+                     tokens_reported=True)
+                error = "block[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate"
+                step("validate", "failed", message=error, block_count=0, warnings=[],
+                     summaries_kept=0, summaries_dropped=0,
+                     output_states={"known_empty": 0, "unknown": 0})
+                summary = {"status": "failed", "stage": "stage2", "prompt_version": "9",
+                           "title": titles.get(key, key),
+                           "requested_model": "opencode-go/deepseek-v4.1-flash",
+                           "pipeline_requests": 1, "ai_requests": 1,
+                           "context_window": 1000000, "fix_rounds": 0,
+                           "warnings": [], "validation_errors": [error],
+                           "tokens": {}, "tokens_reported": False,
+                           "cost_reported": False, "events": []}
+                (out / "attempt0.raw.txt").write_text(
+                    "<<<BLOCKS\n{\"blocks\": []}\nBLOCKS>>>", encoding="utf-8")
+                (out / "meta.json").write_text(json.dumps({
+                    "mode": "file", "lessons": [Path(path).name],
+                    "title": titles.get(key, key),
+                    "lesson": Path(path).name}), encoding="utf-8")
+                (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False),
+                                                  encoding="utf-8")
+                callback(dict(kind="error", stage="stage2",
+                              message="Review gate failed after 0 fix rounds.\n" + error,
+                              validation_errors=[error], summary=summary, **base_facts))
+                raise RuntimeError("Review gate failed after 0 fix rounds.")
+            if behavior == "hold":
+                hold = holds.get(key)
+                while hold is None or not hold.wait(0.01):
+                    cancellation.check()
+            step("generate", "done", attempt=0, request_sent=True,
+                 tokens={"input": 16720, "output": 1857, "reasoning": 265},
+                 tokens_reported=True)
+            step("validate", "done", block_count=16, warnings=[], summaries_kept=0,
+                 summaries_dropped=6, output_states={"known_empty": 0, "unknown": 1})
+            callback(dict(kind="step", step="diagrams", status="running", **base_facts))
+            callback(dict(kind="step", step="diagrams", status="done",
+                          embedded=1, tikz=0, degraded=0, **base_facts))
+            pdf = out / "lesson.pdf"
+            shutil.copyfile(previews[key], pdf)
+            callback(dict(kind="step", step="render", status="done", page_count=2,
+                          latex_errors=0, pdf_path=str(pdf), **base_facts))
+            summary = {"status": "done", "stage": "done", "prompt_version": "9",
+                       "title": titles.get(key, key),
+                       "requested_model": "opencode-go/deepseek-v4.1-flash",
+                       "pipeline_requests": 1, "ai_requests": 1,
+                       "context_window": 1000000, "fix_rounds": 0,
+                       "warnings": [], "validation_errors": [],
+                       "tokens": {"input": 16720, "output": 1857, "reasoning": 265},
+                       "tokens_reported": True, "reported_cost": None,
+                       "cost_reported": False, "elapsed_s": 1.2,
+                       "events": [], "source_verified": True}
+            (out / "meta.json").write_text(json.dumps({
+                "mode": "file", "lessons": [Path(path).name],
+                "lesson": Path(path).name}), encoding="utf-8")
+            (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False),
+                                              encoding="utf-8")
+            callback(dict(kind="done", pdf_path=pdf, summary=summary, **base_facts))
+            return [pdf]
+
+        return fake
+
+    # 1) Run view with three jobs in different states (done / failed / running).
+    hold = threading.Event()
+    fake = make_fake({"gpio": "done", "timer": "fail", "uart": "hold"}, {"uart": hold})
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=fake):
+        controller.startMany([lessons["gpio"], lessons["timer"], lessons["uart"]])
+        wait_until(lambda: any(j["status"] == "done" for j in controller.jobs)
+                   and any(j["status"] == "failed" for j in controller.jobs)
+                   and any(j["active"] for j in controller.jobs), 10000)
+        QTest.qWait(350)
+        grab(window, "run-3-jobs-light.png", OUT_BATCH)
+        controller.toggleTheme()
+        QTest.qWait(250)
+        grab(window, "run-3-jobs-dark.png", OUT_BATCH)
+        controller.toggleTheme()
+        QTest.qWait(200)
+        run_job = next(j for j in controller.jobs if j["active"])
+        controller.cancelJob(run_job["id"])
+        wait_until(lambda: not controller.busy, 10000)
+        wait_until(lambda: controller.allJobsFinished, 5000)
+        QTest.qWait(250)
+
+    # 2) All-finished summary: two PDFs ready and one failed with both actions.
+    fake = make_fake({"gpio": "done", "timer": "done", "uart": "fail"})
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=fake):
+        controller.startMany([lessons["gpio"], lessons["timer"], lessons["uart"]])
+        wait_until(lambda: controller.allJobsFinished, 15000)
+        wait_until(lambda: controller.mainView == "Run", 5000)
+        QTest.qWait(350)
+        grab(window, "summary-all-finished-light.png", OUT_BATCH)
+        controller.toggleTheme()
+        QTest.qWait(250)
+        grab(window, "summary-all-finished-dark.png", OUT_BATCH)
+        controller.toggleTheme()
+        QTest.qWait(200)
+
+    # 3) Failed-run buttons with the new two-action copy and plain error.
+    fail_fake = make_fake({"gpio": "fail"})
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=fail_fake):
+        controller.start(lessons["gpio"])
+        wait_until(lambda: not controller.busy, 10000)
+        wait_until(lambda: controller.stateName == "Failed", 3000)
+        wait_until(lambda: controller.mainView == "Run", 3000)
+        QTest.qWait(300)
+        grab(window, "failed-run-buttons-light.png", OUT_BATCH)
+        controller.toggleTheme()
+        QTest.qWait(250)
+        grab(window, "failed-run-buttons-dark.png", OUT_BATCH)
+        controller.toggleTheme()
+        QTest.qWait(200)
+
+    # Fresh window/controller so checklist and Home have a clean idle state.
+    wait_until(lambda: not controller._loaders, 10000)
+    controller.shutdown()
+    window.close()
+    QTest.qWait(300)
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    controller.setOutputRoot(str(out_root))
+    controller.setShowMascot(True)
+    controller.setReducedMotion(True)
+    window.resetWorkspace()
+    if controller.property("dark"):
+        controller.toggleTheme()
+    wait_until(lambda: len(controller.history) >= 3, 8000)
+    wait_until(lambda: not controller._loaders, 10000)
+    QTest.qWait(250)
+
+    # 4) Folder checklist with detected lessons (all checked).
+    course = base / "course"
+    for key, title in titles.items():
+        folder = course / key
+        folder.mkdir(parents=True)
+        (folder / "lesson.md").write_text(
+            f"# {title}\n\n## Khái niệm\n\nNội dung.\n", encoding="utf-8")
+    controller.showHome()
+    controller.selectFolder(str(course))
+    wait_until(lambda: window.findChild(object, "checklistDialog").property("opened") is True, 3000)
+    QTest.qWait(350)
+    grab(window, "folder-checklist-light.png", OUT_BATCH)
+    controller.toggleTheme()
+    QTest.qWait(250)
+    grab(window, "folder-checklist-dark.png", OUT_BATCH)
+    controller.toggleTheme()
+    QTest.qWait(200)
+    controller.closeChecklist()
+    QTest.qWait(150)
+
+    # 5) Home cards with the neutral trash delete control.
+    controller.setPath("")
+    controller.showHome()
+    wait_until(lambda: len(controller.history) >= 3, 8000)
+    wait_until(lambda: not controller._loaders, 10000)
+    QTest.qWait(600)
+    grab(window, "home-delete-light.png", OUT_BATCH)
+    controller.toggleTheme()
+    QTest.qWait(250)
+    grab(window, "home-delete-dark.png", OUT_BATCH)
+    controller.shutdown()
+    window.close()
+    temp.cleanup()
+
+
 def main():
     temp = tempfile.TemporaryDirectory()
     app = QGuiApplication(sys.argv)
@@ -858,5 +1124,7 @@ if __name__ == "__main__":
         capture_trash()
     elif "--revalidate" in sys.argv:
         capture_revalidate()
+    elif "--batch" in sys.argv:
+        capture_batch()
     else:
         main()

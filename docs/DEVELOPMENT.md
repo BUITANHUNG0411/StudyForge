@@ -131,11 +131,12 @@ qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml
 .venv/bin/python desktop/capture.py   # screenshots -> docs/screenshots/desktop/
 .venv/bin/python desktop/capture.py --run-view   # Run/Read evidence -> docs/screenshots/run-view/
 .venv/bin/python desktop/capture.py --quality    # offline fixture replays + Read quality evidence -> docs/screenshots/quality/
+.venv/bin/python desktop/capture.py --batch      # multi-lesson jobs/checklist/summary/failed/Home evidence -> docs/screenshots/batch/
 .venv/bin/python .opencode/skills/studyforge-pdf-quality/scripts/pdf_audit.py <lesson.pdf> \
   --blocks <blocks.json> --source <lesson.md>   # JSON report, non-zero on failure
 ```
 
-Tests are offline/mocked-provider; renderer and desktop tests use the real TeX, fonts, `bwrap`, `prlimit` and Qt packages. The recorded-provider test drives the real pipeline and renderer through the desktop worker without a live AI request. Production screenshots are captured offscreen in light/dark themes at wide and narrow sizes with a recorded block list; Home and Read main-view evidence lives in [docs/screenshots/main-view](docs/screenshots/main-view), Phase B run-state and Read-status evidence lives in [docs/screenshots/run-view](docs/screenshots/run-view) (`*-v2.png` and `contact-sheet-v2.png`, v1 kept), and older desktop/mascot/PDF evidence is preserved under [docs/screenshots](docs/screenshots). PDF v4 review evidence lives under [docs/screenshots/v4](docs/screenshots/v4).
+Tests are offline/mocked-provider; renderer and desktop tests use the real TeX, fonts, `bwrap`, `prlimit` and Qt packages. The recorded-provider test drives the real pipeline and renderer through the desktop worker without a live AI request. Production screenshots are captured offscreen in light/dark themes at wide and narrow sizes with a recorded block list; Home and Read main-view evidence lives in [docs/screenshots/main-view](docs/screenshots/main-view), Phase B run-state and Read-status evidence lives in [docs/screenshots/run-view](docs/screenshots/run-view) (`*-v2.png` and `contact-sheet-v2.png`, v1 kept), multi-lesson batch evidence lives under [docs/screenshots/batch](docs/screenshots/batch), and older desktop/mascot/PDF evidence is preserved under [docs/screenshots](docs/screenshots). PDF v4 review evidence lives under [docs/screenshots/v4](docs/screenshots/v4).
 
 ## Current pipeline behavior
 

@@ -38,6 +38,12 @@ Module {
         Property { name: "errorText"; type: "QString"; isReadonly: true; read: "errorText"; notify: "errorChanged" }
         Property { name: "errorKind"; type: "QString"; isReadonly: true; read: "errorKind"; notify: "errorChanged" }
         Property { name: "plainError"; type: "QString"; isReadonly: true; read: "plainError"; notify: "errorChanged" }
+        Property { name: "plainValidationError"; type: "QString"; isReadonly: true; read: "plainValidationError"; notify: "errorChanged" }
+        Property { name: "jobs"; type: "QVariantList"; isReadonly: true; read: "jobs"; notify: "jobsChanged" }
+        Property { name: "selectedJobId"; type: "int"; isReadonly: true; read: "selectedJobId"; notify: "jobsChanged" }
+        Property { name: "jobsOverallText"; type: "QString"; isReadonly: true; read: "jobsOverallText"; notify: "jobsChanged" }
+        Property { name: "allJobsFinished"; type: "bool"; isReadonly: true; read: "allJobsFinished"; notify: "jobsChanged" }
+        Property { name: "checklist"; type: "QVariantList"; isReadonly: true; read: "checklist"; notify: "checklistChanged" }
         Property { name: "logPath"; type: "QString"; isReadonly: true; read: "logPath"; notify: "logPathChanged" }
         Property { name: "outputRoot"; type: "QString"; isReadonly: true; read: "outputRoot"; notify: "outputRootChanged" }
         Property { name: "outputDir"; type: "QString"; isReadonly: true; read: "outputDir"; notify: "outputDirChanged" }
@@ -95,6 +101,8 @@ Module {
         Signal { name: "eventLogChanged" }
         Signal { name: "qualityChanged" }
         Signal { name: "qualityStateChanged" }
+        Signal { name: "jobsChanged" }
+        Signal { name: "checklistChanged" }
         Signal { name: "closeReady" }
         Method { name: "toggleTheme"; type: "void" }
         Method { name: "setShowMascot"; type: "void"; Parameter { name: "shown"; type: "bool" } }
@@ -105,6 +113,22 @@ Module {
         Method { name: "run"; type: "void" }
         Method { name: "retry"; type: "void" }
         Method { name: "start"; type: "void"; Parameter { name: "path"; type: "string" } }
+        Method { name: "startMany"; type: "void"; Parameter { name: "paths"; type: "QVariantList" } }
+        Method { name: "selectFolder"; type: "void"; Parameter { name: "path"; type: "string" } }
+        Method { name: "selectPaths"; type: "void"; Parameter { name: "paths"; type: "QVariantList" } }
+        Method {
+            name: "setChecklistChecked"
+            type: "void"
+            Parameter { name: "index"; type: "int" }
+            Parameter { name: "checked"; type: "bool" }
+        }
+        Method { name: "closeChecklist"; type: "void" }
+        Method { name: "startChecklist"; type: "void" }
+        Method { name: "retryJob"; type: "void"; Parameter { name: "job_id"; type: "int" } }
+        Method { name: "revalidateJob"; type: "void"; Parameter { name: "job_id"; type: "int" } }
+        Method { name: "cancelJob"; type: "void"; Parameter { name: "job_id"; type: "int" } }
+        Method { name: "selectJob"; type: "void"; Parameter { name: "job_id"; type: "int" } }
+        Method { name: "openJobPdf"; type: "void"; Parameter { name: "job_id"; type: "int" } }
         Method { name: "cancel"; type: "void" }
         Method { name: "requestClose"; type: "void" }
         Method { name: "openPdf"; type: "void" }

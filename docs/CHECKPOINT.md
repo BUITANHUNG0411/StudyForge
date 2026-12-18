@@ -1,5 +1,77 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Multi-lesson job queue, folder checklist, batch Run view and UI copy fixes — 18 December 2026 (base 4019037)
+
+- **Config + OpenCode concurrency check:** `config.toml` `[flow]` adds
+  `max_parallel_generate = 2` and `max_parallel_render = 1`. Inspected the
+  installed OpenCode CLI/state (v2.5.1, no live request): `opencode run` talks
+  to a shared background service (`~/.local/state/opencode/service.json`),
+  stores sessions in SQLite WAL (`~/.local/share/opencode/opencode.db` plus
+  `-wal`/`-shm`), and shares log/state/history/locks directories. The adapter
+  creates a unique temp cwd with its own `opencode.json` per process, a fresh
+  archived session per job (no `--session`/`--continue`), unique session ids
+  and reads the model cache read-only; no project/config/session file conflicts
+  exist across concurrent jobs, so only the existing pipeline steps are
+  semaphore-bounded (no extra serialization). SQLite WAL/service locks are
+  OpenCode's own concurrency handling; provider rate limits remain external
+  and were not tested live.
+- **Job queue (`desktop/controller.py`):** replaced the single worker with
+  per-lesson `_Job` records (`path`, `kind: generate | revalidate`, `status`,
+  run dir, events, summary) and independent `Worker` threads. `Worker` wraps
+  the existing pipeline steps with `generate` and `render` semaphores (AI step
+  releases before validate/render; diagrams+render holds the render slot; a
+  revalidate job reuses/skips generate and takes no generate slot; waiting
+  checks cancellation). Per-job failure/cancel isolation, duplicate active path
+  rejection, per-job cancel (`cancelJob`), cancel-all (`cancel`), retry/rewrite
+  and revalidate job slots, explicit `openJobPdf` (no automatic PDF opening for
+  multi-job batches), rerun-directory isolation, aggregate lifecycle/active
+  step for mascot (generating while any job runs, failed only when all
+  finished and any failed, done when all done), and selected-job mirror
+  updates that preserve single-lesson behavior. `shutdown`/close cancels and
+  waits workers/loaders safely.
+- **Choosing many lessons + checklist (`Main.qml`, `controller.py`,
+  `strings.py`):** file dialog accepts multiple `.md` files
+  (`FileDialog.OpenFiles`), multi-file drag-drop uses `selectPaths`, and
+  **Chọn thư mục…** calls `selectFolder` which detects nested lessons and opens
+  a modal checklist (title + path, all checked, toggle/select all/clear all,
+  start selected) when more than one lesson is found; single-lesson folders
+  keep the existing folder-path mode. All new strings live in
+  `desktop/strings.py`.
+- **Batch Run UI (`RunView.qml`, `HomeView.qml`, `Theme.qml` usage):** compact
+  top job list with title, current step, `Theme.stateTone` tone dot, elapsed
+  time, selected border and per-job cancel; selecting a job swaps the detailed
+  timeline/log/prompt; aggregate progress line (`N/M xong · K lỗi`); header
+  copy (`Huỷ`/`Huỷ tất cả`); all-finished multi-job summary card with **Mở
+  PDF** links and **Kiểm tra lại** / **Viết lại bằng AI** per failed job; no
+  auto-open for batches. Single runs keep one job card and old auto-open Read
+  behavior. Failed-run copy now explains **Kiểm tra lại** (useful after app
+  updates, no AI request) and **Viết lại bằng AI** (one new request), shows the
+  first validation error in plain Vietnamese next to the buttons
+  (`plainValidationError` mapping in `strings.py`), and Home cards use a small
+  neutral trash glyph (`IconButton` `trash`) instead of a red text button; red
+  remains only on the confirmation dialog action.
+- **Tests + verification:** added `tests/test_jobs.py` (6 queue tests: N=5
+  bounded generate/render limits with overlap, per-job failure isolation +
+  aggregate state/plain error, per-job cancel and cancel-all, duplicate path
+  rejection, folder checklist/single-folder/multi-path, real recorded-pipeline
+  generate=1 request / revalidate=0 requests with distinct run dirs) and 3
+  `BatchDesktop` QML tests (folder checklist untick/start, 3-job Run view
+  selection/summary/mascot/open-PDF, neutral Home trash control), plus updated
+  failed-run copy assertions. `compileall` passed; `pipeline.doctor` 20/20 OK;
+  `qmllint -I desktop/qml ...Main/RunView/HomeView/IconButton.qml` clean; full
+  offline suite once: **175 tests OK**. Offscreen light/dark screenshots
+  committed under `docs/screenshots/batch/`
+  (`run-3-jobs-{light,dark}.png`, `folder-checklist-{light,dark}.png`,
+  `summary-all-finished-{light,dark}.png`,
+  `failed-run-buttons-{light,dark}.png`, `home-delete-{light,dark}.png`),
+  inspected natively (fixed header validation copy overlap, clock/thumbnails
+  and clean checklist/Home background). README updated for non-technical users
+  (batch workflow, one AI request per lesson, parallel setting); docs/ui.md,
+  DEVELOPMENT, UI rules/design updated. No live AI request was made. Remaining
+  limits: real concurrent OpenCode/provider rate-limit behavior and physical KDE
+  Wayland dialog/drop/scaling checks were not verified; offscreen screenshots
+  prove layout/state only.
+
 ## Saved-response re-check, source metadata, whitespace repair and layout polish — 18 December 2026 (base c47005c)
 
 - **Shared validation (`pipeline/stages.py`):** `validate_response(text, md_text,

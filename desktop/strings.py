@@ -30,6 +30,31 @@ STRINGS = {
         "themeToLight": "Chuyển sang giao diện sáng",
         "lessonPathPlaceholder": "Thả hoặc chọn tệp .md / thư mục bài học",
         "lessonPathAccessible": "Đường dẫn bài học",
+        "selectLessonsTitle": "Chọn nhiều bài học Markdown",
+        "checklistTitle": "Chọn bài để rèn",
+        "checklistHint": "Bỏ dấu chọn những bài bạn không muốn rèn. Mỗi bài dùng đúng một yêu cầu AI.",
+        "checklistCheckedCount": "Đã chọn {selected}/{total} bài",
+        "checklistStart": "Rèn các bài đã chọn",
+        "checklistSelectAll": "Chọn tất cả",
+        "checklistClearAll": "Bỏ chọn tất cả",
+        "checklistAccessible": "Chọn bài {title}",
+        "checklistNoSelection": "Hãy chọn ít nhất một bài.",
+        "cancelAll": "Huỷ tất cả",
+        "cancelJobAccessible": "Huỷ bài {title}",
+        "jobsOverall": "{done}/{total} xong",
+        "jobsOverallErrors": " · {n} lỗi",
+        "jobsOverallCancelled": " · {n} đã huỷ",
+        "jobQueued": "Đang chờ",
+        "jobStatus": "Trạng thái",
+        "jobSelectAccessible": "Xem chi tiết bài {title}",
+        "batchSummaryTitle": "Đã rèn xong {total} bài",
+        "batchSummaryCounts": "{done} bài xong · {failed} lỗi · {cancelled} đã huỷ",
+        "batchOpenPdf": "Mở PDF",
+        "batchOpenPdfAccessible": "Mở PDF của {title}",
+        "batchRevalidate": "Kiểm tra lại",
+        "batchRetry": "Viết lại bằng AI",
+        "batchSummaryHint": "Bấm Mở PDF để đọc từng bài; bài lỗi có thể kiểm tra lại hoặc viết lại bằng AI.",
+        "jobPDFMissing": "Chưa có PDF",
         # Run chip / lifecycle labels
         "stateFailed": "Thất bại",
         "stateCancelled": "Đã huỷ",
@@ -134,7 +159,7 @@ STRINGS = {
         "dropAccessible": "Thả hoặc chọn bài học",
         "dropActiveTitle": "Thả để chọn bài học",
         "dropTitle": "Thả bài học vào đây",
-        "dropHint": "Tệp .md hoặc thư mục bài học, hoặc bấm để chọn",
+        "dropHint": "Tệp .md hoặc thư mục bài học (có thể chọn nhiều tệp), hoặc bấm để chọn",
         "stepChooseTitle": "Chọn bài",
         "stepChooseDetail": "Tệp .md hoặc thư mục",
         "stepForgeTitle": "Rèn",
@@ -149,15 +174,26 @@ STRINGS = {
         "revalidateUnverifiedSource": "Không thể xác minh bài học nguồn chưa thay đổi; đang dùng tệp nguồn hiện có.",
         "revalidateMissingRun": "Không tìm thấy thư mục lần chạy để kiểm tra lại.",
         "stepGenerateReused": "Dùng lại phản hồi AI đã lưu (không tốn lượt AI)",
-        "cancelledMessage": "Đã huỷ lần chạy. Bắt đầu lại sẽ dùng một yêu cầu AI mới.",
-        "failureFormat": "AI trả lời không đúng định dạng. Thử lại sẽ dùng một yêu cầu AI mới.",
-        "failureValidation": "Nội dung AI viết chưa vượt qua kiểm tra. Thử lại sẽ dùng một yêu cầu AI mới.",
-        "failureRender": "Không thể dàn trang PDF. Thử lại sẽ dùng một yêu cầu AI mới.",
-        "failureAuth": "OpenCode chưa đăng nhập. Thử lại sau khi đăng nhập sẽ dùng một yêu cầu AI mới.",
-        "failureDoctor": "Môi trường chưa đủ điều kiện để rèn. Xem Chi tiết rồi thử lại; thử lại sẽ dùng một yêu cầu AI mới.",
-        "failureGeneration": "Không thể tạo nội dung bằng AI. Thử lại sẽ dùng một yêu cầu AI mới.",
-        "failureCancelled": "Đã huỷ lần chạy. Bắt đầu lại sẽ dùng một yêu cầu AI mới.",
-        "failureUnknown": "Lần rèn chưa thành công. Thử lại sẽ dùng một yêu cầu AI mới.",
+        "failedActionsHint": "“Kiểm tra lại” hữu ích sau khi ứng dụng được cập nhật và không tốn yêu cầu AI; “Viết lại bằng AI” gửi một yêu cầu AI mới.",
+        "cancelledMessage": "Đã huỷ lần chạy.",
+        "failureFormat": "AI trả lời không đúng định dạng.",
+        "failureValidation": "Nội dung AI viết chưa vượt qua kiểm tra.",
+        "failureRender": "Không thể dàn trang PDF.",
+        "failureAuth": "OpenCode chưa đăng nhập.",
+        "failureDoctor": "Môi trường chưa đủ điều kiện để rèn. Xem Chi tiết.",
+        "failureGeneration": "Không thể tạo nội dung bằng AI.",
+        "failureCancelled": "Đã huỷ lần chạy.",
+        "failureUnknown": "Lần rèn chưa thành công.",
+        "plainValidationLanguage": "Nội dung bị dịch sang ngôn ngữ khác thay vì giữ nguyên ngôn ngữ bài học.",
+        "plainValidationCode": "Khối mã không chép đúng nguyên văn từ bài học.",
+        "plainValidationTerminal": "Khối lệnh không khớp nguyên văn với bài học.",
+        "plainValidationFormat": "Phản hồi AI không đúng định dạng quy định.",
+        "plainValidationTable": "Bảng có số cột không khớp với hàng tiêu đề.",
+        "plainValidationMissing": "Một khối nội dung thiếu trường bắt buộc.",
+        "plainValidationId": "Một khối có mã định danh bị thiếu hoặc bị trùng.",
+        "plainValidationDiagram": "Sơ đồ hoặc hình ảnh trong bài chưa hợp lệ.",
+        "plainValidationHeading": "Tiêu đề khối không khớp hoặc sai thứ tự so với bài học.",
+        "plainValidationGeneric": "Một khối nội dung chưa vượt qua bước kiểm tra; xem Chi tiết để biết thêm.",
         "errorKindDoctor": "Kiểm tra môi trường thất bại (doctor)",
         "errorKindInput": "Lỗi đầu vào",
         "errorKindValidation": "Nội dung sinh ra không vượt qua kiểm tra",
@@ -351,6 +387,34 @@ def t(key, **values):
         return template.format(**values)
     except (KeyError, ValueError, IndexError):
         return template
+
+
+def plain_validation_error(errors):
+    """Short plain-Vietnamese explanation for the first validation error."""
+    if not errors:
+        return ""
+    first = str(errors[0] or "").lower()
+    if not first.strip():
+        return ""
+    if "language" in first or "translate" in first:
+        return t("plainValidationLanguage")
+    if "code is not verbatim" in first or "code block" in first and "verbatim" in first:
+        return t("plainValidationCode")
+    if "terminal" in first and ("verbatim" in first or "source" in first):
+        return t("plainValidationTerminal")
+    if any(token in first for token in ("parse error", "expecting", "json", "decode", "<<<blocks", "top level must")):
+        return t("plainValidationFormat")
+    if "row length differs" in first or "table cells" in first:
+        return t("plainValidationTable")
+    if "missing or empty field" in first:
+        return t("plainValidationMissing")
+    if "duplicate" in first or "id missing" in first:
+        return t("plainValidationId")
+    if "diagram" in first or "asset_path" in first or "tikz" in first:
+        return t("plainValidationDiagram")
+    if "heading" in first or "title" in first or "out of source" in first:
+        return t("plainValidationHeading")
+    return t("plainValidationGeneric")
 
 
 def quality_item_text(item):

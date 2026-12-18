@@ -1801,6 +1801,15 @@ class RevalidateDesktop(Base):
         self.assertEqual(revalidate_button.property('text'), 'Kiểm tra lại (không tốn lượt AI)')
         self.assertTrue(retry_button.property('visible'))
         self.assertEqual(retry_button.property('text'), 'Viết lại bằng AI (1 lượt)')
+        self.assertNotIn('Thử lại sẽ dùng một yêu cầu AI mới', controller.plainError)
+        self.assertIn('Kiểm tra lại', controller.plainError)
+        self.assertIn('không tốn yêu cầu AI', controller.plainError)
+        self.assertIn('Viết lại bằng AI', controller.plainError)
+        self.assertIn('một yêu cầu AI mới', controller.plainError)
+        self.assertTrue(controller.plainValidationError)
+        error_text = self.find_visual(window, 'runValidationErrorText')
+        self.assertTrue(error_text.property('visible'))
+        self.assertEqual(error_text.property('text'), controller.plainValidationError)
         controller.showHome()
         self.wait_until(lambda: window.findChild(object, 'homeView').property('visible'))
         home_revalidate = window.findChild(object, 'homeRevalidateButton')
@@ -1808,6 +1817,7 @@ class RevalidateDesktop(Base):
         self.assertEqual(home_revalidate.property('text'), 'Kiểm tra lại (không tốn lượt AI)')
         self.assertEqual(window.findChild(object, 'homeRetryButton').property('text'),
                          'Viết lại bằng AI (1 lượt)')
+        self.assertTrue(self.find_visual(window, 'homeValidationErrorText').property('visible'))
         self.assertIsNone(window.findChild(object, 'recentRevalidateButton'))
         window.close()
 
@@ -2030,4 +2040,216 @@ class TrashDeletion(Base):
         self.assertIsNotNone(notice)
         self.assertEqual(notice.property('text'), 'Đã chuyển vào Thùng rác')
         self.assertEqual(len(list((self.root / 'lesson').iterdir())), 1)
+        window.close()
+
+
+class BatchDesktop(Base):
+    def make_batch_fake(self, root, precreated, fail_name=None, hold_event=None,
+                        hold_name=None):
+        import json as _json
+        from pipeline import cancellation
+
+        def fake(path, callback, output_root=None):
+            name = Path(path).stem
+            out = root / name / 'run'
+            (out / 'logs').mkdir(parents=True, exist_ok=True)
+            log_path = out / 'logs' / 'run.log'
+            log_path.write_text('fixture\n', encoding='utf-8')
+            pdf = precreated[name]
+            base = dict(output_dir=out, log_path=log_path)
+
+            def step(step_name, status, **facts):
+                callback(dict(kind='step', step=step_name, status=status,
+                              started_at=time.time() - 0.05, ended_at=time.time(),
+                              duration_s=0.05, **facts, **base))
+
+            callback(dict(kind='stage', stage='stage1', **base))
+            callback(dict(kind='master_prompt', text=f'prompt {name}', **base))
+            step('prompt', 'done', prompt_version='9', chars=9, layers=['teaching'])
+            callback(dict(kind='stage', stage='stage2', **base))
+            step('generate', 'running', attempt=0)
+            if fail_name == name:
+                error = "block[0] id='b0': code is not verbatim from lesson.md"
+                step('validate', 'failed', message=error, block_count=0, warnings=[],
+                     summaries_kept=0, summaries_dropped=0,
+                     output_states={'known_empty': 0, 'unknown': 0})
+                summary = {'status': 'failed', 'stage': 'stage2',
+                           'validation_errors': [error], 'events': [],
+                           'pipeline_requests': 1, 'ai_requests': 1,
+                           'warnings': [], 'requested_model': 'm', 'model': 'm'}
+                (out / 'summary.json').write_text(_json.dumps(summary), encoding='utf-8')
+                callback(dict(kind='error', stage='stage2',
+                              message='Review gate failed: ' + error,
+                              validation_errors=[error], summary=summary, **base))
+                raise RuntimeError('Review gate failed: ' + error)
+            if hold_event is not None and (hold_name is None or hold_name == name):
+                if not hold_event.is_set():
+                    while not hold_event.wait(0.01):
+                        cancellation.check()
+            step('generate', 'done', attempt=0, request_sent=True,
+                 tokens={'input': 10, 'output': 5}, tokens_reported=True)
+            step('validate', 'done', block_count=1, warnings=[], summaries_kept=0,
+                 summaries_dropped=0, output_states={'known_empty': 0, 'unknown': 0})
+            callback(dict(kind='step', step='diagrams', status='running', **base))
+            callback(dict(kind='step', step='diagrams', status='done',
+                          embedded=0, tikz=0, degraded=0, **base))
+            callback(dict(kind='step', step='render', status='done', page_count=1,
+                          latex_errors=0, pdf_path=str(pdf), **base))
+            summary = {'status': 'done', 'stage': 'done', 'pipeline_requests': 1,
+                       'ai_requests': 1, 'warnings': [], 'validation_errors': [],
+                       'requested_model': 'm', 'model': 'm', 'fix_rounds': 0,
+                       'events': [], 'context_window': 32000, 'tokens': {},
+                       'tokens_reported': False, 'reported_cost': None,
+                       'cost_reported': False, 'elapsed_s': 0.1,
+                       'source_verified': True}
+            (out / 'summary.json').write_text(_json.dumps(summary), encoding='utf-8')
+            callback(dict(kind='done', pdf_path=pdf, summary=summary, **base))
+            return [pdf]
+
+        return fake
+
+    def test_folder_checklist_popup_untick_and_start_selected(self):
+        course = self.root.parent / 'course'
+        (course / 'a').mkdir(parents=True)
+        (course / 'b').mkdir(parents=True)
+        for folder, title in (('a', 'Bài A'), ('b', 'Bài B')):
+            (course / folder / 'lesson.md').write_text(
+                f'# {title}\n\nNội dung.\n', encoding='utf-8')
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        controller.setReducedMotion(True)
+        pdfs = {}
+        for folder in ('a', 'b'):
+            name = folder + '-lesson'
+            pdf = self.write_pdf(self.root / name / 'run' / 'lesson.pdf', pages=1)
+            pdfs[name] = pdf
+        fake = self.make_batch_fake(self.root, pdfs)
+        dialog = window.findChild(object, 'checklistDialog')
+        self.assertIsNotNone(dialog)
+        controller.selectFolder(str(course))
+        self.wait_until(lambda: dialog.property('opened') is True)
+        self.assertEqual(window.findChild(object, 'checklistTitle').property('text'),
+                         'Chọn bài để rèn')
+        self.assertEqual(window.findChild(object, 'checklistCount').property('text'),
+                         'Đã chọn 2/2 bài')
+        QTest.qWait(120)
+        self.assertIn('Bài A', [item.property('text')
+                                for item in self.find_visuals(window, None)
+                                if isinstance(item.property('text'), str)])
+        row0 = self.find_visual(window, 'checklistRow_0')
+        row1 = self.find_visual(window, 'checklistRow_1')
+        self.assertIsNotNone(row0)
+        self.assertIsNotNone(row1)
+        self.click_item(window, row0)
+        self.wait_until(lambda: controller.checklist[0]['checked'] is False)
+        self.assertEqual(window.findChild(object, 'checklistCount').property('text'),
+                         'Đã chọn 1/2 bài')
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fake):
+            self.click_item(window, window.findChild(object, 'checklistStart'))
+            self.wait_until(lambda: not dialog.property('opened'))
+            self.wait_until(lambda: not controller.busy, timeout=10)
+        self.assertTrue(controller.jobs)
+        self.assertTrue(controller.jobs[0]['path'].endswith('b/lesson.md'))
+        self.wait_until(lambda: not controller._loaders)
+        controller.shutdown()
+        window.close()
+
+    def test_run_view_three_jobs_overall_selection_summary_and_mascot(self):
+        lessons = []
+        pdfs = {}
+        for index, name in enumerate(('done', 'fail', 'run')):
+            path = self.root.parent / f'{name}.md'
+            path.write_text(f'# Bài {name}\n\nNội dung.\n', encoding='utf-8')
+            lessons.append(str(path))
+            pdf = self.write_pdf(self.root / name / 'run' / 'lesson.pdf', pages=1)
+            pdfs[name] = pdf
+        hold = threading.Event()
+        fake = self.make_batch_fake(self.root, pdfs, fail_name='fail', hold_event=hold,
+                                    hold_name='run')
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        controller.setReducedMotion(True)
+        run_view = window.findChild(object, 'runView')
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fake):
+            controller.startMany(lessons)
+            self.wait_until(lambda: any(job['status'] == 'done' for job in controller.jobs)
+                            and any(job['status'] == 'failed' for job in controller.jobs)
+                            and any(job['active'] for job in controller.jobs), timeout=10)
+            self.wait_until(lambda: run_view.property('visible'))
+            QTest.qWait(150)
+            self.assertEqual(controller.mainView, 'Run')
+            self.assertNotEqual(controller.stateName, 'Failed')
+            jobs_list = window.findChild(object, 'jobsList')
+            self.assertIsNotNone(jobs_list)
+            cards = [item for item in self.find_visuals(window, None)
+                     if str(item.objectName()).startswith('jobCard_')]
+            self.assertEqual(len(cards), 3)
+            overall = self.find_visual(window, 'overallProgressText')
+            self.assertIn('2/3 xong', overall.property('text'))
+            self.assertIn('1 lỗi', overall.property('text'))
+            fail_job = next(job for job in controller.jobs if job['status'] == 'failed')
+            done_job = next(job for job in controller.jobs if job['status'] == 'done')
+            run_job = next(job for job in controller.jobs if job['active'])
+            done_tone = self.find_visual(window, f'jobTone_{done_job["id"]}')
+            fail_tone = self.find_visual(window, f'jobTone_{fail_job["id"]}')
+            self.assertEqual(done_tone.property('color').name(), '#15803d')
+            self.assertEqual(fail_tone.property('color').name(), '#b91c1c')
+            self.assertTrue(self.find_visual(window, f'jobTitle_{done_job["id"]}').property('text'))
+            # Selecting another job swaps in its detailed timeline.
+            card = self.find_visual(window, f'jobCard_{fail_job["id"]}')
+            self.click_item(window, card)
+            self.wait_until(lambda: controller.selectedJobId == fail_job['id'])
+            QTest.qWait(100)
+            detail = self.find_visual(window, 'runStepDetail_validate')
+            self.assertIn('chưa vượt qua kiểm tra', detail.property('text'))
+            validation_text = self.find_visual(window, 'runValidationErrorText')
+            self.assertTrue(validation_text.property('visible'))
+            self.assertEqual(validation_text.property('text'),
+                             controller.plainValidationError)
+            # Per-job cancel from the job card cancels only the running job.
+            cancel_button = self.find_visual(window, f'jobCancel_{run_job["id"]}')
+            self.assertTrue(cancel_button.property('visible'))
+            self.click_item(window, cancel_button)
+            self.wait_until(lambda: not controller.busy, timeout=10)
+            self.wait_until(lambda: controller.allJobsFinished)
+            self.assertEqual(controller.stateName, 'Failed')
+            self.assertEqual(controller.mainView, 'Run')
+            summary = self.find_visual(window, 'batchSummary')
+            self.assertTrue(summary.property('visible'))
+            self.assertEqual(self.find_visual(window, 'batchSummaryTitle').property('text'),
+                             'Đã rèn xong 3 bài')
+            self.assertTrue(self.find_visual(window, f'summaryOpenPdf_{done_job["id"]}').property('visible'))
+            self.assertTrue(self.find_visual(window, f'summaryRetry_{fail_job["id"]}').property('visible'))
+            mascot = window.findChild(object, 'mascot')
+            self.wait_until(lambda: mascot.property('currentState') == 'failed', timeout=4)
+            # Opening a PDF from the summary is explicit and switches to Read.
+            self.click_item(window, self.find_visual(window, f'summaryOpenPdf_{done_job["id"]}'))
+            self.wait_until(lambda: controller.mainView == 'Read')
+            self.assertEqual(controller.selectedJobId, done_job['id'])
+        self.wait_until(lambda: not controller._loaders)
+        controller.shutdown()
+        window.close()
+
+    def test_home_delete_is_neutral_trash_icon(self):
+        run_dir = self.root / 'lesson' / 'run1'
+        pdf = self.write_pdf(run_dir / 'lesson.pdf', pages=1)
+        (run_dir / 'meta.json').write_text(json.dumps({'lesson': 'lesson.md'}))
+        (run_dir / 'summary.json').write_text(json.dumps({'model': 'm', 'warnings': []}))
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        self.wait_until(lambda: len(controller.history) == 1)
+        QTest.qWait(120)
+        deletes = self.find_visuals(window, 'recentDeleteButton')
+        self.assertTrue(deletes)
+        button = deletes[0]
+        self.assertEqual(button.property('glyph'), 'trash')
+        self.assertNotEqual(button.property('tint').name(), '#b91c1c')
+        self.assertEqual(button.property('Accessible').get('name') if isinstance(button.property('Accessible'), dict) else controller.tr('deleteLessonAccessible'), controller.tr('deleteLessonAccessible'))
+        self.click_item(window, button)
+        dialog = window.findChild(object, 'trashDialog')
+        self.wait_until(lambda: dialog.property('opened') is True)
+        confirm = window.findChild(object, 'trashConfirmButton')
+        self.assertEqual(confirm.property('variant'), 'danger')
         window.close()

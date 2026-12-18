@@ -154,14 +154,17 @@ ApplicationWindow {
         anchors.fill: parent
         onDropped: function(drop) {
             if (sf.busy) return
-            if (drop.hasUrls && drop.urls.length === 1) sf.setPath(drop.urls[0].toString())
+            if (!drop.hasUrls || drop.urls.length === 0) return
+            if (drop.urls.length === 1) sf.setPath(drop.urls[0].toString())
+            else sf.selectPaths(drop.urls)
         }
     }
     FileDialog {
         id: filePicker
         title: win.tr("chooseLessonTitle")
+        fileMode: FileDialog.OpenFiles
         nameFilters: ["Markdown (*.md)"]
-        onAccepted: sf.setPath(selectedFile.toString())
+        onAccepted: sf.selectPaths(selectedFiles)
     }
     FileDialog {
         id: pdfPicker
@@ -172,7 +175,207 @@ ApplicationWindow {
     FolderDialog {
         id: folderPicker
         title: win.tr("chooseFolderTitle")
-        onAccepted: sf.setPath(selectedFolder.toString())
+        onAccepted: sf.selectFolder(selectedFolder.toString())
+    }
+    Connections {
+        target: sf
+        function onChecklistChanged() {
+            if (sf.checklist.length > 0) checklistDialog.open()
+            else checklistDialog.close()
+        }
+    }
+    Popup {
+        id: checklistDialog
+        objectName: "checklistDialog"
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(680, win.width - Theme.s6 * 2)
+        height: Math.min(560, win.height - Theme.s6 * 2)
+        padding: Theme.s5
+        closePolicy: Popup.CloseOnEscape
+        background: Rectangle {
+            color: Theme.surface
+            radius: Theme.rLg
+            border.width: 1
+            border.color: Theme.border
+        }
+        contentItem: ColumnLayout {
+            spacing: Theme.s3
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.s2
+                Text {
+                    objectName: "checklistTitle"
+                    text: win.tr("checklistTitle")
+                    color: Theme.textColor
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsTitle
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+                Text {
+                    objectName: "checklistCount"
+                    text: win.tr("checklistCheckedCount", {
+                        selected: sf.checklist.filter(function(item) { return item.checked }).length,
+                        total: sf.checklist.length
+                    })
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: win.tr("checklistHint")
+                color: Theme.textMuted
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsLabel
+                wrapMode: Text.Wrap
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: Theme.surfaceAlt
+                radius: Theme.rMd
+                border.width: 1
+                border.color: Theme.border
+                clip: true
+                Item {
+                    anchors.fill: parent
+                    anchors.margins: Theme.s2
+                    Flickable {
+                        id: checklistFlick
+                        anchors.fill: parent
+                        clip: true
+                        contentWidth: width
+                        contentHeight: checklistColumn.implicitHeight
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                        ColumnLayout {
+                            id: checklistColumn
+                            width: checklistFlick.width
+                            spacing: 0
+                            Repeater {
+                                model: sf.checklist
+                                delegate: ItemDelegate {
+                                    id: checklistRow
+                                    objectName: "checklistRow_" + index
+                                    required property var modelData
+                                    required property int index
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 48
+                                    padding: 0
+                                    hoverEnabled: true
+                                    Accessible.name: win.tr("checklistAccessible", {
+                                        title: checklistRow.modelData.title || ""
+                                    })
+                                    background: Rectangle {
+                                        radius: Theme.rSm
+                                        color: checklistRow.hovered ? Theme.surface
+                                               : checklistRow.modelData.checked ? Theme.surface
+                                               : "transparent"
+                                    }
+                                    contentItem: RowLayout {
+                                        anchors.leftMargin: Theme.s2
+                                        anchors.rightMargin: Theme.s2
+                                        spacing: Theme.s3
+                                        Rectangle {
+                                            objectName: "checklistBox_" + checklistRow.index
+                                            implicitWidth: 18
+                                            implicitHeight: 18
+                                            Layout.preferredWidth: 18
+                                            Layout.preferredHeight: 18
+                                            radius: Theme.rSm
+                                            color: checklistRow.modelData.checked ? Theme.accent : "transparent"
+                                            border.width: 1
+                                            border.color: checklistRow.modelData.checked ? Theme.accent : Theme.border
+                                            Canvas {
+                                                id: checklistCheckCanvas
+                                                anchors.centerIn: parent
+                                                width: 12
+                                                height: 12
+                                                visible: checklistRow.modelData.checked
+                                                onPaint: {
+                                                    var ctx = getContext("2d")
+                                                    ctx.reset()
+                                                    ctx.strokeStyle = Theme.accentText
+                                                    ctx.lineWidth = 2
+                                                    ctx.lineCap = "round"
+                                                    ctx.lineJoin = "round"
+                                                    ctx.beginPath()
+                                                    ctx.moveTo(1, 6); ctx.lineTo(4.5, 9.5); ctx.lineTo(11, 2.5)
+                                                    ctx.stroke()
+                                                }
+                                                Connections {
+                                                    target: Theme
+                                                    function onDarkChanged() { checklistCheckCanvas.requestPaint() }
+                                                }
+                                            }
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: checklistRow.modelData.title || ""
+                                                color: Theme.textColor
+                                                font.family: Theme.fontUi
+                                                font.pixelSize: Theme.fsBody
+                                                font.bold: true
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: checklistRow.modelData.path || ""
+                                                color: Theme.textMuted
+                                                font.family: Theme.fontMono
+                                                font.pixelSize: Theme.fsLabel
+                                                elide: Text.ElideMiddle
+                                            }
+                                        }
+                                    }
+                                    onClicked: sf.setChecklistChecked(
+                                        checklistRow.index, !checklistRow.modelData.checked)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.s2
+                AppButton {
+                    objectName: "checklistSelectAll"
+                    text: win.tr("checklistSelectAll")
+                    onClicked: {
+                        for (let i = 0; i < sf.checklist.length; ++i)
+                            sf.setChecklistChecked(i, true)
+                    }
+                }
+                AppButton {
+                    objectName: "checklistClearAll"
+                    text: win.tr("checklistClearAll")
+                    onClicked: {
+                        for (let i = 0; i < sf.checklist.length; ++i)
+                            sf.setChecklistChecked(i, false)
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                AppButton {
+                    objectName: "checklistCancel"
+                    text: win.tr("cancel")
+                    onClicked: sf.closeChecklist()
+                }
+                AppButton {
+                    objectName: "checklistStart"
+                    text: win.tr("checklistStart")
+                    variant: "primary"
+                    enabled: sf.checklist.filter(function(item) { return item.checked }).length > 0
+                    onClicked: sf.startChecklist()
+                }
+            }
+        }
     }
     FolderDialog {
         id: outPicker

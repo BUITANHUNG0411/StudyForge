@@ -346,7 +346,19 @@ Item {
                             kind: root.failed ? "error" : "warning"
                             label: root.failed ? root.tr("failedChip") : root.tr("cancelledChip")
                         }
-                        Item { Layout.fillWidth: true }
+                        Text {
+                            objectName: "homeValidationErrorText"
+                            Layout.fillWidth: true
+                            visible: root.failed && root.app
+                                     && root.app.plainValidationError.length > 0
+                            text: root.app ? root.app.plainValidationError : ""
+                            color: Theme.danger
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
                         AppButton {
                             objectName: "homeRevalidateButton"
                             text: root.tr("revalidateAction")
@@ -532,15 +544,15 @@ Item {
                                             font.bold: true
                                             elide: Text.ElideRight
                                         }
-                                        AppButton {
+                                        IconButton {
                                             objectName: "recentDeleteButton"
+                                            glyph: "trash"
+                                            tint: Theme.textMuted
                                             text: root.tr("deleteAction")
-                                            variant: "danger"
+                                            implicitWidth: 26
                                             implicitHeight: 26
-                                            padding: 0
-                                            leftPadding: Theme.s2
-                                            rightPadding: Theme.s2
-                                            font.pixelSize: Theme.fsLabel
+                                            Layout.preferredWidth: 26
+                                            Layout.preferredHeight: 26
                                             enabled: root.app && !root.app.busy
                                             Accessible.name: root.tr("deleteLessonAccessible", {
                                                 title: card.modelData.title || ""
@@ -638,7 +650,7 @@ Item {
                                         enabled: root.app && !root.app.busy
                                         onClicked: {
                                             if (root.app && !root.app.busy)
-                                                root.app.revalidateHistory(index)
+                                                root.app.revalidateHistory(card.index)
                                         }
                                     }
                                 }

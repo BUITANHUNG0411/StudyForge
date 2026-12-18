@@ -57,7 +57,7 @@ Stack and structure rules for the desktop app. See `docs/ui.md` for the layout a
 ## Lifecycle state
 
 - Model the run lifecycle as explicit states — Idle, Doctor, Stage1, Stage2, Render, Done, Failed, Cancelled — exposed as one enum/state property. The UI derives what it shows from that state, never by parsing a free-text status string.
-- One run at a time; Run is disabled while active. Guard a new start until the previous worker has finished cleanup. Define and bound close-while-busy: cancel, wait for completion, then exit.
+- Multi-lesson batches use a job queue with independent per-job workers, run directories and cancellation; `[flow].max_parallel_generate` and `[flow].max_parallel_render` bound the AI and render steps with semaphores. Duplicate active lesson paths are rejected; one job's failure or cancellation never stops the others. A single lesson still runs as a one-job batch. Define and bound close-while-busy: cancel all jobs, wait for completion, then exit.
 
 ## Threading and non-blocking UI
 

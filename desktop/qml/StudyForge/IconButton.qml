@@ -55,6 +55,12 @@ Button {
                 line(cx + 6, cy + 6, cx + 6, cy + 1); line(cx + 6, cy + 6, cx + 1, cy + 6)
             } else if (control.glyph === "x") {
                 line(cx - 5, cy - 5, cx + 5, cy + 5); line(cx + 5, cy - 5, cx - 5, cy + 5)
+            } else if (control.glyph === "trash") {
+                line(cx - 6, cy - 5, cx + 6, cy - 5)
+                line(cx - 2, cy - 7, cx + 2, cy - 7)
+                ctx.beginPath(); ctx.rect(cx - 4, cy - 4, 8, 9); ctx.stroke()
+                line(cx - 1.5, cy - 1, cx - 1.5, cy + 3)
+                line(cx + 1.5, cy - 1, cx + 1.5, cy + 3)
             } else if (control.glyph === "folder") {
                 ctx.beginPath(); ctx.rect(cx - 8, cy - 4, 16, 10); ctx.stroke()
                 line(cx - 8, cy - 4, cx - 3, cy - 4); line(cx - 3, cy - 4, cx - 1, cy - 7)
