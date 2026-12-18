@@ -342,9 +342,12 @@ Item {
                         }
                     }
                     Text {
+                        objectName: "homeDiagnosticsText"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        text: root.failed ? root.app.errorText : root.tr("cancelledMessage")
+                        text: root.failed
+                              ? (root.app.plainError.length > 0 ? root.app.plainError : root.app.errorText)
+                              : root.tr("cancelledMessage")
                         color: root.failed ? Theme.danger : Theme.textMuted
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
@@ -356,17 +359,6 @@ Item {
                         color: Theme.textMuted
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsLabel
-                    }
-                    Text {
-                        objectName: "validationErrorsText"
-                        Layout.fillWidth: true
-                        visible: root.failed && root.app.validationErrors.length > 0
-                        text: root.app && root.app.validationErrors.length > 0
-                              ? root.tr("validationErrorsHeader") + "\n" + root.app.validationErrors.join("\n") : ""
-                        color: Theme.danger
-                        font.family: Theme.fontMono
-                        font.pixelSize: Theme.fsLabel
-                        wrapMode: Text.Wrap
                     }
                     Text {
                         Layout.fillWidth: true

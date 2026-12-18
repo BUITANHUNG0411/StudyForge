@@ -491,6 +491,30 @@ def _error_kind(stage, message):
     return "generation"
 
 
+def _plain_failure(kind, message):
+    """User-facing failure sentence (technical detail stays in Chi tiết/log)."""
+    lowered = (message or "").lower()
+    if kind == "cancelled":
+        return t("failureCancelled")
+    if kind == "input":
+        return str(message or t("failureUnknown"))
+    if kind == "doctor":
+        if ("opencode login" in lowered or "opencode auth" in lowered
+                or ("opencode" in lowered and "login" in lowered)):
+            return t("failureAuth")
+        return t("failureDoctor")
+    if kind == "render":
+        return t("failureRender")
+    if kind == "validation":
+        if ("parse error" in lowered or "expecting" in lowered
+                or "json" in lowered or "decode" in lowered):
+            return t("failureFormat")
+        return t("failureValidation")
+    if kind == "generation":
+        return t("failureGeneration")
+    return t("failureUnknown")
+
+
 @QmlElement
 class Controller(QObject):
     class Lifecycle(IntEnum):
@@ -552,6 +576,7 @@ class Controller(QObject):
         self._status = t("initialStatus")
         self._error = ""
         self._error_kind = ""
+        self._plain_error = ""
         self._log_path = ""
         self._output_dir = ""
         self._pdf_source = ""
@@ -599,6 +624,7 @@ class Controller(QObject):
     statusText = Property(str, lambda self: self._status, notify=statusChanged)
     errorText = Property(str, lambda self: self._error, notify=errorChanged)
     errorKind = Property(str, lambda self: self._error_kind, notify=errorChanged)
+    plainError = Property(str, lambda self: self._plain_error, notify=errorChanged)
     logPath = Property(str, lambda self: self._log_path, notify=logPathChanged)
     outputRoot = Property(str, lambda self: self._output_root, notify=outputRootChanged)
     outputDir = Property(str, lambda self: self._output_dir, notify=outputDirChanged)
@@ -772,18 +798,21 @@ class Controller(QObject):
         actual = summary.get("actual_model")
         self._actual_model = actual if isinstance(actual, str) else ""
         if "pipeline_requests" in summary:
-            requests = summary.get("pipeline_requests")
-        else:
-            requests = summary.get("ai_requests")
-        self._requests = self._as_int(requests)
+            self._requests = self._as_int(summary.get("pipeline_requests"))
+        elif "ai_requests" in summary:
+            self._requests = self._as_int(summary.get("ai_requests"))
         self._auxiliary_requests = self._as_int(summary.get("auxiliary_requests"))
         ctx = self._as_int(summary.get("context_window"), 0)
         self._context_window = ctx if ctx > 0 else 0
         self._fix_rounds = self._as_int(summary.get("fix_rounds"))
         tokens = summary.get("tokens") if isinstance(summary.get("tokens"), dict) else {}
-        self._tokens = {key: self._as_int(tokens.get(key)) for key in
-                        ("input", "output", "reasoning", "cache_read", "cache_write")}
-        self._elapsed_s = self._as_number(summary.get("elapsed_s"))
+        for key in ("input", "output", "reasoning", "cache_read", "cache_write"):
+            value = self._as_int(tokens.get(key))
+            if value >= 0:
+                self._tokens[key] = value
+        elapsed = self._as_number(summary.get("elapsed_s"))
+        if elapsed >= 0:
+            self._elapsed_s = elapsed
         self._reported_cost = self._as_number(summary.get("reported_cost"))
         errors = summary.get("validation_errors")
         if isinstance(errors, list):
@@ -943,6 +972,7 @@ class Controller(QObject):
         self._status = t("checkingPrerequisites")
         self._error = ""
         self._error_kind = ""
+        self._plain_error = ""
         self._log_path = ""
         self._output_dir = ""
         self._pdf_source = ""
@@ -1095,6 +1125,24 @@ class Controller(QObject):
             return self._step_running_detail(step, event)
         return self._step_done_detail(step, event)
 
+    def _display_detail(self, step, event):
+        """Timeline row detail: plain failure copy; technical detail stays in the log."""
+        status = event.get("status")
+        if status == "failed":
+            message = str(event.get("message") or "").strip()
+            if step == "validate":
+                kind = "validation"
+            elif step in ("render", "diagrams"):
+                kind = "render"
+            elif step in ("read", "prompt"):
+                kind = "input"
+            else:
+                kind = "generation"
+            return _plain_failure(kind, message)
+        if status == "cancelled":
+            return t("failureCancelled")
+        return self._step_detail(step, event)
+
     def _duration_text(self, event):
         seconds = event.get("duration_s")
         if event.get("status") == "running" or not isinstance(seconds, (int, float)) or isinstance(seconds, bool):
@@ -1124,7 +1172,7 @@ class Controller(QObject):
                         status = "done"
                     else:
                         status = latest_status or "pending"
-                    detail = self._step_detail(latest.get("step", "render"), latest)
+                    detail = self._display_detail(latest.get("step", "render"), latest)
                     total = sum(float(event.get("duration_s"))
                                 for event in events
                                 if event.get("status") in ("done", "failed", "cancelled")
@@ -1136,7 +1184,7 @@ class Controller(QObject):
                 event = self._raw_steps.get(step_id)
                 if isinstance(event, dict):
                     status = event.get("status") or "pending"
-                    detail = self._step_detail(step_id, event)
+                    detail = self._display_detail(step_id, event)
                     duration = self._duration_text(event)
             rows.append({"id": step_id, "label": t(label_key), "status": status,
                          "detail": detail, "duration": duration})
@@ -1169,9 +1217,45 @@ class Controller(QObject):
             self._active_step = ""
         self._event_log = [*self._event_log, self._step_log_line(step, event)][-100:]
         self._steps = self._build_step_rows()
+        self._apply_step_usage(step, event)
         if emit:
             self.stepsChanged.emit()
             self.eventLogChanged.emit()
+
+    def _apply_step_usage(self, step, event):
+        """Show provider-reported usage in Model & usage as soon as a step reports it."""
+        changed = False
+        if step == "generate":
+            attempt = self._as_int(event.get("attempt"))
+            if attempt >= 0 and (event.get("request_sent") or event.get("status") == "running"
+                                 or event.get("status") == "done"):
+                count = attempt + 1
+                if count > self._requests:
+                    self._requests = count
+                    changed = True
+            tokens = event.get("tokens")
+            if event.get("tokens_reported") and isinstance(tokens, dict):
+                for key in self._tokens:
+                    value = self._as_int(tokens.get(key))
+                    if value >= 0 and value != self._tokens[key]:
+                        self._tokens[key] = value
+                        changed = True
+        total = 0.0
+        seen = False
+        for record in self._raw_steps.values():
+            if not isinstance(record, dict):
+                continue
+            duration = record.get("duration_s")
+            if isinstance(duration, (int, float)) and not isinstance(duration, bool):
+                total += max(0.0, float(duration))
+                seen = True
+        if seen:
+            total = round(total, 3)
+            if abs(total - self._elapsed_s) > 1e-6:
+                self._elapsed_s = total
+                changed = True
+        if changed:
+            self.usageChanged.emit()
 
     def _sync_summary_steps(self, summary):
         events = summary.get("events") if isinstance(summary, dict) else None
@@ -1198,6 +1282,7 @@ class Controller(QObject):
         self._local_pdf_path = ""
         self._error = message
         self._error_kind = "input"
+        self._plain_error = message
         self._status = message
         self._set_state(Controller.Lifecycle.Failed)
         self.promptChanged.emit()
@@ -1282,6 +1367,8 @@ class Controller(QObject):
         if not isinstance(errors, list):
             errors = summary.get("validation_errors") if isinstance(summary, dict) else []
         self._validation_errors = [str(e) for e in errors if str(e).strip()] if isinstance(errors, list) else []
+        self._plain_error = _plain_failure(
+            self._error_kind, message + "\n" + "\n".join(self._validation_errors))
         if event.get("log_path"):
             self._log_path = str(event.get("log_path"))
             self.logPathChanged.emit()
@@ -1306,6 +1393,7 @@ class Controller(QObject):
         elif kind == "cancelled":
             self._error = t("cancelledError")
             self._error_kind = "cancelled"
+            self._plain_error = _plain_failure("cancelled", "")
             if outcome.get("summary"):
                 self._usage(outcome.get("summary"))
             self._validation_errors = []
@@ -1324,7 +1412,10 @@ class Controller(QObject):
                     self.errorChanged.emit()
                 if not self._error_kind:
                     self._error_kind = _error_kind(outcome.get("stage", ""), outcome.get("message", ""))
-                    self.errorChanged.emit()
+                if not self._plain_error:
+                    self._plain_error = _plain_failure(
+                        self._error_kind, outcome.get("message", self._error))
+                self.errorChanged.emit()
             self._set_state(Controller.Lifecycle.Failed)
 
     @Slot()
@@ -1402,6 +1493,7 @@ class Controller(QObject):
         self._log_path = ""
         self._error = ""
         self._error_kind = ""
+        self._plain_error = ""
         self._validation_errors = []
         self._warnings = []
         self._actual_model = ""
@@ -1447,6 +1539,7 @@ class Controller(QObject):
         self._prompt = ""
         self._error = ""
         self._error_kind = ""
+        self._plain_error = ""
         self._warnings = list(item.get("warnings", []))
         self._actual_model = ""
         self._auxiliary_requests = -1

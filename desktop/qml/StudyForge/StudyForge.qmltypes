@@ -37,6 +37,7 @@ Module {
         Property { name: "statusText"; type: "QString"; isReadonly: true; read: "statusText"; notify: "statusChanged" }
         Property { name: "errorText"; type: "QString"; isReadonly: true; read: "errorText"; notify: "errorChanged" }
         Property { name: "errorKind"; type: "QString"; isReadonly: true; read: "errorKind"; notify: "errorChanged" }
+        Property { name: "plainError"; type: "QString"; isReadonly: true; read: "plainError"; notify: "errorChanged" }
         Property { name: "logPath"; type: "QString"; isReadonly: true; read: "logPath"; notify: "logPathChanged" }
         Property { name: "outputRoot"; type: "QString"; isReadonly: true; read: "outputRoot"; notify: "outputRootChanged" }
         Property { name: "outputDir"; type: "QString"; isReadonly: true; read: "outputDir"; notify: "outputDirChanged" }

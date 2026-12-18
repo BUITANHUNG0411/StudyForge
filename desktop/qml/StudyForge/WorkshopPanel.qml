@@ -24,6 +24,9 @@ Rectangle {
             return ""
         if (panel.settledIdle && (app.stateName === "Done" || app.stateName === "Cancelled"))
             return panel.tr("initialStatus")
+        if ((app.stateName === "Failed" || app.stateName === "Cancelled")
+                && app.plainError.length > 0)
+            return app.plainError
         return lastLine(app.statusText)
     }
     readonly property bool busy: app ? app.busy : false
@@ -162,7 +165,7 @@ Rectangle {
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
                     wrapMode: Text.WordWrap
-                    maximumLineCount: 3
+                    maximumLineCount: 5
                     elide: Text.ElideRight
                 }
             }

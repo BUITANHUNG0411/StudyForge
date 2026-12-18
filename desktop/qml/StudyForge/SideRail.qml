@@ -78,6 +78,16 @@ Item {
         return prefix + "Read"
     }
 
+    function groupDigits(value) {
+        let s = String(Math.round(Number(value) || 0))
+        let out = ""
+        while (s.length > 3) {
+            out = "." + s.slice(-3) + out
+            s = s.slice(0, -3)
+        }
+        return s + out
+    }
+
     component NavButton: ItemDelegate {
         id: navItem
         property string navKey: ""
@@ -257,17 +267,35 @@ Item {
         }
 
         // ----- compact Model & usage: only while a run is active -----
-        Panel {
+        Rectangle {
             id: usagePanel
             objectName: railRoot.persistLayout ? "usagePanel" : "drawerUsagePanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 136
+            Layout.preferredHeight: implicitHeight
+            implicitHeight: usageColumn.implicitHeight + Theme.s4 * 2
             visible: !railRoot.reading && railRoot.showUsage
-            title: railRoot.tr("usageTitle")
+            color: Theme.surface
+            radius: Theme.rLg
+            border.width: 1
+            border.color: Theme.border
 
             ColumnLayout {
-                anchors.fill: parent
+                id: usageColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: Theme.s4
                 spacing: Theme.s1
+
+                Text {
+                    Layout.fillWidth: true
+                    text: railRoot.tr("usageTitle")
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                    font.capitalization: Font.AllUppercase
+                    elide: Text.ElideRight
+                }
 
                 RowLayout {
                     visible: railRoot.app && railRoot.app.model.length > 0
@@ -322,6 +350,101 @@ Item {
                         font.pixelSize: Theme.fsLabel
                         elide: Text.ElideMiddle
                         Layout.maximumWidth: Math.max(60, usagePanel.width * 0.55)
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        horizontalAlignment: Text.AlignRight
+                    }
+                }
+
+                RowLayout {
+                    visible: railRoot.app && railRoot.app.requests >= 0
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Text {
+                        text: railRoot.tr("requestsLabel")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        objectName: railRoot.persistLayout ? "usageRequests" : "drawerUsageRequests"
+                        text: railRoot.app && railRoot.app.requests >= 0 ? "" + railRoot.app.requests : ""
+                        color: Theme.textColor
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fsLabel
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        horizontalAlignment: Text.AlignRight
+                    }
+                }
+
+                RowLayout {
+                    visible: railRoot.app && railRoot.app.tokensInput >= 0
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Text {
+                        text: railRoot.tr("tokensInLabel")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        objectName: railRoot.persistLayout ? "usageTokensIn" : "drawerUsageTokensIn"
+                        text: railRoot.app && railRoot.app.tokensInput >= 0
+                              ? railRoot.groupDigits(railRoot.app.tokensInput) : ""
+                        color: Theme.textColor
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fsLabel
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        horizontalAlignment: Text.AlignRight
+                    }
+                }
+
+                RowLayout {
+                    visible: railRoot.app && railRoot.app.tokensOutput >= 0
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Text {
+                        text: railRoot.tr("tokensOutLabel")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        objectName: railRoot.persistLayout ? "usageTokensOut" : "drawerUsageTokensOut"
+                        text: railRoot.app && railRoot.app.tokensOutput >= 0
+                              ? railRoot.groupDigits(railRoot.app.tokensOutput) : ""
+                        color: Theme.textColor
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fsLabel
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        horizontalAlignment: Text.AlignRight
+                    }
+                }
+
+                RowLayout {
+                    visible: railRoot.app && railRoot.app.elapsedSeconds >= 0
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    Text {
+                        text: railRoot.tr("elapsedLabel")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        objectName: railRoot.persistLayout ? "usageElapsed" : "drawerUsageElapsed"
+                        text: railRoot.app && railRoot.app.elapsedSeconds >= 0
+                              ? railRoot.app.elapsedSeconds.toFixed(1) + " s" : ""
+                        color: Theme.textColor
+                        font.family: Theme.fontMono
+                        font.pixelSize: Theme.fsLabel
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         horizontalAlignment: Text.AlignRight
                     }

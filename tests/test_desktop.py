@@ -219,9 +219,15 @@ class DesktopShell(Base):
         self.assertEqual(controller.validationErrors,
                          ["parse error: Expecting ',' delimiter: line 59 column 553 (char 25427)"])
         QTest.qWait(120)
-        error_text = window.findChild(object, 'validationErrorsText')
-        self.assertIsNotNone(error_text)
-        self.assertIn('line 59 column 553', error_text.property('text'))
+        self.assertIn('không đúng định dạng', controller.plainError)
+        self.assertIn('một yêu cầu AI mới', controller.plainError)
+        home_text = window.findChild(object, 'homeDiagnosticsText')
+        self.assertEqual(home_text.property('text'), controller.plainError)
+        self.assertNotIn('line 59', home_text.property('text'))
+        self.assertIsNone(window.findChild(object, 'validationErrorsText'))
+        details_text = window.findChild(object, 'detailsText')
+        self.assertIn('Review gate failed', details_text.property('text'))
+        self.assertIn('line 59 column 553', details_text.property('text'))
         window.close()
 
     def test_open_local_pdf_without_backend_and_copy_text(self):
@@ -1141,7 +1147,23 @@ class DesktopShell(Base):
         self.assertIn('Prompt v9', steps['prompt']['detail'])
         self.assertIn('16.720', steps['generate']['detail'])
         self.assertEqual(steps['validate']['status'], 'failed')
-        self.assertIn('bad block', steps['validate']['detail'])
+        self.assertIn('chưa vượt qua kiểm tra', steps['validate']['detail'])
+        self.assertIn('một yêu cầu AI mới', steps['validate']['detail'])
+        self.assertEqual(window.findChild(object, 'runHeadingText').property('text'),
+                         'Rèn chưa thành công')
+        self.assertEqual(window.findChild(object, 'runPromptHeaderText').property('text'),
+                         'PROMPT GỐC')
+        detail_text = self.find_visual(window, 'runStepDetail_validate')
+        self.assertIsNotNone(detail_text)
+        self.assertEqual(detail_text.property('maximumLineCount'), 2)
+        self.assertEqual(detail_text.property('text'), steps['validate']['detail'])
+        self.assertEqual(window.findChild(object, 'runCancelButton').property('visible'), False)
+        self.assertEqual(window.findChild(object, 'runRetryButton').property('visible'), True)
+        self.assertFalse(window.findChild(object, 'runButton').property('visible'))
+        self.assertEqual(window.findChild(object, 'bottomStatusText').property('text'),
+                         controller.plainError)
+        self.assertEqual(window.findChild(object, 'mascotStatusLine').property('text'),
+                         controller.plainError)
         self.assertEqual(steps['render']['status'], 'pending')
         self.assertGreaterEqual(len(controller.eventLog), 3)
         toggle = window.findChild(object, 'eventLogToggle')
@@ -1149,6 +1171,7 @@ class DesktopShell(Base):
         window.findChild(object, 'runView').setProperty('logOpen', True)
         QTest.qWait(80)
         self.assertIn('AI viết', window.findChild(object, 'eventLogText').property('text'))
+        self.assertIn('bad block', window.findChild(object, 'eventLogText').property('text'))
         # Going Home still shows the failure diagnostics and bottom prompt panel.
         controller.showHome()
         self.assertEqual(controller.mainView, 'Home')
@@ -1189,9 +1212,96 @@ class DesktopShell(Base):
         cancelled = {step['id']: step for step in controller.steps}['generate']
         self.assertEqual(cancelled['status'], 'cancelled')
         self.assertIn('Đã huỷ', cancelled['detail'])
+        self.assertIn('một yêu cầu AI mới', cancelled['detail'])
+        self.assertEqual(window.findChild(object, 'runHeadingText').property('text'), 'Đã huỷ')
+        self.assertEqual(window.findChild(object, 'runRetryButton').property('visible'), True)
+        self.assertFalse(window.findChild(object, 'runButton').property('visible'))
+        self.assertIn('một yêu cầu AI mới', controller.plainError)
         self.wait_until(lambda: mascot.property('currentState') == 'cancelled')
         controller.setReducedMotion(False)
         window.close()
+
+    def test_run_live_usage_heading_and_plain_failure_mapping(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        controller.setReducedMotion(True)
+        usage = window.findChild(object, 'usagePanel')
+        start_gate = threading.Event()
+        hold = threading.Event()
+
+        def step(callback, name, status, started, duration=None, **facts):
+            callback(dict(kind='step', step=name, status=status, started_at=started,
+                          ended_at=started + (duration or 0) if status != 'running' else None,
+                          duration_s=duration, **facts))
+
+        def runner(path, callback, output_root=None):
+            callback(dict(kind='stage', stage='stage1'))
+            callback(dict(kind='master_prompt', text='prompt'))
+            start_gate.wait(3)
+            now = time.time()
+            step(callback, 'read', 'done', now, 0.1, title='Bài 1',
+                 heading_count=1, image_count=0, code_file_count=0, warnings=[])
+            step(callback, 'prompt', 'done', now, 0.0, prompt_version='9',
+                 chars=100, layers=['teaching'])
+            step(callback, 'generate', 'running', now, None, attempt=0)
+            step(callback, 'generate', 'done', now, 1.2, attempt=0, request_sent=True,
+                 tokens={'input': 16720, 'output': 1857, 'reasoning': 265},
+                 tokens_reported=True)
+            step(callback, 'validate', 'running', now)
+            while True:
+                cancellation.check()
+                time.sleep(0.01)
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=runner):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait_until(lambda: controller.mainView == 'Run')
+            self.wait_until(lambda: usage.property('visible'))
+            QTest.qWait(80)
+            only_model_height = usage.property('height')
+            self.assertAlmostEqual(only_model_height, usage.property('implicitHeight'), delta=1)
+            self.assertLess(only_model_height, 136)
+            self.assertEqual(window.findChild(object, 'runHeadingText').property('text'),
+                             'Đang rèn tài liệu')
+            self.assertFalse(window.findChild(object, 'runButton').property('visible'))
+            self.assertTrue(window.findChild(object, 'runCancelButton').property('visible'))
+            start_gate.set()
+            self.wait_until(lambda: controller.activeStep == 'validate')
+            QTest.qWait(80)
+            self.assertEqual(controller.requests, 1)
+            self.assertEqual(controller.tokensInput, 16720)
+            self.assertEqual(controller.tokensOutput, 1857)
+            self.assertAlmostEqual(controller.elapsedSeconds, 1.3, delta=0.01)
+            self.assertEqual(window.findChild(object, 'usageRequests').property('text'), '1')
+            self.assertEqual(window.findChild(object, 'usageTokensIn').property('text'), '16.720')
+            self.assertEqual(window.findChild(object, 'usageTokensOut').property('text'), '1.857')
+            self.assertEqual(window.findChild(object, 'usageElapsed').property('text'), '1.3 s')
+            self.assertAlmostEqual(usage.property('height'), usage.property('implicitHeight'), delta=1)
+            self.assertGreater(usage.property('height'), only_model_height)
+            controller.cancel()
+            self.wait(controller)
+        controller.setReducedMotion(False)
+        window.close()
+
+        # Failure kinds map to plain Vietnamese messages, including retry cost.
+        controller2 = self.make_controller()
+        with patch('desktop.controller.doctor.checks',
+                   return_value=[Check('OpenCode login', False, True, 'run `opencode auth login`')]):
+            controller2.start('samples/vi-gpio/lesson.md')
+            self.wait(controller2)
+        self.assertIn('OpenCode chưa đăng nhập', controller2.plainError)
+        self.assertIn('một yêu cầu AI mới', controller2.plainError)
+
+        def render_fail(path, callback, output_root=None):
+            callback(dict(kind='error', stage='render', message='xelatex failed: ! Undefined control sequence'))
+            raise RuntimeError('xelatex failed')
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=render_fail):
+            controller2.start('samples/vi-gpio/lesson.md')
+            self.wait(controller2)
+        self.assertIn('dàn trang PDF', controller2.plainError)
+        self.assertIn('một yêu cầu AI mới', controller2.plainError)
 
     def test_read_bottom_status_and_long_title_elide_with_tooltip(self):
         from PySide6.QtCore import QMetaObject, Q_ARG

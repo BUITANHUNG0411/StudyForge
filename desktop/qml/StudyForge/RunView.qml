@@ -20,17 +20,13 @@ Item {
         return s
     }
 
-    function stateLabel() {
+    function headingText() {
         if (!root.app)
             return ""
-        if (app.state === Controller.Failed) return root.tr("stateFailed")
-        if (app.state === Controller.Cancelled) return root.tr("stateCancelled")
-        if (app.state === Controller.Stage1) return root.tr("stateStage1")
-        if (app.state === Controller.Stage2) return root.tr("stateStage2")
-        if (app.state === Controller.Render) return root.tr("stateRender")
-        if (app.state === Controller.Doctor) return root.tr("stateDoctor")
-        if (app.state === Controller.Done) return root.tr("stateDone")
-        return root.tr("stateIdle")
+        if (app.state === Controller.Failed) return root.tr("runHeadingFailed")
+        if (app.state === Controller.Cancelled) return root.tr("runHeadingCancelled")
+        if (app.state === Controller.Done) return root.tr("runHeadingDone")
+        return root.tr("runHeading")
     }
 
     function statusLabel(status) {
@@ -111,7 +107,8 @@ Item {
                 Layout.fillWidth: true
                 spacing: Theme.s1
                 Text {
-                    text: root.tr("runHeading")
+                    objectName: "runHeadingText"
+                    text: root.headingText()
                     color: Theme.textColor
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsTitle
@@ -125,11 +122,6 @@ Item {
                     font.pixelSize: Theme.fsLabel
                     elide: Text.ElideRight
                 }
-            }
-            StatusChip {
-                kind: root.app && (root.app.state === Controller.Failed || root.app.state === Controller.Cancelled)
-                      ? "error" : "working"
-                label: root.stateLabel()
             }
             AppButton {
                 objectName: "runCancelButton"
@@ -192,14 +184,14 @@ Item {
                                     required property int index
                                     objectName: "runStep_" + stepRow.modelData.id
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 66
+                                    Layout.preferredHeight: 78
 
                                     Rectangle {
                                         visible: stepRow.index < (root.app ? root.app.steps.length - 1 : false)
                                         x: Theme.s3 + 11
-                                        y: 42
+                                        y: 46
                                         width: 2
-                                        height: stepRow.height - 18
+                                        height: stepRow.height - 24
                                         color: Theme.border
                                         z: 0
                                     }
@@ -252,6 +244,8 @@ Item {
                                                        ? Theme.danger : Theme.textMuted
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: Theme.fsLabel
+                                                wrapMode: Text.WordWrap
+                                                maximumLineCount: 2
                                                 elide: Text.ElideRight
                                                 Layout.fillWidth: true
                                                 HoverHandler { id: detailHover }
@@ -260,7 +254,8 @@ Item {
                                                 visible: detailHover.hovered
                                                         && stepRow.modelData.detail.length > 0
                                                 delay: 350
-                                                text: stepRow.modelData.detail
+                                                text: stepRow.modelData.detail.length > 0
+                                                      ? stepRow.modelData.detail : stepDetail.text
                                             }
                                         }
 
@@ -382,6 +377,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: Theme.s2
                         Text {
+                            objectName: "runPromptHeaderText"
                             text: root.tr("promptHeader")
                             color: Theme.textMuted
                             font.family: Theme.fontUi

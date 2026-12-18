@@ -258,14 +258,12 @@ ApplicationWindow {
                     AppButton {
                         id: runButton
                         objectName: "runButton"
-                        text: sf.busy ? win.tr("running")
-                              : ((sf.state === Controller.Failed || sf.state === Controller.Cancelled)
-                                 ? win.tr("retryShort") : win.tr("run"))
+                        text: sf.busy ? win.tr("running") : win.tr("run")
                         variant: "primary"
+                        visible: sf.mainView !== "Run"
                         enabled: !sf.busy
-                        onClicked: (sf.state === Controller.Failed || sf.state === Controller.Cancelled) ? sf.retry() : sf.run()
+                        onClicked: sf.run()
                     }
-                    AppButton { text: win.tr("cancel"); variant: "danger"; visible: sf.busy; onClicked: sf.cancel() }
                 }
             }
         }
@@ -751,7 +749,10 @@ ApplicationWindow {
                                                       total: doc.pageCount })
                       : ((rail.workshopSettledIdle
                           && (sf.state === Controller.Done || sf.state === Controller.Cancelled))
-                         ? win.tr("initialStatus") : win.lastLine(sf.statusText))
+                         ? win.tr("initialStatus")
+                         : (((sf.state === Controller.Failed || sf.state === Controller.Cancelled)
+                             && sf.plainError.length > 0)
+                            ? sf.plainError : win.lastLine(sf.statusText)))
                 color: Theme.textMuted
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsLabel
@@ -943,7 +944,9 @@ ApplicationWindow {
                         activeFocusOnTab: true
                         selectByMouse: true
                         wrapMode: TextEdit.Wrap
-                        text: sf.statusText
+                        text: sf.statusText + (sf.validationErrors.length > 0
+                              ? "\n" + win.tr("validationErrorsHeader") + "\n"
+                                + sf.validationErrors.join("\n") : "")
                         color: Theme.textColor
                         selectionColor: Theme.accent
                         selectedTextColor: Theme.accentText

@@ -1,5 +1,45 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Three-state main view — Phase B.1 run-view polish (base 59e28ad)
+
+- Desktop-only polish (`desktop/qml/StudyForge/{Main,RunView,SideRail,Workshop,HomeView}.qml`,
+  `desktop/controller.py`, `desktop/strings.py`, `desktop/capture.py`,
+  `desktop/qml/StudyForge/StudyForge.qmltypes`, `tests/test_desktop.py`, UI docs):
+  - Single action location: top bar keeps the lesson path and file pickers but
+    has no Cancel/Retry/Run action while the Run view is shown; Cancel and
+    Retry live only in the run header.
+  - Run header title follows state (`Đang rèn tài liệu`, `Rèn chưa thành công`,
+    `Đã huỷ`, `Đã xong`); the internal stage chip (`Giai đoạn 2`) is removed.
+  - Plain Vietnamese failure messages mapped from failure kind (invalid AI
+    response format, validation failed, LaTeX render failed, OpenCode not
+    signed in, cancelled, doctor/generation fallbacks), each noting that retry
+    costs one new AI request. `plainError` drives Run step detail, Workshop and
+    bottom status, and Home diagnostics; technical message + validation errors
+    remain in **Chi tiết** and the event log only.
+  - Step detail text wraps to at most two lines with the full text in its
+    tooltip; counts no longer ellipsis mid-word. Right section label is
+    `PROMPT GỐC` (no truncated suffix).
+  - During a run, compact **Model & sử dụng** sizes to its content and shows
+    request count, tokens (in/out, grouped digits) and elapsed seconds as soon
+    as step events report them; partial summaries preserve live values.
+- Verification (offline, no live provider/AI request):
+  - `.venv/bin/python -m compileall -q pipeline backends render desktop tests`
+    and `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml` passed.
+  - Focused desktop module passed; full offline suite run once:
+    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+    → **138 tests OK** (includes new run-view polish assertions for headings,
+    plain failures, tooltip/detail limits, live usage and hidden top-bar
+    actions).
+  - `desktop/capture.py --run-view` generated
+    `docs/screenshots/run-view/{run-generate,run-validate,run-failed,run-cancelled,read-status}-{light,dark}-v2.png`
+    (v1 images and `contact-sheet.png` preserved), plus
+    `contact-sheet-v2.png`; inspected natively in 2 rounds (round 1 expanded
+    Workshop plain-message line limit so full retry sentence fits; round 2
+    clean). No pipeline, backend, renderer or config changes.
+- Remaining limits: offscreen screenshots prove layout/state only; physical KDE
+  Wayland fractional scaling, hover/tooltip and live-run timeline checks remain
+  unverified; no live AI request was made.
+
 ## Three-state main view — Phase B run timeline (base bd5272e)
 
 - Pipeline step events (`pipeline/run.py`, `pipeline/stages.py`, `render/latex.py`):

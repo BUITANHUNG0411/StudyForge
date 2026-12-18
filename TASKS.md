@@ -171,6 +171,15 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Localized provenance + diagram palette | DONE | Vietnamese marker `Do AI tạo, chưa kiểm chứng` (English unchanged); render-time SVG copy maps generic fills/strokes to V4 tokens; source assets and technical labels untouched. |
 | Offline replay + verification | DONE | `out/replay-c-to-elf-v4/lesson.pdf` 44 pages, 176 manifest entries, 68 bookmarks, 37 localized markers, 0 LaTeX errors/overfull/missing; evidence `docs/screenshots/v4-hotfix/`; 86 offline tests pass; doctor 20/20; baseline V4 and v1–v3 preserved. |
 
+## Three-state main view — Phase B.1 run-view polish (base 59e28ad)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Run action/title/chip polish | DONE | Top bar keeps the lesson path and pickers without its own Run/Cancel/Retry during Run; Cancel/Retry live only in the run header. Header title follows state (`Đang rèn tài liệu`, `Rèn chưa thành công`, `Đã huỷ`, `Đã xong`); internal `Giai đoạn 2` chip removed. |
+| Plain failure copy | DONE | `Controller.plainError` maps failure kinds to plain Vietnamese messages (format, validation, render, OpenCode login, cancelled, fallbacks) with the one-new-AI-request retry note; drives Run step detail, Workshop/bottom status and Home diagnostics while technical messages/validation errors stay in **Chi tiết** and the event log. |
+| Step detail, prompt label, live usage | DONE | Step detail wraps to two lines with full tooltip (no mid-word count ellipsis); right label is `PROMPT GỐC`; compact **Model & sử dụng** shows request count, tokens and elapsed time as soon as step events report them and sizes to content. |
+| Verification + visual evidence | DONE | `compileall` passed; `qmllint` clean; full offline suite once: **138 tests OK**; recaptured `docs/screenshots/run-view/*-v2.png` (v1 kept) and `contact-sheet-v2.png`, inspected natively in 2 rounds (round 2 clean). No pipeline changes or AI requests. |
+
 ## Three-state main view — Phase B run timeline (base bd5272e)
 
 | Area | Status | Evidence |
