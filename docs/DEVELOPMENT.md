@@ -130,6 +130,7 @@ qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml
 .venv/bin/python -m pipeline.doctor
 .venv/bin/python desktop/capture.py   # screenshots -> docs/screenshots/desktop/
 .venv/bin/python desktop/capture.py --run-view   # Run/Read evidence -> docs/screenshots/run-view/
+.venv/bin/python desktop/capture.py --quality    # offline fixture replays + Read quality evidence -> docs/screenshots/quality/
 .venv/bin/python .opencode/skills/studyforge-pdf-quality/scripts/pdf_audit.py <lesson.pdf> \
   --blocks <blocks.json> --source <lesson.md>   # JSON report, non-zero on failure
 ```

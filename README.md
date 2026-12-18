@@ -9,16 +9,16 @@ StudyForge biến bài học Markdown thành giáo trình PDF in được, có m
 | ![Trang chủ StudyForge](docs/screenshots/main-view/home-light-v3.png) | ![Đang rèn bài học](docs/screenshots/run-view/run-generate-dark-v2.png) |
 | *Chọn bài học hoặc kéo thả tệp vào trang chủ.* | *Bít báo từng bước khi bài học đang được rèn.* |
 
-| Đọc PDF (giao diện sáng) | Đọc PDF (giao diện tối) |
+| Đọc PDF kèm bảng Chất lượng (giao diện sáng) | Đọc PDF kèm bảng Chất lượng (giao diện tối) |
 |---|---|
-| ![Đọc giáo trình PDF](docs/screenshots/main-view/read-light-v3.png) | ![Đọc giáo trình PDF nền tối](docs/screenshots/run-view/read-status-dark-v2.png) |
-| *Giáo trình mở ngay trong ứng dụng, có mục lục bên trái.* | *Chuyển sáng/tối dễ dàng, giữ nguyên trang đang đọc.* |
+| ![Đọc giáo trình PDF với bảng Chất lượng](docs/screenshots/quality/vi-gpio-light.png) | ![Đọc giáo trình PDF nền tối với bảng Chất lượng](docs/screenshots/quality/vi-gpio-dark.png) |
+| *Bảng Chất lượng tóm tắt số trang, mục lục, lỗi LaTeX, phần AI viết và cảnh báo; nút nhảy tới phần AI giúp kiểm chứng nhanh.* | *Chuyển sáng/tối dễ dàng, chất lượng tài liệu luôn hiển thị bên phải.* |
 
 ## Điểm nổi bật
 
 - Biến bài học Markdown thành giáo trình PDF có bìa, mục lục bấm được và dàn trang gọn gàng để đọc hoặc in.
 - Giữ nguyên nội dung gốc: mã nguồn và lệnh trong bài được chép đúng nguyên văn.
-- Phần do AI viết được ghi rõ bằng nhãn “Do AI tạo, chưa kiểm chứng”.
+- Phần do AI viết được ghi rõ bằng nhãn “Do AI tạo, chưa kiểm chứng”; bảng **Chất lượng** trong màn hình Đọc cho biết ngay tài liệu có bao nhiêu phần AI viết, mục lục có khớp tiêu đề bài học không, có lỗi LaTeX hay cảnh báo nào, và có nút nhảy thẳng tới trang AI viết tiếp theo để bạn kiểm chứng.
 - Tiết kiệm và minh bạch: mỗi lần rèn chỉ gửi đúng một yêu cầu tới AI, không tự động thử lại hay đổi sang mô hình khác.
 - Bít đồng hành từng bước: cho biết đang đọc bài, viết nội dung, kiểm tra hay dàn trang.
 - Có giao diện sáng và tối, tự lưu trang đang đọc cùng lịch sử những bài đã rèn.
@@ -40,7 +40,7 @@ StudyForge biến bài học Markdown thành giáo trình PDF in được, có m
 
 1. Ở trang chủ, chọn tệp bài học `.md` (hoặc cả thư mục bài học), hoặc kéo thả vào khung giữa màn hình.
 2. Kiểm tra tên bài ở thanh trên rồi bấm **Rèn**.
-3. Theo dõi Bít báo từng bước; khi xong, PDF tự mở trong màn hình Đọc. Bạn có thể bấm mục lục để nhảy trang, đổi trang, phóng to hoặc thu nhỏ.
+3. Theo dõi Bít báo từng bước; khi xong, PDF tự mở trong màn hình Đọc. Bảng **Chất lượng** bên phải cho biết số trang, mục lục có khớp tiêu đề bài học không, số lỗi LaTeX, số phần AI viết, tỉ lệ văn bản (chỉ để tham khảo) và danh sách cảnh báo — bấm mũi tên cạnh **Cảnh báo** để xem giải thích dễ hiểu. Nếu có phần do AI viết, bấm **Nhảy tới phần AI viết tiếp theo** để chuyển tới trang tiếp theo có nhãn AI (vòng lại từ đầu khi hết); nếu không có, nút sẽ mờ kèm lời nhắc. Bạn cũng có thể bấm mục lục để nhảy trang, đổi trang, phóng to hoặc thu nhỏ.
 4. Lần sau, mở lại bài đã rèn trong **Gần đây**, **Thư viện** hoặc **Đang đọc**.
 
 ## Giới hạn hiện tại

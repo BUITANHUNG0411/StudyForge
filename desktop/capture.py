@@ -37,6 +37,8 @@ OUT_MAIN = ROOT / "docs" / "screenshots" / "main-view"
 OUT_MAIN.mkdir(parents=True, exist_ok=True)
 OUT_RUN = ROOT / "docs" / "screenshots" / "run-view"
 OUT_RUN.mkdir(parents=True, exist_ok=True)
+OUT_QUALITY = ROOT / "docs" / "screenshots" / "quality"
+OUT_QUALITY.mkdir(parents=True, exist_ok=True)
 
 
 def wait_until(predicate, timeout=15000):
@@ -407,6 +409,102 @@ def capture_run_view():
     temp.cleanup()
 
 
+def capture_quality():
+    """Replay both recorded fixtures offline, then capture Read with the quality
+    section open in light and dark (no AI request)."""
+    import contextlib
+    import io
+    import json
+    temp = tempfile.TemporaryDirectory()
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+    app.setOrganizationName("StudyForgeCapture")
+    app.setApplicationName("StudyForgeCapture")
+    from desktop.__main__ import create_engine
+    from pipeline import run
+
+    root = Path(temp.name) / "out"
+    root.mkdir()
+
+    def fixture_reply(fixture):
+        summary = json.loads((fixture / "summary.json").read_text(encoding="utf-8"))
+        raw = (fixture / "attempt0.raw.txt").read_text(encoding="utf-8")
+
+        def answer(prompt, **kwargs):
+            started = kwargs.get("on_start")
+            if started is not None:
+                started()
+            return {
+                "text": raw, "session_id": "recorded-stage2",
+                "context_window": summary["context_window"],
+                "model": summary["requested_model"],
+                "requested_model": summary["requested_model"],
+                "actual_model": None, "provider": None, "models_seen": [],
+                "tokens": summary["tokens"], "cost": summary["reported_cost"],
+                "usage_reported": summary["tokens_reported"],
+                "cost_reported": summary["cost_reported"],
+                "auxiliary_requests": None, "elapsed_s": 0.1,
+            }
+        return answer
+
+    fixtures = (
+        ("c-to-elf", ROOT / "tests" / "fixtures" / "c_to_elf_v7_live", "BAI_02_C_TO_ELF.md"),
+        ("vi-gpio", ROOT / "tests" / "fixtures" / "vi_gpio_v8_live", "lesson.md"),
+    )
+    rendered = []
+    for name, fixture, md_name in fixtures:
+        with patch("pipeline.stages.backend.run", side_effect=fixture_reply(fixture)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            pdf = run.main(fixture / "lesson" / md_name, output_root=root)
+        quality = json.loads(pdf.with_name("quality.json").read_text(encoding="utf-8"))
+        print(f"quality {name}: " + json.dumps({
+            key: quality.get(key) for key in (
+                "pages", "toc_entries", "toc_expected", "toc_match", "latex_errors",
+                "ai_parts", "ai_pages", "prose_ratio")
+        } | {"warnings": len(quality.get("warnings", []))}, ensure_ascii=False))
+        rendered.append((name, pdf, int(quality.get("pages", 0))))
+
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    controller.setOutputRoot(str(root))
+    controller.setShowMascot(True)
+    controller.setReducedMotion(True)
+    window.resetWorkspace()
+    if controller.property("dark"):
+        controller.toggleTheme()
+    QTest.qWait(250)
+    reader = window.findChild(object, "pdfReader")
+    doc = window.findChild(object, "pdfDocument")
+    for name, pdf, pages in rendered:
+        controller.openLocalPdf(str(pdf))
+        wait_until(lambda: controller.property("qualityState") == "ready", 10000)
+        wait_until(lambda: doc.property("pageCount") == pages, 10000)
+        wait_until(lambda: reader.property("visible") is True, 10000)
+        wait_until(lambda: window.property("readerReady") is True, 10000)
+        QTest.qWait(350)
+        grab(window, f"{name}-light.png", OUT_QUALITY)
+        if name == "vi-gpio":
+            toggle = window.findChild(object, "qualityWarningsToggle")
+            if toggle is not None:
+                from PySide6.QtCore import QPointF
+                point = toggle.mapToScene(QPointF(toggle.property("width") / 2,
+                                                  toggle.property("height") / 2))
+                QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+                QTest.qWait(200)
+                grab(window, "vi-gpio-warnings-light.png", OUT_QUALITY)
+                QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+                QTest.qWait(150)
+        controller.toggleTheme()
+        QTest.qWait(250)
+        grab(window, f"{name}-dark.png", OUT_QUALITY)
+        controller.toggleTheme()
+        QTest.qWait(200)
+
+    controller.shutdown()
+    window.close()
+    temp.cleanup()
+
+
 def main():
     temp = tempfile.TemporaryDirectory()
     app = QGuiApplication(sys.argv)
@@ -547,5 +645,7 @@ if __name__ == "__main__":
         capture_main_view()
     elif "--run-view" in sys.argv:
         capture_run_view()
+    elif "--quality" in sys.argv:
+        capture_quality()
     else:
         main()

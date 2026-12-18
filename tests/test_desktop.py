@@ -28,6 +28,7 @@ from PySide6.QtQuick import QQuickWindow  # noqa: F401  (loads the QQuickWindow 
 from desktop.controller import Controller
 from desktop.__main__ import create_engine
 from pipeline import cancellation
+from pipeline import quality as quality_report
 from pipeline.doctor import Check
 
 APP = QGuiApplication.instance() or QGuiApplication([])
@@ -1326,6 +1327,179 @@ class DesktopShell(Base):
         QMetaObject.invokeMethod(reader, 'goToPage', Q_ARG('QVariant', 2))
         self.wait_until(lambda: reader.property('currentPage') == 2)
         self.wait_until(lambda: status.property('text') == 'Đang đọc trang 3/4')
+        window.close()
+
+
+class ReadQualityPanel(Base):
+    @staticmethod
+    def sample_report(**overrides):
+        report = {
+            "available": True,
+            "pages": 4,
+            "toc_entries": 7,
+            "toc_expected": 7,
+            "toc_match": True,
+            "toc_basis": "source",
+            "latex_errors": 2,
+            "ai_parts": 3,
+            "ai_pages": [2, 4],
+            "warnings": [
+                "missing or unusable asset: assets/board-photo.png",
+                "block0007: diagram degraded to placeholder (x)",
+                "summary block 'sum-khainiem' dropped: chapter 'Khái niệm' has only 49 source words and 0 subsections (needs 150 words or 2 subsections)",
+            ],
+            "prose_ratio": 0.96,
+            "prose_ratio_report_only": True,
+            "language": "vi",
+        }
+        report.update(overrides)
+        return report
+
+    def test_quality_computed_off_ui_thread_and_cache_reused(self):
+        run_dir = self.root / 'bai' / 'run-quality'
+        pdf = self.write_pdf(run_dir / 'lesson.pdf', pages=4)
+        (run_dir / 'summary.json').write_text(json.dumps({
+            'model': 'm', 'warnings': ['missing or unusable asset: assets/board-photo.png'],
+        }), encoding='utf-8')
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        self.wait_until(lambda: len(controller.history) == 1)
+        original = quality_report.build_quality_report
+        started, release = threading.Event(), threading.Event()
+        calls = []
+        main_thread = threading.get_ident()
+
+        def slow_build(*args, **kwargs):
+            calls.append(threading.get_ident())
+            started.set()
+            if not release.wait(5):
+                raise RuntimeError('quality compute gate timed out')
+            return original(*args, **kwargs)
+
+        with patch('pipeline.quality.build_quality_report', side_effect=slow_build):
+            controller.openHistory(0)
+            self.wait_until(lambda: started.is_set())
+            self.assertEqual(controller.qualityState, 'checking')
+            self.assertNotEqual(calls[0], main_thread)
+            checking = self.find_visual(window, 'qualityCheckingText')
+            self.assertTrue(checking.property('visible'))
+            self.assertEqual(checking.property('text'), 'Đang kiểm tra…')
+            release.set()
+            self.wait_until(lambda: controller.qualityState == 'ready', timeout=8)
+            self.assertEqual(len(calls), 1)
+            self.assertIn('Không tìm thấy hoặc không dùng được tệp đi kèm: '
+                          'assets/board-photo.png.',
+                          controller.quality['warnings'])
+            self.assertTrue(pdf.with_name('quality.json').is_file())
+            controller.openHistory(0)
+            self.assertEqual(controller.qualityState, 'checking')
+            self.wait_until(lambda: controller.qualityState == 'ready', timeout=8)
+            self.assertEqual(len(calls), 1)
+        window.close()
+
+    def test_quality_section_values_warnings_jump_order_wrap_and_collapse(self):
+        from PySide6.QtCore import QPointF
+        run_dir = self.root / 'bai' / 'run-jump'
+        pdf = self.write_pdf(run_dir / 'lesson.pdf', pages=4)
+        quality_report.write_quality_report(pdf, report=self.sample_report())
+        original_bytes = pdf.read_bytes()
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        self.wait_until(lambda: len(controller.history) == 1)
+        controller.openHistory(0)
+        reader = window.findChild(object, 'pdfReader')
+        doc = window.findChild(object, 'pdfDocument')
+        self.wait_until(lambda: controller.qualityState == 'ready')
+        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+        self.wait_until(lambda: doc.property('pageCount') == 4, timeout=10)
+        if controller.dark:
+            controller.toggleTheme()
+            QTest.qWait(80)
+        self.assertEqual(self.find_visual(window, 'qualityPages').property('text'), '4')
+        self.assertEqual(self.find_visual(window, 'qualityToc').property('text'), '7 mục')
+        self.assertEqual(self.find_visual(window, 'qualityTocMatch').property('text'),
+                         'Khớp với tiêu đề bài học')
+        latex = self.find_visual(window, 'qualityLatexErrors')
+        self.assertEqual(latex.property('text'), '2')
+        self.assertEqual(latex.property('color').name(), '#b91c1c')
+        self.assertEqual(self.find_visual(window, 'qualityAiParts').property('text'), '3')
+        warnings_count = self.find_visual(window, 'qualityWarningsCount')
+        self.assertEqual(warnings_count.property('text'), '3')
+        warnings_list = self.find_visual(window, 'qualityWarningsList')
+        self.assertFalse(warnings_list.property('visible'))
+        self.click_item(window, self.find_visual(window, 'qualityWarningsToggle'))
+        self.wait_until(lambda: warnings_list.property('visible'))
+        warning_texts = [item.property('text') for item in
+                         self.find_visuals(window, 'qualityWarningItem')]
+        self.assertEqual(len(warning_texts), 3)
+        self.assertTrue(any('Không tìm thấy hoặc không dùng được tệp đi kèm' in t
+                            for t in warning_texts))
+        self.assertTrue(any('Sơ đồ block0007 được thay bằng khung chú thích.' in t
+                            for t in warning_texts))
+        self.assertTrue(any('Bỏ tóm tắt chương “Khái niệm” vì chương quá ngắn.' in t
+                            for t in warning_texts))
+        prose = self.find_visual(window, 'qualityProseRatio')
+        self.assertIn('chỉ tham khảo', prose.property('text'))
+        self.assertIn('0.96', prose.property('text'))
+        self.assertEqual(prose.property('color').name(), '#5b6779')
+        quality_toggle = self.find_visual(window, 'qualitySectionToggle')
+        run_toggle = self.find_visual(window, 'runSectionToggle')
+        self.assertLess(quality_toggle.mapToScene(QPointF(0, 0)).y(),
+                        run_toggle.mapToScene(QPointF(0, 0)).y())
+        button = self.find_visual(window, 'qualityAiJumpButton')
+        count = self.find_visual(window, 'qualityAiJumpCount')
+        self.assertTrue(button.property('enabled'))
+        self.assertEqual(count.property('text'), '1/2')
+        self.click_item(window, button)
+        self.wait_until(lambda: reader.property('currentPage') == 1)
+        self.wait_until(lambda: count.property('text') == '1/2')
+        self.click_item(window, button)
+        self.wait_until(lambda: reader.property('currentPage') == 3)
+        self.wait_until(lambda: count.property('text') == '2/2')
+        self.click_item(window, button)
+        self.wait_until(lambda: reader.property('currentPage') == 1)
+        self.wait_until(lambda: count.property('text') == '1/2')
+        self.assertEqual(pdf.read_bytes(), original_bytes)
+        section = self.find_visual(window, 'qualitySection')
+        self.click_item(window, quality_toggle)
+        self.wait_until(lambda: not section.property('visible'))
+        self.click_item(window, quality_toggle)
+        self.wait_until(lambda: section.property('visible'))
+        window.close()
+
+    def test_quality_no_ai_parts_state(self):
+        run_dir = self.root / 'bai' / 'run-no-ai'
+        pdf = self.write_pdf(run_dir / 'lesson.pdf', pages=2)
+        quality_report.write_quality_report(pdf, report=self.sample_report(
+            pages=2, toc_entries=2, toc_expected=2, latex_errors=0, ai_parts=0,
+            ai_pages=[], warnings=[], prose_ratio=None))
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        self.wait_until(lambda: len(controller.history) == 1)
+        controller.openHistory(0)
+        reader = window.findChild(object, 'pdfReader')
+        self.wait_until(lambda: controller.qualityState == 'ready')
+        self.wait_until(lambda: reader.property('visible') is True, timeout=10)
+        if controller.dark:
+            controller.toggleTheme()
+            QTest.qWait(80)
+        button = self.find_visual(window, 'qualityAiJumpButton')
+        note = self.find_visual(window, 'qualityAiJumpNone')
+        count = self.find_visual(window, 'qualityAiJumpCount')
+        self.assertFalse(button.property('enabled'))
+        self.assertTrue(note.property('visible'))
+        self.assertEqual(note.property('text'), 'PDF này không có phần nào do AI viết.')
+        self.assertFalse(count.property('visible'))
+        self.assertEqual(self.find_visual(window, 'qualityAiParts').property('text'), '0')
+        latex = self.find_visual(window, 'qualityLatexErrors')
+        self.assertEqual(latex.property('text'), '0')
+        self.assertNotEqual(latex.property('color').name(), '#b91c1c')
+        prose = self.find_visual(window, 'qualityProseRatio')
+        self.assertIn('không có dữ liệu', prose.property('text'))
+        self.assertEqual(prose.property('color').name(), '#5b6779')
+        self.assertFalse(self.find_visual(window, 'qualityWarningsToggle').property('visible'))
+        self.click_item(window, button)
+        self.assertEqual(reader.property('currentPage'), 0)
         window.close()
 
 

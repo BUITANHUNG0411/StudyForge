@@ -64,7 +64,7 @@ Visual and interaction rules. The concrete token values and the UX journey live 
   hard-coded labels in QML. In Read, show the lesson title (manifest/summary
   title, else PDF metadata title, else file name), outline first with a single
   current-section highlight, compact Workshop strip, no Model & usage,
-  right-pane Lần chạy/Prompt gốc, no second Bit, a fit-width default reader on a
+  right-pane Chất lượng/Lần chạy/Prompt gốc, no second Bit, a fit-width default reader on a
   neutral sunken surface with a subtle frame border, and status lines that
   settle to the idle message with the mascot. Home top bar shows only brand +
   theme + settings until a lesson is selected; recent thumbnails crop around

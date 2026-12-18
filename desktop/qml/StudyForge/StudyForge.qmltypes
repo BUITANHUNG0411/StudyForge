@@ -61,6 +61,8 @@ Module {
         Property { name: "steps"; type: "QVariantList"; isReadonly: true; read: "steps"; notify: "stepsChanged" }
         Property { name: "activeStep"; type: "QString"; isReadonly: true; read: "activeStep"; notify: "stepsChanged" }
         Property { name: "eventLog"; type: "QVariantList"; isReadonly: true; read: "eventLog"; notify: "eventLogChanged" }
+        Property { name: "quality"; type: "QVariantMap"; isReadonly: true; read: "quality"; notify: "qualityChanged" }
+        Property { name: "qualityState"; type: "QString"; isReadonly: true; read: "qualityState"; notify: "qualityStateChanged" }
         Signal { name: "darkChanged" }
         Signal { name: "showMascotChanged" }
         Signal { name: "reducedMotionChanged" }
@@ -82,6 +84,8 @@ Module {
         Signal { name: "warningsChanged" }
         Signal { name: "stepsChanged" }
         Signal { name: "eventLogChanged" }
+        Signal { name: "qualityChanged" }
+        Signal { name: "qualityStateChanged" }
         Signal { name: "closeReady" }
         Method { name: "toggleTheme"; type: "void" }
         Method { name: "setShowMascot"; type: "void"; Parameter { name: "shown"; type: "bool" } }

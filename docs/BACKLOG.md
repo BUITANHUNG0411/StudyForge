@@ -58,9 +58,12 @@
 
 ## Three-state main view follow-ups — 18 December 2026
 
-- **Phase C Read quality pane:** quality section from the `pdf_audit` report
-  (pages, bookmarks, LaTeX errors, AI block count, prose ratio) with "Nhảy tới
-  khối AI tiếp theo"; multiple PDF tabs only if they remain a small change.
+- **Phase C Read quality pane:** implemented (`quality.json`, collapsible
+  **Chất lượng** section, plain-language warnings, report-only prose ratio and
+  **Nhảy tới phần AI viết tiếp theo** with wrap-around).
+- **Multiple PDF tabs:** skipped in Phase C — the single-document controller,
+  reader, history and quality state make tabs a larger cross-cutting change;
+  keep one PDF open at a time.
 - **Physical review:** verify Home/Read navigation, compact Model & usage,
   thumbnail cache, reading-progress restore and fractional scaling on physical
   Fedora KDE Wayland; offscreen screenshots prove layout only.

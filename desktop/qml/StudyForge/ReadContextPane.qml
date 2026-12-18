@@ -3,18 +3,87 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Right context pane while reading: collapsible "Lần chạy" and "Prompt gốc".
+// Right context pane while reading: collapsible "Chất lượng", "Lần chạy" and "Prompt gốc".
 Rectangle {
     id: pane
     objectName: "readContextPane"
     property var app
+    property var readerItem: null
+    property bool qualityOpen: true
     property bool runOpen: true
     property bool promptOpen: false
+    property bool warningsOpen: false
+    property int readerPageIndex: 0
 
     radius: Theme.rMd
     color: Theme.surfaceAlt
     border.width: 1
     border.color: Theme.border
+
+    readonly property var qualityReport: {
+        const a = pane.app
+        return a && a.quality ? a.quality : ({})
+    }
+    readonly property string qualityStatus: pane.app ? pane.app.qualityState : "idle"
+    readonly property var qualityAiPages: {
+        const pages = pane.qualityReport.aiPages
+        const out = []
+        if (pages) {
+            for (let i = 0; i < pages.length; ++i)
+                out.push(Number(pages[i]))
+        }
+        return out
+    }
+    readonly property var qualityWarnings: {
+        const items = pane.qualityReport.warnings
+        const out = []
+        if (items) {
+            for (let i = 0; i < items.length; ++i)
+                out.push(String(items[i]))
+        }
+        return out
+    }
+    readonly property int qualityAiCount: pane.qualityAiPages.length
+    readonly property int qualityAiPosition: {
+        if (pane.qualityAiCount === 0)
+            return 0
+        const current = pane.readerPageIndex + 1
+        for (let i = 0; i < pane.qualityAiPages.length; ++i) {
+            if (pane.qualityAiPages[i] === current)
+                return i + 1
+        }
+        for (let i = 0; i < pane.qualityAiPages.length; ++i) {
+            if (pane.qualityAiPages[i] > current)
+                return i + 1
+        }
+        return 1
+    }
+
+    onReaderItemChanged: {
+        pane.readerPageIndex = pane.readerItem ? pane.readerItem.currentPage : 0
+    }
+    Connections {
+        target: pane.readerItem
+        enabled: pane.readerItem !== null
+        function onCurrentPageChanged() {
+            pane.readerPageIndex = pane.readerItem.currentPage
+        }
+    }
+
+    function jumpToNextAi() {
+        const pages = pane.qualityAiPages
+        if (pages.length === 0 || !pane.readerItem)
+            return
+        const current = pane.readerPageIndex + 1
+        let target = pages[0]
+        for (let i = 0; i < pages.length; ++i) {
+            if (pages[i] > current) {
+                target = pages[i]
+                break
+            }
+        }
+        pane.readerItem.goToPage(Math.max(0, target - 1))
+    }
 
     function tr(key, args) {
         var s = pane.app ? pane.app.tr(key) : key
@@ -84,6 +153,280 @@ Rectangle {
             id: paneColumn
             width: paneFlick.width
             spacing: Theme.s2
+
+            // ----- Chất lượng -----
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.s1
+                IconButton {
+                    objectName: "qualitySectionToggle"
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    Layout.preferredWidth: 26
+                    Layout.preferredHeight: 26
+                    glyph: pane.qualityOpen ? "chevronDown" : "chevronRight"
+                    text: pane.qualityOpen ? pane.tr("qualitySectionCollapse") : pane.tr("qualitySectionExpand")
+                    onClicked: pane.qualityOpen = !pane.qualityOpen
+                }
+                Text {
+                    objectName: "qualitySectionTitle"
+                    Layout.fillWidth: true
+                    text: pane.tr("qualitySectionTitle")
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                    font.capitalization: Font.AllUppercase
+                    elide: Text.ElideRight
+                }
+            }
+
+            ColumnLayout {
+                objectName: "qualitySection"
+                Layout.fillWidth: true
+                visible: pane.qualityOpen
+                spacing: Theme.s2
+
+                Text {
+                    objectName: "qualityCheckingText"
+                    Layout.fillWidth: true
+                    visible: pane.qualityStatus === "checking" || pane.qualityStatus === "idle"
+                    text: pane.tr("qualityChecking")
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                }
+                Text {
+                    objectName: "qualityErrorText"
+                    Layout.fillWidth: true
+                    visible: pane.qualityStatus === "error"
+                    text: pane.tr("qualityError")
+                    color: Theme.danger
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                    wrapMode: Text.WordWrap
+                }
+
+                ColumnLayout {
+                    id: qualityContent
+                    objectName: "qualityContent"
+                    Layout.fillWidth: true
+                    visible: pane.qualityStatus === "ready"
+                    spacing: Theme.s1
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.s2
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: pane.tr("qualityPagesLabel")
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            objectName: "qualityPages"
+                            text: pane.qualityStatus === "ready" ? String(pane.qualityReport.pages) : ""
+                            color: Theme.textColor
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fsLabel
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.s2
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: pane.tr("qualityTocLabel")
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            objectName: "qualityToc"
+                            text: pane.qualityStatus !== "ready" ? ""
+                                  : (pane.qualityReport.tocEntries >= 0
+                                     ? pane.tr("qualityTocValue", { n: pane.qualityReport.tocEntries })
+                                     : pane.tr("qualityTocNoData"))
+                            color: Theme.textColor
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fsLabel
+                        }
+                    }
+
+                    Text {
+                        objectName: "qualityTocMatch"
+                        Layout.fillWidth: true
+                        text: pane.qualityStatus !== "ready" ? ""
+                              : (!pane.qualityReport.tocComparable ? pane.tr("qualityTocUnknown")
+                                 : pane.qualityReport.tocMatched ? pane.tr("qualityTocMatch")
+                                 : pane.tr("qualityTocMismatch"))
+                        color: !pane.qualityReport.tocComparable ? Theme.textMuted
+                               : pane.qualityReport.tocMatched ? Theme.success : Theme.danger
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.s2
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: pane.tr("qualityLatexLabel")
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            objectName: "qualityLatexErrors"
+                            text: pane.qualityStatus === "ready" ? String(pane.qualityReport.latexErrors) : ""
+                            color: pane.qualityReport.latexErrors > 0 ? Theme.danger : Theme.textColor
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fsLabel
+                            font.bold: pane.qualityReport.latexErrors > 0
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.s2
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: pane.tr("qualityAiPartsLabel")
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            objectName: "qualityAiParts"
+                            text: pane.qualityStatus === "ready" ? String(pane.qualityReport.aiParts) : ""
+                            color: Theme.textColor
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fsLabel
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.s1
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: pane.tr("qualityWarningsLabel")
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsLabel
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            objectName: "qualityWarningsCount"
+                            text: pane.qualityStatus === "ready" ? String(pane.qualityReport.warningCount || 0) : ""
+                            color: Theme.textColor
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fsLabel
+                        }
+                        IconButton {
+                            objectName: "qualityWarningsToggle"
+                            visible: pane.qualityStatus === "ready" && pane.qualityWarnings.length > 0
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            Layout.preferredWidth: 26
+                            Layout.preferredHeight: 26
+                            glyph: pane.warningsOpen ? "chevronDown" : "chevronRight"
+                            text: pane.warningsOpen ? pane.tr("qualityWarningsCollapse")
+                                                    : pane.tr("qualityWarningsExpand")
+                            onClicked: pane.warningsOpen = !pane.warningsOpen
+                        }
+                    }
+
+                    Column {
+                        id: warningsColumn
+                        objectName: "qualityWarningsList"
+                        Layout.fillWidth: true
+                        visible: pane.qualityStatus === "ready" && pane.warningsOpen
+                                 && pane.qualityWarnings.length > 0
+                        spacing: Theme.s1
+                        Repeater {
+                            model: pane.qualityWarnings
+                            Text {
+                                objectName: "qualityWarningItem"
+                                required property var modelData
+                                width: warningsColumn.width
+                                text: "• " + modelData
+                                color: Theme.textColor
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsLabel
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+
+                    Text {
+                        objectName: "qualityProseRatio"
+                        Layout.fillWidth: true
+                        text: pane.qualityStatus !== "ready" ? ""
+                              : pane.tr("qualityProseLine", {
+                                    ratio: pane.qualityReport.proseRatioKnown
+                                           ? Number(pane.qualityReport.proseRatio).toFixed(2)
+                                           : pane.tr("qualityProseUnknown")
+                                })
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        wrapMode: Text.WordWrap
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.s2
+                        AppButton {
+                            objectName: "qualityAiJumpButton"
+                            Layout.fillWidth: true
+                            text: pane.tr("qualityAiJump")
+                            font.pixelSize: Theme.fsLabel
+                            enabled: pane.qualityStatus === "ready" && pane.qualityAiCount > 0
+                            onClicked: pane.jumpToNextAi()
+                        }
+                        Text {
+                            objectName: "qualityAiJumpCount"
+                            visible: pane.qualityStatus === "ready" && pane.qualityAiCount > 0
+                            text: pane.tr("qualityAiJumpCount", {
+                                current: pane.qualityAiPosition,
+                                total: pane.qualityAiCount
+                            })
+                            color: Theme.textColor
+                            font.family: Theme.fontMono
+                            font.pixelSize: Theme.fsLabel
+                        }
+                    }
+
+                    Text {
+                        objectName: "qualityAiJumpNone"
+                        Layout.fillWidth: true
+                        visible: pane.qualityStatus === "ready" && pane.qualityAiCount === 0
+                        text: pane.tr("qualityAiJumpNone")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Theme.border
+            }
 
             // ----- Lần chạy -----
             RowLayout {

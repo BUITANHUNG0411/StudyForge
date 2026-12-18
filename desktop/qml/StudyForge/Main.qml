@@ -624,6 +624,7 @@ ApplicationWindow {
                                     Layout.minimumWidth: 200
                                     Layout.maximumWidth: 320
                                     app: sf
+                                    readerItem: reader
                                 }
                             }
                         }

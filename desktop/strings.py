@@ -4,6 +4,7 @@ All user-visible text lives in this table so a later locale switch only needs a
 new table plus a Controller locale property. Model ids, paths, code and pipeline
 artifacts are data and are never translated here.
 """
+import re
 
 STRINGS = {
     "vi": {
@@ -234,6 +235,41 @@ STRINGS = {
         "tipFixRounds": "Số vòng sửa lỗi",
         "tipCost": "Chi phí nhà cung cấp báo về",
         "clickToCopy": "Bấm để sao chép",
+        # Read quality panel
+        "qualitySectionTitle": "CHẤT LƯỢNG",
+        "qualitySectionCollapse": "Thu gọn Chất lượng",
+        "qualitySectionExpand": "Mở Chất lượng",
+        "qualityChecking": "Đang kiểm tra…",
+        "qualityError": "Không kiểm tra được chất lượng PDF.",
+        "qualityPagesLabel": "Số trang",
+        "qualityTocLabel": "Mục lục",
+        "qualityTocValue": "{n} mục",
+        "qualityTocNoData": "không có dữ liệu",
+        "qualityTocMatch": "Khớp với tiêu đề bài học",
+        "qualityTocMismatch": "Không khớp với tiêu đề bài học",
+        "qualityTocUnknown": "Chưa có tiêu đề bài học để đối chiếu",
+        "qualityLatexLabel": "Lỗi LaTeX",
+        "qualityAiPartsLabel": "Phần AI viết",
+        "qualityWarningsLabel": "Cảnh báo",
+        "qualityWarningsExpand": "Xem chi tiết cảnh báo",
+        "qualityWarningsCollapse": "Thu gọn cảnh báo",
+        "qualityProseLine": "Tỉ lệ văn bản (chỉ tham khảo): {ratio}",
+        "qualityProseUnknown": "không có dữ liệu",
+        "qualityAiJump": "Nhảy tới phần AI viết tiếp theo",
+        "qualityAiJumpCount": "{current}/{total}",
+        "qualityAiJumpNone": "PDF này không có phần nào do AI viết.",
+        "qualityWarningAsset": "Không tìm thấy hoặc không dùng được tệp đi kèm: {path}.",
+        "qualityWarningSummaryShort": "Bỏ tóm tắt chương “{chapter}” vì chương quá ngắn.",
+        "qualityWarningSummaryBullets": "Bỏ một tóm tắt chương vì không đủ 3–5 ý.",
+        "qualityWarningSummaryDropped": "Bỏ một tóm tắt chương vì không đạt điều kiện nội dung.",
+        "qualityWarningSummaryTrimmed": "Đã lọc bớt ý trùng lặp hoặc ngoài bài trong tóm tắt chương.",
+        "qualityWarningDiagram": "Sơ đồ {id} được thay bằng khung chú thích.",
+        "qualityWarningLeadIn": "Có câu dẫn kết thúc bằng “:” hoặc “ví dụ” nhưng không đứng ngay trước nội dung được giới thiệu.",
+        "qualityWarningLeadInMultiple": "Có câu dẫn chứa nhiều ý kết thúc bằng “:”/“ví dụ”; nên tách thành câu riêng.",
+        "qualityWarningUrls": "Thiếu một số liên kết nguồn; đã thêm bảng Tài liệu tra cứu.",
+        "qualityWarningConverted": "Tệp {file} đã được chuyển sang UTF-8.",
+        "qualityWarningContext": "Không xác định được giới hạn ngữ cảnh; dùng giá trị an toàn tối thiểu.",
+        "qualityWarningOther": "Có cảnh báo khác trong lần rèn này.",
         # Controller status/error text
         "initialStatus": "Chọn một bài Markdown hoặc thư mục.",
         "selectLocalOutputFolder": "Chọn một thư mục đầu ra cục bộ.",
@@ -289,3 +325,39 @@ def t(key, **values):
         return template.format(**values)
     except (KeyError, ValueError, IndexError):
         return template
+
+
+def warning_text(message):
+    """Plain Vietnamese one-line description for a pipeline warning."""
+    raw = str(message or "").strip()
+    if raw.startswith("WARNING: "):
+        raw = raw.removeprefix("WARNING: ")
+    if raw.startswith("missing or unusable asset:"):
+        path = raw.split(":", 1)[1].strip()
+        return t("qualityWarningAsset", path=path)
+    if raw.startswith("summary block "):
+        if " trimmed:" in raw:
+            return t("qualityWarningSummaryTrimmed")
+        if " dropped:" in raw:
+            if "source words" in raw:
+                match = re.search(r"chapter ['\"](.+?)['\"] has only", raw)
+                if match:
+                    return t("qualityWarningSummaryShort", chapter=match.group(1))
+            if "expected 3-5 bullets" in raw:
+                return t("qualityWarningSummaryBullets")
+            return t("qualityWarningSummaryDropped")
+    if "diagram degraded to placeholder" in raw:
+        block_id = raw.split(":", 1)[0].strip() or "?"
+        return t("qualityWarningDiagram", id=block_id)
+    if "multiple lead-in clauses" in raw:
+        return t("qualityWarningLeadInMultiple")
+    if "lead-in ends with" in raw:
+        return t("qualityWarningLeadIn")
+    if raw.startswith("missing source URLs"):
+        return t("qualityWarningUrls")
+    if "converted" in raw and "to UTF-8" in raw:
+        file_name = raw.split(":", 1)[0].strip()
+        return t("qualityWarningConverted", file=file_name)
+    if "could not determine context window" in raw:
+        return t("qualityWarningContext")
+    return t("qualityWarningOther")

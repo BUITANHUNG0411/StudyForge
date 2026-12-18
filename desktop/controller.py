@@ -18,9 +18,9 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtQml import QmlElement
 
-from pipeline import cancellation, doctor, run
+from pipeline import cancellation, doctor, quality as quality_report, run
 from pipeline.stages import redact
-from .strings import t
+from .strings import t, warning_text
 
 QML_IMPORT_NAME = "StudyForge"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -396,6 +396,32 @@ class HistoryLoader(QThread):
         self.loaded.emit(self.generation, _scan_history(self.output_root))
 
 
+_QUALITY_LOADERS = set()
+
+
+def _release_quality_loader(loader):
+    _QUALITY_LOADERS.discard(loader)
+    loader.deleteLater()
+
+
+class QualityLoader(QThread):
+    loaded = Signal(int, object)
+
+    def __init__(self, pdf_path, generation):
+        super().__init__(None)
+        self.pdf_path = str(pdf_path)
+        self.generation = generation
+
+    def run(self):
+        try:
+            report = quality_report.load_or_compute_quality(self.pdf_path)
+            payload = {"state": "ready", "report": report, "pdfPath": self.pdf_path}
+        except Exception as exc:
+            payload = {"state": "error", "error": redact(str(exc))[:200],
+                       "pdfPath": self.pdf_path}
+        self.loaded.emit(self.generation, payload)
+
+
 class PreflightFailed(RuntimeError):
     pass
 
@@ -515,6 +541,44 @@ def _plain_failure(kind, message):
     return t("failureUnknown")
 
 
+def _quality_view(report):
+    if not isinstance(report, dict):
+        return {}
+    def as_int(value, default):
+        return int(value) if isinstance(value, int) and not isinstance(value, bool) else default
+    pages = as_int(report.get("pages"), 0)
+    toc_entries = as_int(report.get("toc_entries"), -1)
+    toc_match = report.get("toc_match")
+    latex_errors = max(0, as_int(report.get("latex_errors"), 0))
+    ai_parts = max(0, as_int(report.get("ai_parts"), 0))
+    pages_list = []
+    raw_pages = report.get("ai_pages")
+    if isinstance(raw_pages, list):
+        for value in raw_pages:
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 1 \
+                    and value not in pages_list:
+                pages_list.append(value)
+        pages_list.sort()
+    raw_warnings = report.get("warnings")
+    plain = ([warning_text(item) for item in raw_warnings if str(item).strip()]
+             if isinstance(raw_warnings, list) else [])
+    ratio = report.get("prose_ratio")
+    ratio_known = isinstance(ratio, (int, float)) and not isinstance(ratio, bool)
+    return {
+        "pages": pages,
+        "tocEntries": toc_entries,
+        "tocComparable": isinstance(toc_match, bool),
+        "tocMatched": bool(toc_match) if isinstance(toc_match, bool) else False,
+        "latexErrors": latex_errors,
+        "aiParts": ai_parts,
+        "aiPages": pages_list,
+        "warningCount": len(plain),
+        "warnings": plain,
+        "proseRatioKnown": ratio_known,
+        "proseRatio": float(ratio) if ratio_known else 0.0,
+    }
+
+
 @QmlElement
 class Controller(QObject):
     class Lifecycle(IntEnum):
@@ -550,6 +614,8 @@ class Controller(QObject):
     eventLogChanged = Signal()
     showMascotChanged = Signal()
     reducedMotionChanged = Signal()
+    qualityChanged = Signal()
+    qualityStateChanged = Signal()
 
     def __init__(self, parent=None, settings=None):
         super().__init__(parent)
@@ -601,6 +667,9 @@ class Controller(QObject):
         self._event_log = []
         self._run_had_steps = False
         self._steps = self._build_step_rows()
+        self._quality = {}
+        self._quality_state = "idle"
+        self._quality_generation = 0
         app = QGuiApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self.shutdown)
@@ -648,6 +717,8 @@ class Controller(QObject):
     steps = Property("QVariantList", lambda self: self._steps, notify=stepsChanged)
     activeStep = Property(str, lambda self: self._active_step, notify=stepsChanged)
     eventLog = Property("QVariantList", lambda self: self._event_log, notify=eventLogChanged)
+    quality = Property("QVariantMap", lambda self: self._quality, notify=qualityChanged)
+    qualityState = Property(str, lambda self: self._quality_state, notify=qualityStateChanged)
 
     # ---- helpers ----
     @Slot(str, result=str)
@@ -854,6 +925,53 @@ class Controller(QObject):
             self._loaders.remove(loader)
         loader.deleteLater()
 
+    def _clear_quality(self):
+        self._quality_generation += 1
+        changed = bool(self._quality) or self._quality_state != "idle"
+        self._quality = {}
+        self._quality_state = "idle"
+        if changed:
+            self.qualityChanged.emit()
+            self.qualityStateChanged.emit()
+
+    def _load_quality(self, pdf_path):
+        if not pdf_path or not Path(pdf_path).is_file():
+            self._clear_quality()
+            return
+        self._quality_generation += 1
+        generation = self._quality_generation
+        self._quality = {}
+        self._quality_state = "checking"
+        self.qualityChanged.emit()
+        self.qualityStateChanged.emit()
+        loader = QualityLoader(pdf_path, generation)
+        _QUALITY_LOADERS.add(loader)
+        self._loaders.append(loader)
+        loader.loaded.connect(self._quality_loaded)
+        loader.finished.connect(self._quality_loader_finished)
+        loader.finished.connect(lambda loader=loader: _release_quality_loader(loader))
+        loader.start()
+
+    @Slot()
+    def _quality_loader_finished(self):
+        loader = self.sender()
+        if loader in self._loaders:
+            self._loaders.remove(loader)
+
+    @Slot(int, object)
+    def _quality_loaded(self, generation, payload):
+        if generation != self._quality_generation:
+            return
+        payload = payload if isinstance(payload, dict) else {}
+        if payload.get("state") == "ready" and isinstance(payload.get("report"), dict):
+            self._quality = _quality_view(payload["report"])
+            self._quality_state = "ready"
+        else:
+            self._quality = {}
+            self._quality_state = "error"
+        self.qualityChanged.emit()
+        self.qualityStateChanged.emit()
+
     @Slot(int, object)
     def _history_loaded(self, generation, items):
         if generation != self._history_generation:
@@ -978,6 +1096,7 @@ class Controller(QObject):
         self._pdf_source = ""
         self._pdf_path = ""
         self._local_pdf_path = ""
+        self._clear_quality()
         self._warnings = []
         self._model = _default_model()
         self._actual_model = ""
@@ -1280,6 +1399,7 @@ class Controller(QObject):
         self._pdf_source = ""
         self._pdf_path = ""
         self._local_pdf_path = ""
+        self._clear_quality()
         self._error = message
         self._error_kind = "input"
         self._plain_error = message
@@ -1345,6 +1465,7 @@ class Controller(QObject):
                 if not title and self._lesson_path:
                     title = Path(self._lesson_path).stem
                 self._set_document_title(title or pdf_path.stem)
+                self._load_quality(str(pdf_path))
             if out:
                 self._output_dir = str(out)
                 self.outputDirChanged.emit()
@@ -1513,6 +1634,7 @@ class Controller(QObject):
         self.usageChanged.emit()
         self._set_state(Controller.Lifecycle.Done)
         self._refresh_main_view()
+        self._load_quality(str(resolved))
         self._set_status(t("openedLocalPdf", name=resolved.name))
 
     @Slot(str)
@@ -1563,6 +1685,7 @@ class Controller(QObject):
         self.usageChanged.emit()
         self._set_state(Controller.Lifecycle.Done)
         self._refresh_main_view()
+        self._load_quality(str(pdf_path.resolve()))
         self._set_status(t("openedHistory", title=str(item.get("title", "lesson"))))
 
     @Slot()
@@ -1571,4 +1694,7 @@ class Controller(QObject):
             self._worker.cancelled.set()
             self._worker.wait(5000)
         for loader in list(self._loaders):
-            loader.wait(2000)
+            try:
+                loader.wait(5000)
+            except RuntimeError:
+                pass

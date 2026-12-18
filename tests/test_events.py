@@ -139,6 +139,19 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(render["pdf_path"], str(pdf))
         self.assertEqual(summary["page_count"], 4)
         self.assertEqual(summary["latex_errors"], 0)
+        quality_path = pdf.with_name("quality.json")
+        self.assertTrue(quality_path.is_file())
+        quality = json.loads(quality_path.read_text(encoding="utf-8"))
+        self.assertTrue(quality["available"])
+        self.assertEqual(quality["pages"], 4)
+        self.assertEqual((quality["toc_entries"], quality["toc_expected"],
+                          quality["toc_match"]), (7, 7, True))
+        self.assertEqual(quality["toc_basis"], "source")
+        self.assertEqual(quality["latex_errors"], 0)
+        self.assertEqual((quality["ai_parts"], quality["ai_pages"]), (1, [4]))
+        self.assertEqual(len(quality["warnings"]), len(summary["warnings"]))
+        self.assertIsInstance(quality["prose_ratio"], (int, float))
+        self.assertTrue(quality["prose_ratio_report_only"])
 
     def test_c_to_elf_v7_recorded_fixture_events(self):
         fixture_summary = json.loads((V7 / "summary.json").read_text(encoding="utf-8"))

@@ -34,7 +34,9 @@ Stack and structure rules for the desktop app. See `docs/ui.md` for the layout a
   bottom master-prompt bar in Read; the Read prompt lives in the right context
   pane). While reading, the outline is first in the left column, Workshop is a
   compact Bit + state strip and Model & usage is hidden. The Read right pane has
-  collapsible Lần chạy and Prompt gốc sections and no second Bit. Home/Library
+  collapsible Chất lượng, Lần chạy and Prompt gốc sections and no second Bit;
+  the Chất lượng report is computed off the UI thread and cached next to the
+  PDF. Home/Library
   left column is nav + Workshop only; the library list is the Thư viện tab in
   the centre.
 - Persist key dimensions (`railWidth`, `promptHeight`) with debounced writes

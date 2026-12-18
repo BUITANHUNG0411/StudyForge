@@ -1,5 +1,84 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Three-state main view — Phase C Read quality panel (base ac4d3cf)
+
+- Scope: reusable audit module + quality report writing/caching, Read right-pane
+  **Chất lượng** section above **Lần chạy**, AI-marker page navigation, strings,
+  capture, tests and docs. No live provider/AI request, no new dependencies, no
+  PDF mutation, no Qt imports in `pipeline/`.
+- Report data:
+  - Moved the deterministic audit logic from the skill script to
+    `pipeline/pdf_audit.py` (Qt-free, importable; `ROOT` adjusted) and kept
+    `.opencode/skills/studyforge-pdf-quality/scripts/pdf_audit.py` as a thin
+    wrapper preserving the CLI and module helper surface used by existing tests.
+    Extended `check_outline` to optionally accept source text or a block-derived
+    outline and still return bookmark counts when no source is available;
+    extended `check_length` to accept source text.
+  - Added `pipeline/quality.py`: `build_quality_report` reuses the audit helpers
+    for pages, bookmarks/TOC match (against canonical source headings when the
+    source is available, else `blocks.json` heading blocks, else unknown),
+    LaTeX-error count from the render/summary/log fallback, AI-marker count and
+    sorted 1-based page numbers (both localized markers, NFKC-normalised),
+    warnings (summary warnings + lead-ins), and report-only prose ratio.
+    `write_quality_report` stamps PDF size/mtime and atomically writes
+    `quality.json` next to the PDF; `read_cached_quality` rejects stale or
+    unavailable reports; `load_or_compute_quality` reuses a valid cache or
+    computes once and caches.
+  - `pipeline/run.py` writes `quality.json` after each successful render before
+    the `done` event (safe fallback report if report generation hits a broken
+    test PDF; never fails the PDF build).
+- Desktop (`desktop/controller.py`, `desktop/strings.py`,
+  `desktop/qml/StudyForge/{Main,ReadContextPane}.qml`, `StudyForge.qmltypes`):
+  - Added `QualityLoader` QThread (off the UI thread) and typed `Controller`
+    `quality`/`qualityState` properties with generation guards. Opening a
+    rendered, history or local PDF sets `checking` immediately, loads or computes
+    the report off-thread, caches `quality.json`, and updates UI via signals;
+    loaders are released safely across teardown (no UI-thread audit work).
+  - Read right pane has collapsible **CHẤT LƯỢNG** above **LẦN CHẠY** with plain
+    Vietnamese rows (Số trang; Mục lục count + match/unknown status; Lỗi LaTeX
+    red/bold when > 0; Phần AI viết; Cảnh báo count + expandable plain-language
+    list; Tỉ lệ văn bản (chỉ tham khảo) muted and never an error), a short
+    `Đang kiểm tra…` state and error state. All labels/warning phrasings live in
+    `desktop/strings.py`.
+  - Button **Nhảy tới phần AI viết tiếp theo** jumps `PdfMultiPageView` to the
+    next unique page containing an AI marker in ascending order, wraps to the
+    first page, shows `x/y` (current AI page index, or next target while between
+    pages), is disabled with the note `PDF này không có phần nào do AI viết.`
+    when `ai_pages` is empty, and only calls `goToPage` (PDF bytes unchanged).
+- Verification (all offline, no live provider/AI request):
+  - Recorded-fixture replay renders through the real pipeline: `c-to-elf`
+    (`tests/fixtures/c_to_elf_v7_live`) -> 43 pages, TOC 68/68 matched, 0 LaTeX
+    errors, **0 AI parts** (`ai_pages: []`), 2 warnings (captured v7 lead-ins),
+    prose ratio 0.96; `vi-gpio` (`tests/fixtures/vi_gpio_v8_live`) -> 4 pages,
+    TOC 7/7 matched, 0 LaTeX errors, **1 AI part on page 4**, 9 warnings, prose
+    ratio 1.00. Opened both in the offscreen app and captured
+    `docs/screenshots/quality/c-to-elf-{light,dark}.png`,
+    `vi-gpio-{light,dark}.png` and `vi-gpio-warnings-light.png` (1180x760).
+    Native image inspection round 1: the four light/dark captures are clean
+    (quality rows, match status, disabled note/AI button, contrast, no clipping);
+    round 2: expanded warnings list wraps in the pane and stays readable. No
+    visual corrections were needed.
+  - Tests: `.venv/bin/python -m compileall -q pipeline backends render desktop
+    tests` passed; `qmllint -I desktop/qml desktop/qml/StudyForge/Main.qml`
+    clean; focused `tests.test_quality`, `tests.test_desktop.ReadQualityPanel`
+    and `tests.test_events.FixtureStepEvents.test_vi_gpio_v8_recorded_fixture_events_and_real_render_facts`
+    passed; full offline suite run once:
+    `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+    → **143 tests OK** (covers report creation, cache reuse/stale signature,
+    off-UI-thread blocking/responsiveness, chip/row values, warnings expansion,
+    jump order/wrap-around/PDF bytes unchanged, no-AI state, section collapse,
+    and quality.json creation in the real render pipeline).
+  - README, `docs/ui.md`, `docs/ui-design.md`, UI rules, `docs/DEVELOPMENT.md`,
+    `docs/BACKLOG.md`, `TASKS.md` updated. Multiple PDF tabs skipped and recorded
+    in `docs/BACKLOG.md` (single-document controller/reader/quality state would
+    make tabs a cross-cutting change).
+- Assumptions / remaining limits: offscreen screenshots prove layout/state only;
+  physical KDE Wayland fractional scaling/dialog/drop checks remain unverified.
+  Bookmark/TOC inspection reuses the existing optional `pypdf` path from
+  `pdf_audit.py` (if unavailable, entries/match report unknown rather than
+  failing or blocking). No live provider request was made; the c-to-elf fixture
+  has no AI-written blocks, so its 0-AI state is real, not mocked.
+
 ## Fedora RPM dependencies and clean-system verification (base 74a4949)
 
 - Scope: `packaging/studyforge.spec`, `README.md`, `docs/DEVELOPMENT.md` and

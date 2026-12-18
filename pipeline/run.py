@@ -2,7 +2,7 @@
 import json, re, sys, tempfile, time, tomllib
 from datetime import datetime
 from pathlib import Path
-from pipeline import inputs, stages, cancellation
+from pipeline import inputs, stages, cancellation, quality
 from pipeline.stages import redact
 from backends import opencode as backend
 from render.latex import Renderer
@@ -317,6 +317,17 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     state["page_count"] = rd.page_count
     state["latex_errors"] = rd.latex_errors
     steps.finish("render", page_count=rd.page_count, latex_errors=rd.latex_errors, pdf_path=str(pdf))
+    try:
+        quality.write_quality_report(
+            pdf, source_text=md_text, blocks=blocks,
+            warnings=list(state.get("warnings", [])),
+            latex_errors=rd.latex_errors, lang=lang)
+    except Exception as exc:
+        try:
+            quality.write_quality_report(
+                pdf, report={"available": False, "error": str(exc)[:200]})
+        except Exception:
+            pass
     log(f"PDF: {pdf}")
     usage = _aggregate_usage(state.get("results", []), model)
     tokens = usage["tokens"]
