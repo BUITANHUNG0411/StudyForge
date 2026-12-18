@@ -343,3 +343,11 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Batch actions and selected-job detail | DONE | Batch mode hides header-level **Kiểm tra lại** / **Viết lại bằng AI** buttons and header error line; per-job summary rows and selected job detail row keep plain-Vietnamese validation error and actions. Single-job failed runs keep header buttons/error line. |
 | Home cards | DONE | `HomeView.qml` computes per-row heights so cards in a row share the taller height and the failed card's **Kiểm tra lại** button stays inside the card; successful cards show `N mục cần chú ý`, failed cards keep `lỗi kiểm tra`/`lỗi LaTeX`. |
 | Verification + screenshots | DONE | Added/updated desktop tests for new strings/counts/headings/cancel-all/actions/card heights/quality labels. `compileall` passed; `pipeline.doctor` 20/20 OK; `qmllint` clean; full offline suite once: **177 tests OK**. Recaptured `docs/screenshots/batch/*.png` in light/dark and inspected natively; README/UI docs/CHECKPOINT updated; no AI requests made. |
+
+## Enqueue more lessons while jobs run — 18 December 2026 (base d1ac346)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Queue append while busy | DONE | Lesson pickers, folder checklist, drag-drop and `Ctrl+O` validate and append selected lessons to the active batch without cancelling/restarting; shared generate/render semaphores and one-request-per-job behavior preserved; duplicate active path rejected with short Vietnamese `queueNotice`/status notice; invalid input while busy no longer clobbers batch state. |
+| Run view + controls | DONE | Appended jobs appear at the end as `Đang chờ` until their first worker event and count separately (`N đang chờ`); single running batch heading/counters switch to batch wording on add (`Đang rèn 2 bài`, `1 đang chạy · 1 đang chờ`); output-folder change and `Ctrl+Enter` re-run stay disabled while busy. |
+| Verification + evidence | DONE | Added 3 `JobQueueTests` (enqueue while running, duplicate notice, parallel limits after adding) and 1 `BatchDesktop` QML test (single→batch heading/counters); `compileall` passed; `pipeline.doctor` 20/20 OK; `qmllint` clean; full offline suite **181 tests OK**; committed and natively inspected `docs/screenshots/batch/running-plus-queued-{light,dark}.png`; README one-line update; no AI requests. |

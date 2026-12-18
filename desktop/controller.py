@@ -957,6 +957,7 @@ class Controller(QObject):
     qualityChanged = Signal()
     qualityStateChanged = Signal()
     jobsChanged = Signal()
+    queueNoticeChanged = Signal()
     checklistChanged = Signal()
 
     def __init__(self, parent=None, settings=None, generate_slots=None, render_slots=None):
@@ -968,6 +969,7 @@ class Controller(QObject):
         self._selected_job_id = 0
         self._checklist = []
         self._batch_hold_run = False
+        self._queue_notice = ""
         cfg_generate, cfg_render = _parallel_limits()
         generate_slots = cfg_generate if generate_slots is None else max(1, int(generate_slots))
         render_slots = cfg_render if render_slots is None else max(1, int(render_slots))
@@ -1045,6 +1047,7 @@ class Controller(QObject):
     jobs = Property("QVariantList", lambda self: self._jobs_view(), notify=jobsChanged)
     selectedJobId = Property(int, lambda self: self._selected_job_id, notify=jobsChanged)
     jobsOverallText = Property(str, lambda self: self._overall_text(), notify=jobsChanged)
+    queueNotice = Property(str, lambda self: self._queue_notice, notify=queueNoticeChanged)
     allJobsFinished = Property(bool, lambda self: self._all_jobs_finished(), notify=jobsChanged)
     checklist = Property("QVariantList", lambda self: [dict(item) for item in self._checklist],
                          notify=checklistChanged)
@@ -1233,16 +1236,25 @@ class Controller(QObject):
         done = sum(1 for job in self._jobs if job.status == "done")
         failed = sum(1 for job in self._jobs if job.status == "failed")
         cancelled = sum(1 for job in self._jobs if job.status == "cancelled")
-        active = sum(1 for job in self._jobs if job.active())
+        running = sum(1 for job in self._jobs if job.status == "running")
+        queued = sum(1 for job in self._jobs if job.status == "queued")
         if done:
             parts.append(t("jobsCountDone", n=done))
         if failed:
             parts.append(t("jobsCountFailed", n=failed))
         if cancelled:
             parts.append(t("jobsCountCancelled", n=cancelled))
-        if active:
-            parts.append(t("jobsCountActive", n=active))
+        if running:
+            parts.append(t("jobsCountActive", n=running))
+        if queued:
+            parts.append(t("jobsCountQueued", n=queued))
         return " · ".join(parts)
+
+    def _set_queue_notice(self, message):
+        message = str(message or "")
+        if message != self._queue_notice:
+            self._queue_notice = message
+            self.queueNoticeChanged.emit()
 
     def _emit_jobs_changed(self):
         self._refresh_state()
@@ -1724,6 +1736,7 @@ class Controller(QObject):
     @Slot(str)
     def setPath(self, path):
         if self._has_active_jobs():
+            self._start_generate_jobs([path])
             return
         url = QUrl(str(path))
         value = url.toLocalFile() if url.isLocalFile() else str(path)
@@ -1737,30 +1750,34 @@ class Controller(QObject):
             QGuiApplication.clipboard().setText(self._prompt)
 
     # ---- lesson selection / checklist ----
+    def _input_error(self, message):
+        if self._has_active_jobs():
+            self._set_queue_notice(message)
+        else:
+            self._fail_input(message)
+
     def _validate_lesson_path(self, path):
         local = self._normalize_local(path)
         if local is None:
-            self._fail_input(t("selectLocalFileOrFolder"))
+            self._input_error(t("selectLocalFileOrFolder"))
             return None
         if not local.strip():
-            self._fail_input(t("selectMarkdownLessonOrFolder"))
+            self._input_error(t("selectMarkdownLessonOrFolder"))
             return None
         candidate = Path(local).expanduser()
         if not candidate.exists():
-            self._fail_input(t("selectedPathMissing"))
+            self._input_error(t("selectedPathMissing"))
             return None
         if candidate.is_file() and candidate.suffix.lower() != ".md":
-            self._fail_input(t("selectMarkdownOrFolder"))
+            self._input_error(t("selectMarkdownOrFolder"))
             return None
         if ".." in Path(local).parts:
-            self._fail_input(t("selectNoParentParts"))
+            self._input_error(t("selectNoParentParts"))
             return None
         return candidate.absolute()
 
     @Slot(str)
     def selectFolder(self, path):
-        if self._has_active_jobs():
-            return
         local = self._normalize_local(path)
         if local is None or not local.strip():
             self.setPath(path)
@@ -1777,8 +1794,6 @@ class Controller(QObject):
 
     @Slot("QVariantList")
     def selectPaths(self, paths):
-        if self._has_active_jobs():
-            return
         items = []
         for raw in (paths or []):
             local = self._normalize_local(raw)
@@ -1834,8 +1849,6 @@ class Controller(QObject):
 
     @Slot()
     def startChecklist(self):
-        if self._has_active_jobs():
-            return
         paths = [item["path"] for item in self._checklist if item.get("checked")]
         if not paths:
             return
@@ -1967,9 +1980,12 @@ class Controller(QObject):
             key = str(key)
         for active in self._active_jobs():
             if active.dedupe_key == key:
+                self._set_queue_notice(t("queueDuplicate"))
+                self._set_status(t("queueDuplicate"))
                 return None
         fresh = not self._has_active_jobs()
         if fresh:
+            self._set_queue_notice("")
             self._prepare_fresh_batch()
         job_id = self._next_job_id + 1
         self._next_job_id = job_id
@@ -1979,7 +1995,7 @@ class Controller(QObject):
         job.source_unverified = not meta_verified
         job.revalidating = kind == "revalidate"
         job.lifecycle = Controller.Lifecycle.Doctor
-        job.status = "running"
+        job.status = "running" if fresh else "queued"
         job.started_at = time.time()
         job.steps = self._build_step_rows_for(job)
         self._jobs.append(job)
@@ -2023,6 +2039,7 @@ class Controller(QObject):
                           title=title, dedupe_key=display_path, meta_verified=meta_verified)
 
     def _start_generate_jobs(self, paths, *, set_lesson_path=True):
+        self._set_queue_notice("")
         candidates = []
         seen = set()
         for raw in paths:
@@ -2034,6 +2051,8 @@ class Controller(QObject):
             except (OSError, ValueError):
                 key = str(candidate)
             if key in seen:
+                self._set_queue_notice(t("queueDuplicate"))
+                self._set_status(t("queueDuplicate"))
                 continue
             seen.add(key)
             candidates.append((candidate, key))
@@ -2343,6 +2362,8 @@ class Controller(QObject):
         job = self._job_by_id(job_id)
         if job is None:
             return
+        if job.status == "queued":
+            job.status = "running"
         kind = event.get("kind")
         if event.get("output_dir"):
             job.output_dir = str(event.get("output_dir"))
@@ -2504,6 +2525,9 @@ class Controller(QObject):
         self.jobsChanged.emit()
         self.busyChanged.emit()
         self._refresh_main_view()
+        if self._pending_close and not self._has_active_jobs():
+            self._pending_close = False
+            self.closeReady.emit()
 
     def _cleanup_job(self, job_id):
         job = self._job_by_id(job_id)

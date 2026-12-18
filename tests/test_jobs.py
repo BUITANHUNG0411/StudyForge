@@ -257,6 +257,87 @@ class JobQueueTests(unittest.TestCase):
             self.wait_until(lambda: not controller.busy)
         self.assertEqual(len(state["calls"]), 1)
 
+    def test_enqueue_while_running_keeps_existing_job_and_queues_new(self):
+        controller = self.make_controller(generate_slots=1, render_slots=1)
+        hold = threading.Event()
+        fake, state = self.make_fake(hold_good=hold)
+        with patch("desktop.controller.doctor.checks", return_value=[]), \
+                patch("desktop.controller.run.main", side_effect=fake):
+            controller.start(self.lessons[0])
+            self.wait_until(lambda: controller.jobs
+                            and controller.jobs[0]["stepText"] == "AI viết")
+            first_id = controller.jobs[0]["id"]
+            self.assertEqual(controller.jobsOverallText, "")
+            controller.startMany([self.lessons[1]])
+            self.assertEqual(len(controller.jobs), 2)
+            self.assertEqual(controller.jobs[0]["id"], first_id)
+            self.assertTrue(controller.jobs[0]["active"])
+            self.assertEqual(Path(controller.jobs[1]["path"]),
+                             Path(self.lessons[1]).resolve())
+            self.assertEqual(controller.jobs[1]["status"], "queued")
+            self.assertEqual(controller.jobs[1]["stepText"], "Đang chờ")
+            self.assertEqual(controller.jobsOverallText, "1 đang chạy · 1 đang chờ")
+            hold.set()
+            self.wait_until(lambda: not controller.busy, timeout=15)
+            self.wait_until(lambda: controller.allJobsFinished)
+        self.assertEqual([job["status"] for job in controller.jobs], ["done", "done"])
+        self.assertEqual(len(state["calls"]), 2)
+        self.assertTrue(all(job["requests"] == 1 for job in controller.jobs))
+        self.assertLessEqual(state["max_generate"], 1)
+        self.assertLessEqual(state["max_render"], 1)
+        self.assertEqual(controller.jobsOverallText, "2 xong")
+
+    def test_duplicate_rejected_while_running_with_notice(self):
+        controller = self.make_controller(generate_slots=1, render_slots=1)
+        hold = threading.Event()
+        fake, state = self.make_fake(hold_good=hold)
+        notice = "Bài này đã có trong hàng đợi hoặc đang được rèn."
+        with patch("desktop.controller.doctor.checks", return_value=[]), \
+                patch("desktop.controller.run.main", side_effect=fake):
+            controller.start(self.lessons[0])
+            self.wait_until(lambda: controller.jobs
+                            and controller.jobs[0]["stepText"] == "AI viết")
+            controller.startMany([self.lessons[0]])
+            self.assertEqual(len(controller.jobs), 1)
+            self.assertEqual(controller.queueNotice, notice)
+            controller.setPath(self.lessons[0])
+            self.assertEqual(len(controller.jobs), 1)
+            self.assertEqual(controller.queueNotice, notice)
+            self.assertEqual(len(state["calls"]), 1)
+            controller.startMany([self.lessons[1]])
+            self.assertEqual(len(controller.jobs), 2)
+            controller.startMany([self.lessons[1]])
+            self.assertEqual(len(controller.jobs), 2)
+            self.assertEqual(controller.queueNotice, notice)
+            hold.set()
+            self.wait_until(lambda: not controller.busy, timeout=15)
+            self.wait_until(lambda: controller.allJobsFinished)
+        self.assertEqual(len(state["calls"]), 2)
+        self.assertTrue(all(job["status"] == "done" for job in controller.jobs))
+
+    def test_limits_respected_after_adding_jobs_while_running(self):
+        controller = self.make_controller(generate_slots=1, render_slots=1)
+        fake, state = self.make_fake(generate_sleep=0.12, render_sleep=0.1)
+        with patch("desktop.controller.doctor.checks", return_value=[]), \
+                patch("desktop.controller.run.main", side_effect=fake):
+            controller.start(self.lessons[0])
+            self.wait_until(lambda: controller.jobs
+                            and controller.jobs[0]["stepText"] == "AI viết")
+            first_id = controller.jobs[0]["id"]
+            controller.startMany(self.lessons[1:4])
+            self.assertEqual(len(controller.jobs), 4)
+            self.assertTrue(controller.jobs[0]["active"])
+            self.assertEqual(controller.jobs[0]["id"], first_id)
+            self.wait_until(lambda: not controller.busy, timeout=25)
+            self.wait_until(lambda: controller.allJobsFinished)
+        self.assertEqual(state["max_generate"], 1)
+        self.assertLessEqual(state["max_render"], 1)
+        self.assertEqual(len(state["calls"]), 4)
+        self.assertTrue(all(job["status"] == "done" and job["requests"] == 1
+                            for job in controller.jobs))
+        self.assertEqual(len({job["outputDir"] for job in controller.jobs}), 4)
+        self.assertEqual(controller.jobsOverallText, "4 xong")
+
     def test_folder_checklist_and_single_folder_mode(self):
         course = self.base / "course"
         (course / "a").mkdir(parents=True)

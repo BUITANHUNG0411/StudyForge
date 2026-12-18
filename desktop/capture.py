@@ -783,6 +783,10 @@ def capture_batch():
         def fake(path, callback, output_root=None):
             key = Path(path).stem
             behavior = behaviors.get(key, "done")
+            if behavior == "queued":
+                hold = holds.get(key)
+                while hold is None or not hold.wait(0.01):
+                    cancellation.check()
             run_root = Path(output_root) / key
             run_root.mkdir(parents=True, exist_ok=True)
             out = run_root / f"20261218-120000-{key}"
@@ -893,6 +897,29 @@ def capture_batch():
         wait_until(lambda: not controller.busy, 10000)
         wait_until(lambda: controller.allJobsFinished, 5000)
         QTest.qWait(250)
+
+    # 1b) One running job with one newly added job waiting in the queue.
+    hold = threading.Event()
+    fake = make_fake({"gpio": "hold", "timer": "queued"},
+                     {"gpio": hold, "timer": hold})
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=fake):
+        controller.start(lessons["gpio"])
+        wait_until(lambda: controller.jobs
+                   and controller.jobs[0]["stepText"] == "AI viết", 5000)
+        controller.startMany([lessons["timer"]])
+        wait_until(lambda: len(controller.jobs) == 2, 3000)
+        QTest.qWait(150)
+        grab(window, "running-plus-queued-light.png", OUT_BATCH)
+        controller.toggleTheme()
+        QTest.qWait(250)
+        grab(window, "running-plus-queued-dark.png", OUT_BATCH)
+        controller.toggleTheme()
+        QTest.qWait(200)
+        controller.cancel()
+        wait_until(lambda: not controller.busy, 10000)
+        wait_until(lambda: controller.allJobsFinished, 5000)
+        QTest.qWait(200)
 
     # 2) All-finished summary: two PDFs ready and one failed with both actions.
     fake = make_fake({"gpio": "done", "timer": "done", "uart": "fail"})

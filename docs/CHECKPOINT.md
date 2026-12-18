@@ -1,5 +1,40 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Enqueue more lessons while jobs run — 18 December 2026 (base d1ac346)
+
+- **Controller queue (`desktop/controller.py`, `strings.py`):** `setPath`,
+  `selectFolder`, `selectPaths` and `startChecklist` no longer drop input while
+  jobs are active; they validate and append lessons to the existing queue with
+  the shared `_start_generate_jobs`/`_enqueue_job` path (no cancel/restart,
+  same generate/render semaphores, one request per added job). Appended jobs
+  start queued (`Đang chờ`), become running on their first worker event, append
+  at the end of `jobs`, and count separately (`{n} đang chờ`) until running. A
+  path already queued/running is rejected with the short Vietnamese notice
+  `Bài này đã có trong hàng đợi hoặc đang được rèn.` exposed as `queueNotice`
+  (also appended to `statusText`); invalid input while busy sets the notice
+  instead of clobbering the active batch's error state. `requestClose` now
+  emits `closeReady` as soon as the last active job finishes cancelling, so
+  closing while busy cannot race the queued worker-cleanup signal.
+- **UI (`Main.qml`, `HomeView.qml`, `StudyForge.qmltypes`, `RunView.qml`):**
+  top-bar and Home **Chọn bài…**/**Chọn thư mục…**, drop zone/window drop and
+  `Ctrl+O` remain enabled while busy; output-folder change, job-affecting
+  settings and `Ctrl+Enter` re-run stay disabled. The top bar shows
+  `queueNoticeText`, folder/multi-file checklists still open and enqueue on
+  confirm, and Run headings/counters switch from single to batch when a second
+  job is added. `RunView.qml` itself needed no change (existing batch/queued
+  rendering).
+- **Tests + verification:** added fake-backend tests in `tests/test_jobs.py`
+  for enqueue while running (existing job kept, new job at end as `Đang chờ`,
+  counts update, one request each), duplicate rejected while running/queued
+  with notice, parallel limits respected after adding jobs, plus a
+  `tests/test_desktop.py` QML test for single→batch heading/counter switch.
+  `compileall` passed; `pipeline.doctor` 20/20 OK; `qmllint` clean for
+  Main/Home/Run/Library; full offline suite once: **181 tests OK**. Recaptured
+  `docs/screenshots/batch/*.png` and inspected
+  `running-plus-queued-{light,dark}.png` natively (running job + appended
+  `Đang chờ` card, `Đang rèn 2 bài`, `1 đang chạy · 1 đang chờ`); README
+  updated with the busy-time enqueue workflow; no AI requests made.
+
 ## Batch Run header/counts and Home card layout copy fixes — 18 December 2026 (base 5510e95)
 
 - **Batch Run headings + counts (`RunView.qml`, `controller.py`,

@@ -2338,6 +2338,51 @@ class BatchDesktop(Base):
         controller.shutdown()
         window.close()
 
+    def test_add_while_running_switches_single_to_batch(self):
+        pdfs = {}
+        lessons = []
+        for name in ('first', 'second'):
+            path = self.root.parent / f'{name}.md'
+            path.write_text(f'# Bài {name}\n\nNội dung.\n', encoding='utf-8')
+            lessons.append(str(path))
+            pdfs[name] = self.write_pdf(self.root / name / 'run' / 'lesson.pdf', pages=1)
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        controller.setReducedMotion(True)
+        hold = threading.Event()
+        fake = self.make_batch_fake(self.root, pdfs, hold_event=hold, hold_name='first')
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fake):
+            controller.start(lessons[0])
+            self.wait_until(lambda: window.findChild(object, 'runView').property('visible'))
+            self.wait_until(lambda: controller.jobs
+                            and controller.jobs[0]['stepText'] == 'AI viết', timeout=5)
+            QTest.qWait(120)
+            self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                             'Đang rèn tài liệu')
+            overall = self.find_visual(window, 'overallProgressText')
+            self.assertEqual(overall.property('text'), '')
+            self.assertFalse(overall.property('visible'))
+            first_id = controller.jobs[0]['id']
+            controller.startMany([lessons[1]])
+            self.wait_until(lambda: len(controller.jobs) == 2
+                            and controller.jobs[1]['status'] == 'done', timeout=10)
+            QTest.qWait(120)
+            self.assertEqual(controller.jobs[0]['id'], first_id)
+            self.assertTrue(controller.jobs[0]['active'])
+            self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                             'Đang rèn 2 bài')
+            overall = self.find_visual(window, 'overallProgressText')
+            self.assertTrue(overall.property('visible'))
+            self.assertEqual(overall.property('text'), '1 xong · 1 đang chạy')
+            hold.set()
+            self.wait_until(lambda: not controller.busy, timeout=10)
+            self.wait_until(lambda: controller.allJobsFinished)
+        self.assertEqual(controller.jobsOverallText, '2 xong')
+        self.wait_until(lambda: not controller._loaders)
+        controller.shutdown()
+        window.close()
+
     def test_home_cards_share_height_quality_badge_and_inside_button(self):
         run1 = self.root / 'bai1' / 'run1'
         self.write_pdf(run1 / 'lesson.pdf', pages=1)

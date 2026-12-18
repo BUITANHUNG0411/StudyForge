@@ -42,6 +42,7 @@ Module {
         Property { name: "jobs"; type: "QVariantList"; isReadonly: true; read: "jobs"; notify: "jobsChanged" }
         Property { name: "selectedJobId"; type: "int"; isReadonly: true; read: "selectedJobId"; notify: "jobsChanged" }
         Property { name: "jobsOverallText"; type: "QString"; isReadonly: true; read: "jobsOverallText"; notify: "jobsChanged" }
+        Property { name: "queueNotice"; type: "QString"; isReadonly: true; read: "queueNotice"; notify: "queueNoticeChanged" }
         Property { name: "allJobsFinished"; type: "bool"; isReadonly: true; read: "allJobsFinished"; notify: "jobsChanged" }
         Property { name: "checklist"; type: "QVariantList"; isReadonly: true; read: "checklist"; notify: "checklistChanged" }
         Property { name: "logPath"; type: "QString"; isReadonly: true; read: "logPath"; notify: "logPathChanged" }
@@ -102,6 +103,7 @@ Module {
         Signal { name: "qualityChanged" }
         Signal { name: "qualityStateChanged" }
         Signal { name: "jobsChanged" }
+        Signal { name: "queueNoticeChanged" }
         Signal { name: "checklistChanged" }
         Signal { name: "closeReady" }
         Method { name: "toggleTheme"; type: "void" }

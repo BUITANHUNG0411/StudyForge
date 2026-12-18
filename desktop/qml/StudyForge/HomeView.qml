@@ -142,13 +142,11 @@ Item {
                     objectName: "homeChooseLesson"
                     text: root.tr("chooseLesson")
                     variant: "primary"
-                    enabled: !root.app || !root.app.busy
                     onClicked: root.chooseLesson()
                 }
                 AppButton {
                     objectName: "homeChooseFolder"
                     text: root.tr("chooseFolder")
-                    enabled: !root.app || !root.app.busy
                     onClicked: root.chooseFolder()
                 }
                 AppButton {
@@ -176,7 +174,6 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 88
                 padding: 0
-                enabled: !root.app || !root.app.busy
                 Accessible.name: root.tr("dropAccessible")
                 background: Rectangle {
                     radius: Theme.rMd

@@ -135,7 +135,7 @@ ApplicationWindow {
     }
 
     // ---- keyboard shortcuts ----
-    Shortcut { sequence: "Ctrl+O"; enabled: !sf.busy; onActivated: filePicker.open() }
+    Shortcut { sequence: "Ctrl+O"; onActivated: filePicker.open() }
     Shortcut { sequence: "Ctrl+Return"; enabled: !sf.busy; onActivated: sf.state === Controller.Failed || sf.state === Controller.Cancelled ? sf.retry() : sf.run() }
     Shortcut { sequence: "Esc"; enabled: sf.busy; onActivated: sf.cancel() }
     Shortcut { sequence: "Ctrl+D"; onActivated: sf.toggleTheme() }
@@ -153,7 +153,6 @@ ApplicationWindow {
         id: dropArea
         anchors.fill: parent
         onDropped: function(drop) {
-            if (sf.busy) return
             if (!drop.hasUrls || drop.urls.length === 0) return
             if (drop.urls.length === 1) sf.setPath(drop.urls[0].toString())
             else sf.selectPaths(drop.urls)
@@ -456,8 +455,8 @@ ApplicationWindow {
                         onTextChanged: if (text !== sf.lessonPath) sf.setPath(text)
                         onAccepted: if (!sf.busy) sf.run()
                     }
-                    AppButton { text: win.tr("chooseLesson"); enabled: !sf.busy; onClicked: filePicker.open() }
-                    AppButton { text: win.tr("chooseFolder"); enabled: !sf.busy; onClicked: folderPicker.open() }
+                    AppButton { objectName: "topChooseLesson"; text: win.tr("chooseLesson"); onClicked: filePicker.open() }
+                    AppButton { objectName: "topChooseFolder"; text: win.tr("chooseFolder"); onClicked: folderPicker.open() }
                     AppButton {
                         id: runButton
                         objectName: "runButton"
@@ -467,6 +466,16 @@ ApplicationWindow {
                         enabled: !sf.busy
                         onClicked: sf.run()
                     }
+                }
+                Text {
+                    objectName: "queueNoticeText"
+                    Layout.fillWidth: true
+                    visible: sf.queueNotice.length > 0
+                    text: sf.queueNotice
+                    color: Theme.warning
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsLabel
+                    wrapMode: Text.Wrap
                 }
             }
         }
