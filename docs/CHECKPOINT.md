@@ -1,5 +1,41 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Batch Run header/counts and Home card layout copy fixes — 18 December 2026 (base 5510e95)
+
+- **Batch Run headings + counts (`RunView.qml`, `controller.py`,
+  `strings.py`):** batch headers now aggregate the jobs — `Đang rèn N bài`
+  while active, `Đã rèn xong N bài` when all succeed, `Xong D/T bài · F lỗi`
+  (plus cancelled count when present) when finished with non-success jobs, and
+  `Rèn chưa thành công` only when every job failed; single-job headings keep
+  the existing state wording. `jobsOverallText` now emits separate non-zero
+  counts (`1 xong · 1 lỗi · 1 đang chạy`; failed/cancelled are not counted as
+  `xong`) and is empty/hidden for a single job. Batch subtitle uses
+  `Mỗi bài một yêu cầu AI, không tự động thử lại.`; the header cancel button
+  reads `Huỷ tất cả` in batch mode. In batch mode the header-level
+  **Kiểm tra lại** / **Viết lại bằng AI** buttons and validation error line are
+  hidden; per-job summary rows and the selected job detail row
+  (`runDetailFailedActions`) keep the plain-Vietnamese validation error and
+  actions. Single-job failed runs keep the header buttons/error line.
+- **Home cards (`HomeView.qml`, `strings.py`):** recent cards now compute a
+  per-row height (`recentFlow.cardHeightFor`) so all cards in the same row
+  share the taller height when any card in that row shows **Kiểm tra lại**;
+  the failed card button stays inside the card. Successful cards label
+  non-fatal validation/LaTeX warning chips as `N mục cần chú ý`; failed cards
+  retain `N lỗi kiểm tra` / `N lỗi LaTeX`.
+- **Tests + verification:** updated existing queue/desktop expectations and
+  added desktop tests for batch headings/counts/subtitle/cancel-all/all-success
+  /2-of-3-failure/all-failed, hidden batch header actions with visible detail
+  and summary actions, single-job wording/counter hiding, equal Home card
+  heights with the failed revalidate button inside its card, and successful vs
+  failed quality badge labels. `compileall` passed; `pipeline.doctor` 20/20 OK;
+  `qmllint -I desktop/qml ...Main/RunView/HomeView/IconButton.qml` clean; full
+  offline suite once: **177 tests OK**. Recaptured all light/dark
+  `docs/screenshots/batch/` images and inspected them natively (clean Home
+  history fixture, equal card heights, inside failure button, new headings,
+  counts, subtitle and batch detail actions). README/docs updated. No AI
+  request was made. Remaining limits unchanged: real concurrent OpenCode /
+  provider rate limits and physical KDE Wayland checks remain unverified.
+
 ## Multi-lesson job queue, folder checklist, batch Run view and UI copy fixes — 18 December 2026 (base 4019037)
 
 - **Config + OpenCode concurrency check:** `config.toml` `[flow]` adds

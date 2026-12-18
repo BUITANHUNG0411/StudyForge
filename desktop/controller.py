@@ -1227,18 +1227,22 @@ class Controller(QObject):
         return result
 
     def _overall_text(self):
-        if not self._jobs:
+        if len(self._jobs) <= 1:
             return ""
-        total = len(self._jobs)
-        finished = sum(1 for job in self._jobs if not job.active())
+        parts = []
+        done = sum(1 for job in self._jobs if job.status == "done")
         failed = sum(1 for job in self._jobs if job.status == "failed")
         cancelled = sum(1 for job in self._jobs if job.status == "cancelled")
-        text = t("jobsOverall", done=finished, total=total)
+        active = sum(1 for job in self._jobs if job.active())
+        if done:
+            parts.append(t("jobsCountDone", n=done))
         if failed:
-            text += t("jobsOverallErrors", n=failed)
+            parts.append(t("jobsCountFailed", n=failed))
         if cancelled:
-            text += t("jobsOverallCancelled", n=cancelled)
-        return text
+            parts.append(t("jobsCountCancelled", n=cancelled))
+        if active:
+            parts.append(t("jobsCountActive", n=active))
+        return " · ".join(parts)
 
     def _emit_jobs_changed(self):
         self._refresh_state()

@@ -483,6 +483,22 @@ Item {
                 Layout.fillWidth: true
                 spacing: Theme.s3
                 readonly property int columns: Math.max(1, Math.min(3, Math.floor(width / 230)))
+                readonly property int normalCardHeight: 240
+                readonly property int tallCardHeight: 296
+
+                function cardHeightFor(index) {
+                    if (!root.app || index < 0)
+                        return normalCardHeight
+                    const list = root.app.history
+                    const row = Math.floor(index / columns)
+                    const start = row * columns
+                    const end = Math.min(list.length, start + columns)
+                    for (let i = start; i < end; ++i) {
+                        if (list[i] && list[i].canRevalidate)
+                            return tallCardHeight
+                    }
+                    return normalCardHeight
+                }
 
                 Repeater {
                     model: root.app ? root.app.history : []
@@ -492,7 +508,7 @@ Item {
                         required property var modelData
                         required property int index
                         width: Math.max(180, (recentFlow.width - Theme.s3 * (recentFlow.columns - 1)) / recentFlow.columns)
-                        implicitHeight: card.modelData.canRevalidate ? 278 : 240
+                        implicitHeight: recentFlow.cardHeightFor(card.index)
                         hoverEnabled: true
                         padding: 0
                         enabled: root.app ? !root.app.busy : false
@@ -631,12 +647,16 @@ Item {
                                         StatusChip {
                                             visible: card.modelData.validationErrors && card.modelData.validationErrors.length > 0
                                             kind: "error"
-                                            label: root.tr("chipValidationErrors", { n: card.modelData.validationErrors ? card.modelData.validationErrors.length : 0 })
+                                            label: card.modelData.failed === true
+                                                   ? root.tr("chipValidationErrors", { n: card.modelData.validationErrors ? card.modelData.validationErrors.length : 0 })
+                                                   : root.tr("chipQualityAttention", { n: card.modelData.validationErrors ? card.modelData.validationErrors.length : 0 })
                                         }
                                         StatusChip {
                                             visible: (card.modelData.latexErrors || 0) > 0
                                             kind: "error"
-                                            label: root.tr("chipLatexErrors", { n: card.modelData.latexErrors || 0 })
+                                            label: card.modelData.failed === true
+                                                   ? root.tr("chipLatexErrors", { n: card.modelData.latexErrors || 0 })
+                                                   : root.tr("chipQualityAttention", { n: card.modelData.latexErrors || 0 })
                                         }
                                     }
                                     AppButton {

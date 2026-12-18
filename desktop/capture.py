@@ -925,7 +925,53 @@ def capture_batch():
         controller.toggleTheme()
         QTest.qWait(200)
 
-    # Fresh window/controller so checklist and Home have a clean idle state.
+    # Fresh window/controller with a clean three-card history for checklist/Home.
+    home_root = base / "home-out"
+    home_root.mkdir()
+    error = ("block[45] id='b46': text does not keep the lesson language "
+             "(Vietnamese source); do not translate")
+
+    def history_run(key, failed, stamp, extra=None):
+        run_dir = home_root / key / "20261218-120000-home"
+        (run_dir / "logs").mkdir(parents=True)
+        (run_dir / "logs" / "run.log").write_text(
+            "fixture capture (no AI request)\n", encoding="utf-8")
+        (run_dir / "meta.json").write_text(json.dumps({
+            "mode": "file", "lessons": [f"{key}.md"], "lesson": f"{key}.md",
+            "title": titles[key]}, ensure_ascii=False), encoding="utf-8")
+        summary = {
+            "status": "failed" if failed else "done",
+            "stage": "stage2" if failed else "done",
+            "title": titles[key],
+            "prompt_version": "9",
+            "requested_model": "opencode-go/deepseek-v4.1-flash",
+            "model": "opencode-go/deepseek-v4.1-flash",
+            "pipeline_requests": 1, "ai_requests": 1,
+            "context_window": 1000000, "fix_rounds": 0,
+            "warnings": [],
+            "validation_errors": [error] if failed else [],
+            "tokens": {}, "tokens_reported": False, "cost_reported": False,
+            "events": [],
+        }
+        if extra:
+            summary.update(extra)
+        if failed:
+            (run_dir / "attempt0.raw.txt").write_text(
+                "<<<BLOCKS\n{\"blocks\": []}\nBLOCKS>>>", encoding="utf-8")
+        else:
+            shutil.copyfile(previews[key], run_dir / "lesson.pdf")
+        (run_dir / "summary.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+        for path in run_dir.rglob("*"):
+            if path.is_file():
+                os.utime(path, (stamp, stamp))
+        os.utime(run_dir, (stamp, stamp))
+
+    now = time.time()
+    history_run("gpio", False, now)
+    history_run("uart", True, now - 60)
+    history_run("timer", False, now - 120,
+                {"validation_errors": ["non-fatal check"]})
     wait_until(lambda: not controller._loaders, 10000)
     controller.shutdown()
     window.close()
@@ -933,7 +979,7 @@ def capture_batch():
     engine = create_engine()
     window = engine.rootObjects()[0]
     controller = window.findChild(object, "controller")
-    controller.setOutputRoot(str(out_root))
+    controller.setOutputRoot(str(home_root))
     controller.setShowMascot(True)
     controller.setReducedMotion(True)
     window.resetWorkspace()

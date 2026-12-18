@@ -56,9 +56,34 @@ Item {
         return s
     }
 
+    function batchMode() {
+        return root.app && root.app.jobs.length > 1
+    }
+
     function headingText() {
         if (!root.app)
             return ""
+        if (root.batchMode()) {
+            if (root.app.busy)
+                return root.tr("runHeadingBatchRunning", { n: root.app.jobs.length })
+            const jobs = root.app.jobs
+            if (jobs.length > 0 && jobs.every(function(job) { return job.status === "failed" }))
+                return root.tr("runHeadingFailed")
+            if (jobs.length > 0 && jobs.every(function(job) { return job.status === "done" }))
+                return root.tr("runHeadingBatchDone", { n: jobs.length })
+            let done = 0, failed = 0, cancelled = 0
+            for (const job of jobs) {
+                if (job.status === "done") done += 1
+                else if (job.status === "failed") failed += 1
+                else if (job.status === "cancelled") cancelled += 1
+            }
+            let text = root.tr("runHeadingBatchPartial", { done: done, total: jobs.length })
+            if (failed > 0)
+                text += " · " + root.tr("jobsCountFailed", { n: failed })
+            if (cancelled > 0)
+                text += " · " + root.tr("jobsCountCancelled", { n: cancelled })
+            return text
+        }
         if (app.state === Controller.Failed) return root.tr("runHeadingFailed")
         if (app.state === Controller.Cancelled) return root.tr("runHeadingCancelled")
         if (app.state === Controller.Done) return root.tr("runHeadingDone")
@@ -157,7 +182,7 @@ Item {
                     Text {
                         objectName: "overallProgressText"
                         Layout.fillWidth: true
-                        visible: root.app && root.app.jobs.length > 0
+                        visible: root.app && root.app.jobsOverallText.length > 0
                         text: root.app ? root.app.jobsOverallText : ""
                         color: Theme.textMuted
                         font.family: Theme.fontUi
@@ -166,9 +191,12 @@ Item {
                     }
                 }
                 Text {
+                    objectName: "runHintText"
                     Layout.fillWidth: true
-                    text: root.app && root.app.revalidating
-                          ? root.tr("revalidateHint") : root.tr("runHint")
+                    text: root.batchMode()
+                          ? root.tr("runHintBatch")
+                          : (root.app && root.app.revalidating
+                             ? root.tr("revalidateHint") : root.tr("runHint"))
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
@@ -177,7 +205,7 @@ Item {
             }
             AppButton {
                 objectName: "runCancelButton"
-                text: root.activeCount() > 1 ? root.tr("cancelAll") : root.tr("cancel")
+                text: root.batchMode() ? root.tr("cancelAll") : root.tr("cancel")
                 variant: "danger"
                 visible: root.app ? root.app.busy : false
                 onClicked: if (root.app) root.app.cancel()
@@ -187,8 +215,9 @@ Item {
             objectName: "runFailedActions"
             Layout.fillWidth: true
             spacing: Theme.s2
-            visible: root.app ? (root.selectedStatus() === "failed"
-                                 || root.selectedStatus() === "cancelled") : false
+            visible: root.app ? (!root.batchMode()
+                                 && (root.selectedStatus() === "failed"
+                                     || root.selectedStatus() === "cancelled")) : false
             Text {
                 objectName: "runValidationErrorText"
                 Layout.fillWidth: true
@@ -483,6 +512,47 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: Theme.s3
+
+                RowLayout {
+                    objectName: "runDetailFailedActions"
+                    Layout.fillWidth: true
+                    spacing: Theme.s2
+                    visible: root.batchMode() && (root.selectedStatus() === "failed"
+                                                  || root.selectedStatus() === "cancelled")
+                    Text {
+                        objectName: "runDetailErrorText"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 120
+                        visible: root.app && root.app.plainValidationError.length > 0
+                        text: root.app ? root.app.plainValidationError : ""
+                        color: Theme.danger
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                    }
+                    AppButton {
+                        objectName: "runDetailRevalidateButton"
+                        text: root.tr("revalidateAction")
+                        variant: "primary"
+                        implicitHeight: 30
+                        font.pixelSize: Theme.fsLabel
+                        visible: root.app && root.selectedStatus() === "failed"
+                                 && root.app.canRevalidate
+                        onClicked: if (root.app) root.app.revalidate()
+                    }
+                    AppButton {
+                        objectName: "runDetailRetryButton"
+                        text: root.tr("retryNewRequest")
+                        variant: "ghost"
+                        implicitHeight: 30
+                        font.pixelSize: Theme.fsLabel
+                        visible: root.app && (root.selectedStatus() === "failed"
+                                              || root.selectedStatus() === "cancelled")
+                        onClicked: if (root.app) root.app.retry()
+                    }
+                }
 
                 Rectangle {
                     Layout.fillWidth: true

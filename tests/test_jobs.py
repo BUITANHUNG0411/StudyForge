@@ -186,7 +186,7 @@ class JobQueueTests(unittest.TestCase):
         self.assertTrue(all(job["status"] == "done" for job in jobs))
         self.assertTrue(all(job["requests"] == 1 for job in jobs))
         self.assertEqual(len({job["outputDir"] for job in jobs}), 5)
-        self.assertEqual(controller.jobsOverallText, "5/5 xong")
+        self.assertEqual(controller.jobsOverallText, "5 xong")
         self.assertEqual(controller.mainView, "Run")
         self.assertEqual(controller.stateName, "Done")
 
@@ -209,7 +209,7 @@ class JobQueueTests(unittest.TestCase):
         self.assertEqual(jobs["lesson1.md"]["status"], "done")
         self.assertEqual(jobs["lesson2.md"]["status"], "done")
         self.assertEqual(controller.stateName, "Failed")
-        self.assertEqual(controller.jobsOverallText, "3/3 xong · 1 lỗi")
+        self.assertEqual(controller.jobsOverallText, "2 xong · 1 lỗi")
         failed = controller._job_by_id(jobs["lesson0.md"]["id"])
         controller.selectJob(failed.id)
         self.assertEqual(controller.plainValidationError,
@@ -327,6 +327,7 @@ class JobQueueTests(unittest.TestCase):
             controller.start(str(source))
             self.wait_until(lambda: not controller.busy, timeout=30)
         self.assertEqual(controller.stateName, "Done")
+        self.assertEqual(controller.jobsOverallText, "")
         self.assertEqual(len(calls), 1)
         self.assertEqual(controller.jobs[0]["requests"], 1)
         generated_dir = controller.jobs[0]["outputDir"]

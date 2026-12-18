@@ -1795,6 +1795,13 @@ class RevalidateDesktop(Base):
             self.wait(controller)
         self.wait_until(lambda: controller.stateName == 'Failed')
         self.assertTrue(controller.canRevalidate)
+        self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                         'Rèn chưa thành công')
+        self.assertEqual(controller.jobsOverallText, '')
+        self.assertFalse(self.find_visual(window, 'overallProgressText').property('visible'))
+        self.assertEqual(self.find_visual(window, 'runHintText').property('text'),
+                         'Một yêu cầu AI duy nhất, không tự động thử lại.')
+        self.assertTrue(self.find_visual(window, 'runFailedActions').property('visible'))
         revalidate_button = window.findChild(object, 'runRevalidateButton')
         retry_button = window.findChild(object, 'runRetryButton')
         self.assertTrue(revalidate_button.property('visible'))
@@ -2067,8 +2074,17 @@ class BatchDesktop(Base):
             callback(dict(kind='master_prompt', text=f'prompt {name}', **base))
             step('prompt', 'done', prompt_version='9', chars=9, layers=['teaching'])
             callback(dict(kind='stage', stage='stage2', **base))
+            fail_here = (fail_name == name
+                         or (isinstance(fail_name, (list, tuple, set)) and name in fail_name))
+            hold_here = (hold_name is None
+                         or (isinstance(hold_name, (list, tuple, set)) and name in hold_name)
+                         or hold_name == name)
+            if (not fail_here and hold_event is not None and hold_here
+                    and not hold_event.is_set()):
+                while not hold_event.wait(0.01):
+                    cancellation.check()
             step('generate', 'running', attempt=0)
-            if fail_name == name:
+            if fail_here:
                 error = "block[0] id='b0': code is not verbatim from lesson.md"
                 step('validate', 'failed', message=error, block_count=0, warnings=[],
                      summaries_kept=0, summaries_dropped=0,
@@ -2077,15 +2093,15 @@ class BatchDesktop(Base):
                            'validation_errors': [error], 'events': [],
                            'pipeline_requests': 1, 'ai_requests': 1,
                            'warnings': [], 'requested_model': 'm', 'model': 'm'}
+                (out / 'attempt0.raw.txt').write_text('<<<BLOCKS\n{}\nBLOCKS>>>', encoding='utf-8')
+                (out / 'meta.json').write_text(_json.dumps({
+                    'mode': 'file', 'lessons': [Path(path).name],
+                    'lesson': Path(path).name}), encoding='utf-8')
                 (out / 'summary.json').write_text(_json.dumps(summary), encoding='utf-8')
                 callback(dict(kind='error', stage='stage2',
                               message='Review gate failed: ' + error,
                               validation_errors=[error], summary=summary, **base))
                 raise RuntimeError('Review gate failed: ' + error)
-            if hold_event is not None and (hold_name is None or hold_name == name):
-                if not hold_event.is_set():
-                    while not hold_event.wait(0.01):
-                        cancellation.check()
             step('generate', 'done', attempt=0, request_sent=True,
                  tokens={'input': 10, 'output': 5}, tokens_reported=True)
             step('validate', 'done', block_count=1, warnings=[], summaries_kept=0,
@@ -2186,9 +2202,16 @@ class BatchDesktop(Base):
             cards = [item for item in self.find_visuals(window, None)
                      if str(item.objectName()).startswith('jobCard_')]
             self.assertEqual(len(cards), 3)
+            self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                             'Đang rèn 3 bài')
+            self.assertEqual(self.find_visual(window, 'runHintText').property('text'),
+                             'Mỗi bài một yêu cầu AI, không tự động thử lại.')
             overall = self.find_visual(window, 'overallProgressText')
-            self.assertIn('2/3 xong', overall.property('text'))
-            self.assertIn('1 lỗi', overall.property('text'))
+            self.assertEqual(overall.property('text'), '1 xong · 1 lỗi · 1 đang chạy')
+            self.assertTrue(overall.property('visible'))
+            header_cancel = self.find_visual(window, 'runCancelButton')
+            self.assertTrue(header_cancel.property('visible'))
+            self.assertEqual(header_cancel.property('text'), 'Huỷ tất cả')
             fail_job = next(job for job in controller.jobs if job['status'] == 'failed')
             done_job = next(job for job in controller.jobs if job['status'] == 'done')
             run_job = next(job for job in controller.jobs if job['active'])
@@ -2197,17 +2220,22 @@ class BatchDesktop(Base):
             self.assertEqual(done_tone.property('color').name(), '#15803d')
             self.assertEqual(fail_tone.property('color').name(), '#b91c1c')
             self.assertTrue(self.find_visual(window, f'jobTitle_{done_job["id"]}').property('text'))
-            # Selecting another job swaps in its detailed timeline.
+            # Selecting another job swaps in its detailed timeline; batch mode hides
+            # the header-level actions and shows the selected job's detail actions.
             card = self.find_visual(window, f'jobCard_{fail_job["id"]}')
             self.click_item(window, card)
             self.wait_until(lambda: controller.selectedJobId == fail_job['id'])
             QTest.qWait(100)
             detail = self.find_visual(window, 'runStepDetail_validate')
             self.assertIn('chưa vượt qua kiểm tra', detail.property('text'))
-            validation_text = self.find_visual(window, 'runValidationErrorText')
-            self.assertTrue(validation_text.property('visible'))
-            self.assertEqual(validation_text.property('text'),
-                             controller.plainValidationError)
+            self.assertFalse(self.find_visual(window, 'runFailedActions').property('visible'))
+            self.assertFalse(self.find_visual(window, 'runRevalidateButton').property('visible'))
+            self.assertFalse(self.find_visual(window, 'runRetryButton').property('visible'))
+            detail_error = self.find_visual(window, 'runDetailErrorText')
+            self.assertTrue(detail_error.property('visible'))
+            self.assertEqual(detail_error.property('text'), controller.plainValidationError)
+            self.assertTrue(self.find_visual(window, 'runDetailRevalidateButton').property('visible'))
+            self.assertTrue(self.find_visual(window, 'runDetailRetryButton').property('visible'))
             # Per-job cancel from the job card cancels only the running job.
             cancel_button = self.find_visual(window, f'jobCancel_{run_job["id"]}')
             self.assertTrue(cancel_button.property('visible'))
@@ -2216,11 +2244,16 @@ class BatchDesktop(Base):
             self.wait_until(lambda: controller.allJobsFinished)
             self.assertEqual(controller.stateName, 'Failed')
             self.assertEqual(controller.mainView, 'Run')
+            self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                             'Xong 1/3 bài · 1 lỗi · 1 đã huỷ')
+            self.assertEqual(self.find_visual(window, 'overallProgressText').property('text'),
+                             '1 xong · 1 lỗi · 1 đã huỷ')
             summary = self.find_visual(window, 'batchSummary')
             self.assertTrue(summary.property('visible'))
             self.assertEqual(self.find_visual(window, 'batchSummaryTitle').property('text'),
                              'Đã rèn xong 3 bài')
             self.assertTrue(self.find_visual(window, f'summaryOpenPdf_{done_job["id"]}').property('visible'))
+            self.assertTrue(self.find_visual(window, f'summaryRevalidate_{fail_job["id"]}').property('visible'))
             self.assertTrue(self.find_visual(window, f'summaryRetry_{fail_job["id"]}').property('visible'))
             mascot = window.findChild(object, 'mascot')
             self.wait_until(lambda: mascot.property('currentState') == 'failed', timeout=4)
@@ -2228,6 +2261,137 @@ class BatchDesktop(Base):
             self.click_item(window, self.find_visual(window, f'summaryOpenPdf_{done_job["id"]}'))
             self.wait_until(lambda: controller.mainView == 'Read')
             self.assertEqual(controller.selectedJobId, done_job['id'])
+        self.wait_until(lambda: not controller._loaders)
+        controller.shutdown()
+        window.close()
+
+    def test_batch_headings_counts_cancel_all_and_all_success(self):
+        names = ('s1', 's2', 's3')
+        lessons = []
+        pdfs = {}
+        for name in names:
+            path = self.root.parent / f'{name}.md'
+            path.write_text(f'# Bài {name}\n\nNội dung.\n', encoding='utf-8')
+            lessons.append(str(path))
+            pdfs[name] = self.write_pdf(self.root / name / 'run' / 'lesson.pdf', pages=1)
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        controller.setReducedMotion(True)
+        hold = threading.Event()
+        fake = self.make_batch_fake(self.root, pdfs, hold_event=hold,
+                                    hold_name={'s1', 's2'})
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fake):
+            controller.startMany(lessons)
+            self.wait_until(lambda: any(job['status'] == 'done' for job in controller.jobs)
+                            and sum(1 for job in controller.jobs if job['active']) == 2,
+                            timeout=10)
+            self.wait_until(lambda: window.findChild(object, 'runView').property('visible'))
+            QTest.qWait(120)
+            self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                             'Đang rèn 3 bài')
+            self.assertEqual(self.find_visual(window, 'overallProgressText').property('text'),
+                             '1 xong · 2 đang chạy')
+            self.assertEqual(self.find_visual(window, 'runHintText').property('text'),
+                             'Mỗi bài một yêu cầu AI, không tự động thử lại.')
+            cancel_button = self.find_visual(window, 'runCancelButton')
+            self.assertTrue(cancel_button.property('visible'))
+            self.assertEqual(cancel_button.property('text'), 'Huỷ tất cả')
+            hold.set()
+            self.wait_until(lambda: not controller.busy, timeout=10)
+            self.wait_until(lambda: controller.allJobsFinished)
+            QTest.qWait(100)
+            self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                             'Đã rèn xong 3 bài')
+            self.assertEqual(self.find_visual(window, 'overallProgressText').property('text'),
+                             '3 xong')
+            self.assertTrue(self.find_visual(window, 'batchSummary').property('visible'))
+            self.assertFalse(self.find_visual(window, 'runFailedActions').property('visible'))
+
+        fake_partial = self.make_batch_fake(self.root, pdfs, fail_name='s3')
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fake_partial):
+            controller.startMany(lessons)
+            self.wait_until(lambda: not controller.busy, timeout=10)
+            self.wait_until(lambda: controller.allJobsFinished)
+            QTest.qWait(100)
+            self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                             'Xong 2/3 bài · 1 lỗi')
+            self.assertEqual(self.find_visual(window, 'overallProgressText').property('text'),
+                             '2 xong · 1 lỗi')
+            self.assertFalse(self.find_visual(window, 'runFailedActions').property('visible'))
+
+        fake_all_failed = self.make_batch_fake(self.root, pdfs, fail_name={'s1', 's2'})
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=fake_all_failed):
+            controller.startMany(lessons[:2])
+            self.wait_until(lambda: not controller.busy, timeout=10)
+            self.wait_until(lambda: controller.allJobsFinished)
+            QTest.qWait(100)
+            self.assertEqual(self.find_visual(window, 'runHeadingText').property('text'),
+                             'Rèn chưa thành công')
+            self.assertEqual(self.find_visual(window, 'overallProgressText').property('text'),
+                             '2 lỗi')
+            self.assertFalse(self.find_visual(window, 'runFailedActions').property('visible'))
+            self.assertTrue(self.find_visual(window, 'runDetailFailedActions').property('visible'))
+        self.wait_until(lambda: not controller._loaders)
+        controller.shutdown()
+        window.close()
+
+    def test_home_cards_share_height_quality_badge_and_inside_button(self):
+        run1 = self.root / 'bai1' / 'run1'
+        self.write_pdf(run1 / 'lesson.pdf', pages=1)
+        (run1 / 'meta.json').write_text(json.dumps({'lesson': 'bai1.md'}))
+        (run1 / 'summary.json').write_text(json.dumps({
+            'status': 'done', 'model': 'm', 'warnings': [],
+            'validation_errors': ['non-fatal render warning']}))
+        failed = self.root / 'bai2' / 'run2'
+        (failed / 'logs').mkdir(parents=True)
+        (failed / 'attempt0.raw.txt').write_text('raw')
+        (failed / 'logs' / 'run.log').write_text('log')
+        (failed / 'meta.json').write_text(json.dumps({'lesson': 'bai2.md'}))
+        (failed / 'summary.json').write_text(json.dumps({
+            'status': 'failed', 'stage': 'stage2', 'model': 'm',
+            'warnings': [], 'validation_errors': ['bad block']}))
+        run3 = self.root / 'bai3' / 'run3'
+        self.write_pdf(run3 / 'lesson.pdf', pages=1)
+        (run3 / 'meta.json').write_text(json.dumps({'lesson': 'bai3.md'}))
+        (run3 / 'summary.json').write_text(json.dumps({
+            'status': 'done', 'model': 'm', 'warnings': [], 'validation_errors': []}))
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        self.wait_until(lambda: len(controller.history) == 3)
+        self.wait_until(lambda: not controller._loaders)
+        QTest.qWait(250)
+        cards = self.find_visuals(window, 'recentCard')
+        self.assertEqual(len(cards), 3)
+        heights = {round(card.property('height'), 1) for card in cards}
+        self.assertEqual(len(heights), 1, heights)
+        buttons = [item for item in self.find_visuals(window, 'recentRevalidateButton')
+                   if item.property('visible')]
+        self.assertEqual(len(buttons), 1)
+        button = buttons[0]
+        button_point = button.mapToScene(QPointF(button.property('width') / 2,
+                                                button.property('height') / 2))
+        containing = None
+        for card in cards:
+            origin = card.mapToScene(QPointF(0, 0))
+            if (origin.x() <= button_point.x() <= origin.x() + card.property('width')
+                    and origin.y() <= button_point.y() <= origin.y() + card.property('height')):
+                containing = card
+                break
+        self.assertIsNotNone(containing)
+        self.assertEqual(round(containing.property('height'), 1), next(iter(heights)))
+        button_origin = button.mapToScene(QPointF(0, 0))
+        card_origin = containing.mapToScene(QPointF(0, 0))
+        self.assertGreaterEqual(button_origin.y(), card_origin.y())
+        self.assertLessEqual(button_origin.y() + button.property('height'),
+                             card_origin.y() + containing.property('height') + 0.5)
+        visible_labels = [item.property('label') for item in self.find_visuals(window, None)
+                          if item.property('visible') is True
+                          and isinstance(item.property('label'), str)]
+        self.assertIn('1 mục cần chú ý', visible_labels)
+        self.assertIn('1 lỗi kiểm tra', visible_labels)
         self.wait_until(lambda: not controller._loaders)
         controller.shutdown()
         window.close()
