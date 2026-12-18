@@ -119,7 +119,7 @@ packaging/build_rpm.sh
 # Output: build/rpm/RPMS/noarch/studyforge-0.1.0-1.<dist>.noarch.rpm
 ```
 
-The spec installs the application under `/usr/share/studyforge`, `/usr/bin/studyforge`, the desktop entry and the icon. It is `noarch`; the runtime prerequisites above still need to be installed and available to the system `python3` interpreter (including `markdown_it`, `Pillow` and PySide6 with QtPdf/QtQml).
+The spec installs the application under `/usr/share/studyforge`, `/usr/bin/studyforge`, the desktop entry and the icon. It is `noarch` and declares its Fedora runtime `Requires`: Python 3 plus `python3-pyside6` (with `qt6-qtdeclarative`/`qt6-qtpdf`), `python3-markdown-it-py`, `python3-pillow`, `texlive-xetex`, `latexmk`, the `tex(_*.sty)` virtual provides checked by `pipeline.doctor`, Noto/DejaVu fonts, `librsvg2-tools`, `bubblewrap` and `util-linux`. Install the built RPM with `sudo dnf install ./build/rpm/RPMS/noarch/studyforge-0.1.0-1.fc45.noarch.rpm`. The OpenCode CLI is not in Fedora repositories, so the RPM does not require it; install/sign in separately and `pipeline.doctor` reports it clearly when absent or signed out. A fresh Fedora 45 container install needs about 1 GiB download and 3 GiB disk space. If rendering inside a rootless podman fedora:45 container, nested bubblewrap needs the narrow podman options `--security-opt label=disable --security-opt unmask=all --cap-add=SYS_ADMIN`; the application sandbox itself is unchanged. Clean uninstall: `sudo dnf remove studyforge`.
 
 ## Verification
 

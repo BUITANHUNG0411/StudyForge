@@ -10,18 +10,52 @@ URL:            https://localhost/studyforge
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 Requires:       python3
+Requires:       python3-pyside6
+Requires:       qt6-qtdeclarative
+Requires:       qt6-qtpdf
+Requires:       python3-markdown-it-py
+Requires:       python3-pillow
+Requires:       texlive-xetex
+Requires:       latexmk
+Requires:       tex(fontspec.sty)
+Requires:       tex(polyglossia.sty)
+Requires:       tex(geometry.sty)
+Requires:       tex(xcolor.sty)
+Requires:       tex(graphicx.sty)
+Requires:       tex(longtable.sty)
+Requires:       tex(array.sty)
+Requires:       tex(ragged2e.sty)
+Requires:       tex(fvextra.sty)
+Requires:       tex(tcolorbox.sty)
+Requires:       tex(tikz.sty)
+Requires:       tex(float.sty)
+Requires:       tex(caption.sty)
+Requires:       tex(titletoc.sty)
+Requires:       tex(titlesec.sty)
+Requires:       tex(hyperref.sty)
+Requires:       tex(xurl.sty)
+Requires:       tex(preview.sty)
+Requires:       tex(tabularx.sty)
+Requires:       tex(colortbl.sty)
+Requires:       tex(needspace.sty)
+Requires:       google-noto-serif-fonts
+Requires:       google-noto-sans-fonts
+Requires:       google-noto-sans-mono-fonts
+Requires:       dejavu-serif-fonts
+Requires:       dejavu-sans-mono-fonts
+Requires:       librsvg2-tools
+Requires:       bubblewrap
+Requires:       util-linux
 
 %description
 StudyForge is a local PySide6/QML desktop application that turns local
 Markdown study lessons into printable PDF documents using XeLaTeX, and
-displays the generated PDF in an integrated QtPdf reader. Runtime requires
-Python 3.11+, PySide6 (QtPdf/QtQml), a TeX distribution with XeLaTeX and
-latexmk, Noto/DejaVu fonts, rsvg-convert or Inkscape, bubblewrap, prlimit,
-and the OpenCode CLI with the configured model authenticated. Required TeX
-packages include fontspec, polyglossia, geometry, preview, tabularx, graphicx,
-xcolor/colortbl, longtable, array, ragged2e, fvextra, tcolorbox, float,
-caption, titletoc, titlesec, hyperref, xurl and TikZ/PGF;
-pipeline.doctor checks them.
+displays the generated PDF in an integrated QtPdf reader. Package dependencies
+provide Python 3.11+, PySide6 with QtQuick/QtQml/QtPdf, the TeX packages
+checked by pipeline.doctor plus XeLaTeX and latexmk, Noto/DejaVu fonts,
+librsvg2-tools, bubblewrap and util-linux prlimit. The OpenCode CLI is not
+available in Fedora repositories and must be installed separately and
+signed in; pipeline.doctor reports it when missing or signed out.
 
 %prep
 %setup -q

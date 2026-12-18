@@ -265,6 +265,15 @@ reference. Full evidence and limitations are in `docs/CHECKPOINT.md`.
 | Replay v8, audit and visual verification | DONE (offline); live pending | `out/replay-c-to-elf-v8/lesson.pdf` 43 pages, 409,970 bytes, 302 blocks/manifest parity, 0 normalize warnings, 0 placeholders, 0 false no-output, 0 orphan labels/headings, 0 prose splits, 9/9 source URLs visible, 3 recovered list blocks, 0 summary boxes (pre-v8 fixture); audit only expected `dangling_lead_ins` fixture gap (b50/b114), length report-only 0.960; contact sheet + native full-res review of required pages; focused 62 tests pass, full 110 offline tests pass, doctor 20/20, compileall/qmllint clean. |
 | Authorized live acceptance | AUTHORIZED, RUN AFTER COMMIT | Exactly one request `.venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md` with `review_rounds = 0`, no retries/fallback; result reported without further code changes. |
 
+## Fedora RPM dependencies and clean-system verification — 18 December 2026 (base 74a4949)
+
+| Area | Status | Evidence |
+|---|---|---|
+| RPM runtime Requires | DONE | `packaging/studyforge.spec` stays `noarch`; Fedora 45 `dnf repoquery` verified providers: `python3`, `python3-pyside6`, `qt6-qtdeclarative`, `qt6-qtpdf`, `python3-markdown-it-py`, `python3-pillow`, `texlive-xetex`, `latexmk`, 21 `tex(_*.sty)` provides for every doctor-checked LaTeX package, Noto/DejaVu serif/sans/mono fonts, `librsvg2-tools`, `bubblewrap`, `util-linux`. OpenCode CLI not required. |
+| Clean fedora:45 container test | DONE | `packaging/build_rpm.sh` built `studyforge-0.1.0-1.fc45.noarch.rpm`; `dnf install` pulled 1089 packages with 1 GiB inbound/download and 3 GiB extra disk; installed `pipeline.doctor` OK except `[MISSING] opencode` / OpenCode login (intentional absence); recorded `c_to_elf_v7_live` (406,326 bytes) and `vi_gpio_v8_live` (80,347 bytes) replayed without AI to PDFs; installed desktop launched offscreen and produced an inspected 1180x760 screenshot; `dnf remove` removed package+deps and packaged files. Nested bwrap used narrow podman options `--security-opt label=disable --security-opt unmask=all --cap-add=SYS_ADMIN` (app sandbox unchanged). |
+| README/docs | DONE | README `Cài đặt` uses RPM download/build, one `sudo dnf install` command, 1 GiB download/3 GiB disk note, official OpenCode install link/sign-in and menu launch; manual dependency list removed, user-level installer remains only in `docs/DEVELOPMENT.md`; DEVELOPMENT RPM notes updated. |
+| Verification | DONE | `compileall` passed; full offline suite once: **138 tests OK**; final `packaging/build_rpm.sh` rebuild succeeded; no AI requests. |
+
 ## PDF quality prompt v9 follow-up — summary filtering/suppression, list tail, audit indentation and placeholder localization — 18 December 2026 (base 5c7037d)
 
 | Area | Status | Evidence |

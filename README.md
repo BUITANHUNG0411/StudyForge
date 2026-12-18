@@ -25,25 +25,15 @@ StudyForge biến bài học Markdown thành giáo trình PDF in được, có m
 
 ## Cài đặt
 
-Cách đơn giản nhất hiện nay là cài riêng cho tài khoản người dùng trên Fedora Linux (không cần quyền quản trị).
-
-1. Cài trước các phần mềm cần thiết:
-   - Python 3.11 trở lên và PySide6 (thư viện giao diện);
-   - bộ TeX có XeLaTeX và latexmk (để dàn trang PDF);
-   - font Noto hoặc DejaVu có tiếng Việt, gồm cả font chữ thường và font đơn cách;
-   - rsvg-convert hoặc Inkscape (để đổi hình SVG sang PDF);
-   - bubblewrap và prlimit (để dàn trang an toàn, tách biệt);
-   - OpenCode CLI đã đăng nhập (để gọi AI);
-   - hai thư viện Python `markdown-it-py` và `Pillow`.
-2. Tải mã nguồn StudyForge về máy và mở thư mục vừa tải.
-3. Trong thư mục đó, lần lượt chạy ba lệnh sau để chuẩn bị và cài ứng dụng:
+1. Tải tệp cài đặt `.rpm` của StudyForge từ trang phát hành (hoặc dựng gói từ mã nguồn bằng `packaging/build_rpm.sh`; gói nằm trong `build/rpm/RPMS/noarch/`).
+2. Mở cửa sổ dòng lệnh tại thư mục chứa tệp RPM và cài bằng một lệnh:
 
    ```sh
-   python3 -m venv --system-site-packages .venv
-   .venv/bin/python -m pip install -r requirements.txt
-   PYTHON=.venv/bin/python packaging/install-local.sh
+   sudo dnf install ./studyforge-0.1.0-1.fc45.noarch.rpm
    ```
 
+   Lệnh này tự cài mọi thành phần cần thiết (bộ TeX, font tiếng Việt, thư viện giao diện và công cụ dàn trang). Cần khoảng 3 GiB dung lượng đĩa trống; phần tải về khoảng 1 GiB.
+3. Cài và đăng nhập OpenCode CLI theo [trang cài đặt chính thức của OpenCode](https://opencode.ai/docs/) (OpenCode không có trong kho Fedora nên được cài riêng).
 4. Mở StudyForge từ menu ứng dụng.
 
 ## Cách dùng

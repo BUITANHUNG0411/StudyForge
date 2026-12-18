@@ -1,5 +1,68 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Fedora RPM dependencies and clean-system verification (base 74a4949)
+
+- Scope: `packaging/studyforge.spec`, `README.md`, `docs/DEVELOPMENT.md` and
+  status docs only; no application code changed, no AI requests.
+- `packaging/studyforge.spec`: retained `BuildArch: noarch`; replaced the
+  Python-only `Requires` with verified Fedora 45 runtime dependencies:
+  `python3`, `python3-pyside6`, `qt6-qtdeclarative`, `qt6-qtpdf`,
+  `python3-markdown-it-py`, `python3-pillow`, `texlive-xetex`, `latexmk`, the
+  21 `tex(_*.sty)` virtual provides checked by `pipeline.doctor`
+  (`fontspec`, `polyglossia`, `geometry`, `xcolor`, `graphicx`, `longtable`,
+  `array`, `ragged2e`, `fvextra`, `tcolorbox`, `tikz`, `float`, `caption`,
+  `titletoc`, `titlesec`, `hyperref`, `xurl`, `preview`, `tabularx`,
+  `colortbl`, `needspace`), `google-noto-serif-fonts`,
+  `google-noto-sans-fonts`, `google-noto-sans-mono-fonts`,
+  `dejavu-serif-fonts`, `dejavu-sans-mono-fonts`, `librsvg2-tools`,
+  `bubblewrap` and `util-linux`. Every provider was verified with
+  `dnf repoquery --whatprovides` on Fedora 45. OpenCode CLI is not required;
+  the description notes it must be installed separately.
+- Clean rootless-podman `fedora:45` container (podman 6.1.3):
+  - `packaging/build_rpm.sh` built
+    `build/rpm/RPMS/noarch/studyforge-0.1.0-1.fc45.noarch.rpm` (and SRPM).
+  - `dnf install` pulled 1089 packages: **Total size of inbound packages is
+    1 GiB. Need to download 1 GiB. After this operation, 3 GiB extra will be
+    used (install 3 GiB, remove 4 MiB).** These are the README disk figures.
+  - `PYTHONPATH=/usr/share/studyforge python3 -m pipeline.doctor` reported
+    every check OK except `[MISSING] opencode` and
+    `[MISSING] OpenCode login check unavailable (FileNotFoundError)`, both
+    because OpenCode is intentionally absent; exit 1.
+  - Replayed recorded fixtures through the installed pipeline without AI
+    (recorded `attempt0.raw.txt` response stub, real installed renderer):
+    `c_to_elf_v7_live` produced a 406,326-byte PDF and `vi_gpio_v8_live`
+    produced an 80,347-byte PDF.
+  - Nested bubblewrap failed under default rootless podman and with
+    `--security-opt seccomp=unconfined` / `--cap-add=ALL` alone. The narrow
+    option combination that allowed the unchanged app sandbox was
+    `--security-opt label=disable --security-opt unmask=all --cap-add=SYS_ADMIN`
+    (`--privileged` also worked but was not used; no app sandbox changes).
+  - Desktop launch from installed files (`/usr/share/studyforge/desktop`):
+    `/usr/bin/studyforge` stayed alive offscreen (5 s timeout exit 124) and an
+    installed-module window grab produced a 1180x760 screenshot, inspected
+    natively.
+  - `dnf remove studyforge` removed the package and 1058 dependencies;
+    `rpm -q studyforge` reports not installed and `rpm -ql` packaged
+    files are gone. Only `__pycache__` files/directories created under
+    `/usr/share/studyforge` by root test runs remained (a normal user cannot
+    write there; build-time `%install` strips pycache).
+- README `Cài đặt` now documents downloading/building the RPM, one
+  `sudo dnf install` command, 3 GiB disk free / 1 GiB download, OpenCode
+  official install page link plus sign-in, and launching from the menu; the
+  manual dependency list was removed and the user-level installer remains
+  only in `docs/DEVELOPMENT.md`. `docs/DEVELOPMENT.md` RPM notes list the
+  declared `Requires`, container options, uninstall command and OpenCode
+  manual step.
+- Verification: `.venv/bin/python -m compileall -q pipeline backends render
+  desktop tests` passed; full offline suite run once:
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v`
+  → **138 tests OK**. Final RPM rebuild with `packaging/build_rpm.sh`
+  succeeded after README edits. No live provider/AI request was made.
+- Remaining note: when `opencode` is absent, doctor's login row detail is
+  `check unavailable (FileNotFoundError)`; the missing-CLI row already reports
+  `[MISSING] opencode`. Physical-desktop dialog/drop/Wayland scaling checks
+  remain unverified; container desktop proof is offscreen only.
+
 ## Three-state main view — Phase B.1 run-view polish (base 59e28ad)
 
 - Desktop-only polish (`desktop/qml/StudyForge/{Main,RunView,SideRail,Workshop,HomeView}.qml`,
