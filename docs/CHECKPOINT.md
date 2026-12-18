@@ -1,5 +1,38 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Safe lesson/run deletion to system Trash — 18 December 2026 (base c1cfdce)
+
+- **Controller/path safety (`desktop/controller.py`):** history scan now also lists
+  failed run directories with saved evidence (summary/meta/attempt/last_errors/log)
+  and adds `lessonDir`/`runCount`/`failed` per entry; `_guard_trash_target`
+  resolves symlinks and accepts only lesson (depth 1 with runs) or run (depth 2
+  run dir) paths strictly inside the configured output root, refuses symlink
+  final targets, directories with missing structure, and protected repo `out/`
+  and `tests/fixtures/` paths; `trashRun`/`trashLesson` are refused while a run
+  is active, reject targets containing the selected source lesson, close an open
+  Read document back to Home first, move the directory atomically to the
+  freedesktop Trash via `QFile.moveToTrash` (no permanent-delete fallback; creates
+  missing XDG Trash dirs), leave everything untouched with a clear Vietnamese
+  error on failure, refresh history immediately, and expose `trashMessage` /
+  `trashMessageError`.
+- **Home UI (`HomeView.qml`, `strings.py`, `StudyForge.qmltypes`):** each recent
+  card has a themed **Xóa** button; the confirmation Popup defaults focus to
+  **Huỷ**, states lesson title, run count, Thùng rác and restore, offers **Lần
+  chạy này** vs **Cả bài (N lần chạy)**, and disables deletion while busy. Failed
+  runs show the failure chip/“Không tạo được PDF” and are not opened as PDFs.
+  After deletion a success/error notice appears in Home (e.g. **Đã chuyển vào
+  Thùng rác**). `desktop/capture.py --trash` generates screenshots.
+- **Tests + evidence:** new `TrashDeletion` tests cover inside/outside/symlink/
+  fixtures path guard, Trash failure leaves files untouched, deleting one failed
+  run vs whole lesson (both runs), running lesson refusal, deleting an open Read
+  lesson returns Home, and the QML delete dialog default focus/scope/refresh.
+  Full offline suite once: **153 tests OK**; `compileall` passed; `pipeline.doctor`
+  passed 20/20; `qmllint` clean for HomeView. Screenshots committed under
+  `docs/screenshots/trash/` (`home-delete-{light,dark}.png`,
+  `confirm-dialog-{light,dark}.png`, `home-after-delete-{light,dark}.png`);
+  inspected natively (dialog text, default Huỷ, 2-run scope, banner and list
+  refresh). README and `docs/ui.md` updated. No AI request was made.
+
 ## Validator language false positive and Startup v9 replay — 18 December 2026 (base fa313cb)
 
 - **Diagnosis (case b, false positive):** desktop run directories present under

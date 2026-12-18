@@ -13,7 +13,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from PySide6.QtCore import (
-    Property, QEnum, QObject, QSettings, QThread, QUrl, Signal, Slot,
+    Property, QEnum, QFile, QObject, QSettings, QThread, QUrl, Signal, Slot,
 )
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtQml import QmlElement
@@ -61,6 +61,8 @@ def _thumbnail_cache_dir():
 
 def _pdf_metadata_title(pdf_path):
     """PDF metadata title when present, otherwise an empty string."""
+    if not pdf_path:
+        return ""
     try:
         from PySide6.QtPdf import QPdfDocument
         doc = QPdfDocument()
@@ -308,8 +310,87 @@ def _latex_error_count(summary):
     return 0
 
 
+_RUN_ARTIFACTS = ("summary.json", "meta.json", "attempt0.raw.txt", "last_errors.txt")
+_REPO_OUT = (ROOT / "out").resolve()
+_REPO_FIXTURES = (ROOT / "tests" / "fixtures").resolve()
+
+
+def _is_run_dir(path):
+    path = Path(path)
+    if not path.is_dir():
+        return False
+    if (path / "lesson.pdf").is_file():
+        return True
+    if any((path / name).is_file() for name in _RUN_ARTIFACTS):
+        return True
+    return (path / "logs" / "run.log").is_file()
+
+
+def _lesson_runs(lesson_dir):
+    try:
+        entries = [entry for entry in os.scandir(lesson_dir)
+                   if entry.is_dir(follow_symlinks=False)]
+    except OSError:
+        return []
+    return [Path(entry.path) for entry in entries if _is_run_dir(entry.path)]
+
+
+def _guard_trash_target(path, output_root, whole_lesson=False):
+    """Resolve and validate a lesson/run path strictly inside output_root."""
+    try:
+        root = Path(output_root).expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError("output root is not a directory")
+    except (OSError, ValueError) as exc:
+        raise ValueError("output root unavailable") from exc
+    raw = Path(str(path)).expanduser()
+    if raw.is_symlink():
+        raise ValueError("target is a symlink")
+    try:
+        target = raw.resolve(strict=True)
+    except (OSError, ValueError) as exc:
+        raise ValueError("target missing") from exc
+    if target == root or not target.is_relative_to(root):
+        raise ValueError("target outside output root")
+    for protected in (_REPO_OUT, _REPO_FIXTURES):
+        if target == protected or target.is_relative_to(protected):
+            raise ValueError("protected path")
+    if not target.is_dir():
+        raise ValueError("target is not a directory")
+    rel = target.relative_to(root)
+    if whole_lesson:
+        if len(rel.parts) != 1:
+            raise ValueError("lesson path must be directly under output root")
+        if not _lesson_runs(target):
+            raise ValueError("lesson has no runs")
+    else:
+        if len(rel.parts) != 2:
+            raise ValueError("run path must be lesson/run under output root")
+        if not _is_run_dir(target):
+            raise ValueError("not a run directory")
+    return target
+
+
+def _move_to_trash(target):
+    """Move a validated path to the freedesktop Trash through Qt; no fallback delete."""
+    base = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share")) / "Trash"
+    try:
+        (base / "files").mkdir(parents=True, exist_ok=True)
+        (base / "info").mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    try:
+        result = QFile.moveToTrash(str(target))
+    except Exception:
+        return False
+    if isinstance(result, tuple):
+        return bool(result and result[0])
+    return bool(result)
+
+
 def _scan_history(output_root):
-    """List persisted runs under output_root. No database, no symlink following."""
+    """List persisted runs under output_root, including failed attempts with evidence.
+    No database, no symlink following."""
     root = Path(output_root)
     items = []
     if not root.is_dir():
@@ -318,29 +399,38 @@ def _scan_history(output_root):
         lesson_dirs = [entry for entry in os.scandir(root) if entry.is_dir(follow_symlinks=False)]
     except OSError:
         return items
+    counts = {}
     for lesson_dir in lesson_dirs:
         try:
             runs = [entry for entry in os.scandir(lesson_dir.path)
                     if entry.is_dir(follow_symlinks=False)]
         except OSError:
             continue
+        lesson_path = Path(lesson_dir.path).resolve()
         for entry in runs:
             run_dir = Path(entry.path)
             pdf = run_dir / "lesson.pdf"
-            if pdf.is_symlink() or not pdf.is_file():
+            pdf_ok = not pdf.is_symlink() and pdf.is_file()
+            if not pdf_ok and not _is_run_dir(run_dir):
                 continue
+            counts[lesson_path] = counts.get(lesson_path, 0) + 1
             meta = _read_json(run_dir / "meta.json")
             summary = _read_json(run_dir / "summary.json")
+            stamp = pdf if pdf_ok else run_dir / "summary.json"
+            if not stamp.exists():
+                stamp = run_dir
             try:
-                when = datetime.fromtimestamp(pdf.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+                mtime = stamp.stat().st_mtime
+                when = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M")
             except OSError:
-                when = ""
+                mtime, when = 0.0, ""
             items.append({
                 "title": "",
                 "when": when,
-                "path": pdf.resolve().as_uri(),
-                "pdfPath": str(pdf.resolve()),
+                "path": pdf.resolve().as_uri() if pdf_ok else "",
+                "pdfPath": str(pdf.resolve()) if pdf_ok else "",
                 "outputDir": str(run_dir.resolve()),
+                "lessonDir": str(lesson_path),
                 "logPath": str((run_dir / "logs" / "run.log").resolve()),
                 "model": summary.get("model", ""),
                 "requests": summary.get("ai_requests", -1),
@@ -348,18 +438,26 @@ def _scan_history(output_root):
                 "fixRounds": summary.get("fix_rounds", 0),
                 "warnings": summary.get("warnings", []),
                 "summary": summary,
+                "failed": not pdf_ok,
                 "_meta": meta,
-                "_mtime": pdf.stat().st_mtime,
+                "_lessonKey": lesson_path,
+                "_mtime": mtime,
             })
     items.sort(key=lambda item: item["_mtime"], reverse=True)
     items = items[:100]
     for item in items:
         meta = item.pop("_meta", {})
-        page_count, thumbnail = _pdf_preview(item["pdfPath"])
+        lesson_key = item.pop("_lessonKey", None)
+        if item["pdfPath"]:
+            page_count, thumbnail = _pdf_preview(item["pdfPath"])
+        else:
+            page_count, thumbnail = 0, ""
         item["title"] = _resolve_document_title(
-            item["outputDir"], item["pdfPath"], meta=meta, summary=item["summary"])
+            item["outputDir"], item["pdfPath"], meta=meta, summary=item["summary"],
+            fallback=Path(str(lesson_key or "")).name)
         item["pageCount"] = page_count
         item["thumbnail"] = thumbnail
+        item["runCount"] = counts.get(lesson_key, 1)
         item.pop("_mtime", None)
     return items
 
@@ -615,6 +713,7 @@ class Controller(QObject):
     outputDirChanged = Signal()
     pdfSourceChanged = Signal()
     historyChanged = Signal()
+    trashMessageChanged = Signal()
     usageChanged = Signal()
     warningsChanged = Signal()
     stepsChanged = Signal()
@@ -656,6 +755,8 @@ class Controller(QObject):
         self._pdf_path = ""
         self._local_pdf_path = ""
         self._history = []
+        self._trash_message = ""
+        self._trash_error = False
         self._model = _default_model()
         self._actual_model = ""
         self._requests = -1
@@ -706,6 +807,8 @@ class Controller(QObject):
     outputDir = Property(str, lambda self: self._output_dir, notify=outputDirChanged)
     pdfSource = Property(str, lambda self: self._pdf_source, notify=pdfSourceChanged)
     history = Property("QVariantList", lambda self: self._history, notify=historyChanged)
+    trashMessage = Property(str, lambda self: self._trash_message, notify=trashMessageChanged)
+    trashMessageError = Property(bool, lambda self: self._trash_error, notify=trashMessageChanged)
     model = Property(str, lambda self: self._model, notify=usageChanged)
     actualModel = Property(str, lambda self: self._actual_model, notify=usageChanged)
     requests = Property(int, lambda self: self._requests, notify=usageChanged)
@@ -985,6 +1088,89 @@ class Controller(QObject):
             return
         self._history = self._decorate_history(items)
         self.historyChanged.emit()
+
+    def _set_trash_feedback(self, message, error=False):
+        self._trash_message = str(message)
+        self._trash_error = bool(error)
+        self.trashMessageChanged.emit()
+        self._set_status(self._trash_message)
+
+    def _leave_deleted_document(self, target):
+        """Close Read state first when the lesson being trashed is currently open."""
+        paths = []
+        for value in (self._pdf_path, self._output_dir, self._local_pdf_path):
+            if not value:
+                continue
+            try:
+                paths.append(Path(value).expanduser().resolve())
+            except (OSError, ValueError):
+                continue
+        if not any(path == target or path.is_relative_to(target) for path in paths):
+            return
+        self._pdf_path = ""
+        self._pdf_source = ""
+        self._local_pdf_path = ""
+        self._output_dir = ""
+        self._log_path = ""
+        self._home_forced = True
+        self._set_document_title("")
+        self._clear_quality()
+        self.pdfSourceChanged.emit()
+        self.outputDirChanged.emit()
+        self.logPathChanged.emit()
+        self._refresh_main_view()
+
+    def _trash(self, path, whole_lesson):
+        if self._worker is not None:
+            self._set_trash_feedback(t("trashBusy"), True)
+            return False
+        try:
+            target = _guard_trash_target(path, self._output_root, whole_lesson=whole_lesson)
+        except ValueError:
+            self._set_trash_feedback(t("trashUnsafePath"), True)
+            return False
+        if self._lesson_path:
+            try:
+                source = Path(self._lesson_path).expanduser().resolve()
+            except (OSError, ValueError):
+                source = None
+            if source is not None and (source == target or source.is_relative_to(target)):
+                self._set_trash_feedback(t("trashUnsafePath"), True)
+                return False
+        self._leave_deleted_document(target)
+        if not _move_to_trash(target):
+            self._set_trash_feedback(t("trashMoveFailed"), True)
+            return False
+        self._history = [
+            item for item in self._history
+            if not self._item_in_target(item, target)
+        ]
+        self.historyChanged.emit()
+        self._set_trash_feedback(t("movedToTrash"), False)
+        self.reload_history()
+        return True
+
+    @staticmethod
+    def _item_in_target(item, target):
+        for key in ("outputDir", "lessonDir", "pdfPath"):
+            value = item.get(key)
+            if not isinstance(value, str) or not value:
+                continue
+            try:
+                resolved = Path(value).expanduser().resolve()
+            except (OSError, ValueError):
+                continue
+            if resolved == target or resolved.is_relative_to(target):
+                return True
+        return False
+
+    @Slot(str, result=bool)
+    def trashRun(self, run_dir):
+        return self._trash(run_dir, False)
+
+    @Slot(str, result=bool)
+    def trashLesson(self, lesson_dir):
+        return self._trash(lesson_dir, True)
 
     # ---- settings ----
     @Slot()

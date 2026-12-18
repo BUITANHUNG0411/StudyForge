@@ -43,6 +43,10 @@ StudyForge biến bài học Markdown thành giáo trình PDF in được, có m
 3. Theo dõi Bít báo từng bước; khi xong, PDF tự mở trong màn hình Đọc. Bảng **Chất lượng** bên phải cho biết số trang, mục lục có khớp tiêu đề bài học không, số lỗi LaTeX và số phần AI viết. Mục **Cần chú ý** chỉ đếm các vấn đề thật cần xem (tệp nguồn thiếu, hình đang hiện khung chú thích, lỗi LaTeX, mục lục lệch, câu dẫn chưa đúng) — bấm mũi tên để xem giải thích dễ hiểu, không hiện mã kỹ thuật. Mục **Thông tin** màu nhạt, đóng sẵn, ghi các hành vi bình thường như “Không tạo tóm tắt cho 6 chương ngắn” và tỉ lệ văn bản (chỉ để tham khảo). Nếu có phần do AI viết, bấm **Nhảy tới phần AI viết tiếp theo** để chuyển tới trang tiếp theo có nhãn AI (vòng lại từ đầu khi hết); nếu không có, nút sẽ mờ kèm lời nhắc. Bạn cũng có thể bấm mục lục để nhảy trang, đổi trang, phóng to hoặc thu nhỏ.
 4. Lần sau, mở lại bài đã rèn trong **Gần đây**, **Thư viện** hoặc **Đang đọc**.
 
+## Xóa bài cũ
+
+Trong mục **Gần đây** ở trang chủ, mỗi tài liệu có nút **Xóa**. Bạn có thể chọn xóa chỉ lần chạy đó hoặc xóa cả bài (tất cả các lần chạy); hộp thoại sẽ nói rõ tên bài và số lần chạy trước khi bạn bấm **Chuyển vào Thùng rác**. Mọi thứ được chuyển vào Thùng rác của hệ thống chứ không bị xóa vĩnh viễn, nên bạn vẫn có thể mở Thùng rác để khôi phục nếu cần. Không thể xóa khi bài đang được rèn.
+
 ## Giới hạn hiện tại
 
 - Hiện chỉ nhận bài học viết bằng Markdown (`.md`) và các tệp đi kèm trong thư mục bài học; chưa nhận PDF, Word hay trang web.

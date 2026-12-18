@@ -43,6 +43,8 @@ Module {
         Property { name: "outputDir"; type: "QString"; isReadonly: true; read: "outputDir"; notify: "outputDirChanged" }
         Property { name: "pdfSource"; type: "QString"; isReadonly: true; read: "pdfSource"; notify: "pdfSourceChanged" }
         Property { name: "history"; type: "QVariantList"; isReadonly: true; read: "history"; notify: "historyChanged" }
+        Property { name: "trashMessage"; type: "QString"; isReadonly: true; read: "trashMessage"; notify: "trashMessageChanged" }
+        Property { name: "trashMessageError"; type: "bool"; isReadonly: true; read: "trashMessageError"; notify: "trashMessageChanged" }
         Property { name: "model"; type: "QString"; isReadonly: true; read: "model"; notify: "usageChanged" }
         Property { name: "requests"; type: "int"; isReadonly: true; read: "requests"; notify: "usageChanged" }
         Property { name: "contextWindow"; type: "int"; isReadonly: true; read: "contextWindow"; notify: "usageChanged" }
@@ -80,6 +82,7 @@ Module {
         Signal { name: "outputDirChanged" }
         Signal { name: "pdfSourceChanged" }
         Signal { name: "historyChanged" }
+        Signal { name: "trashMessageChanged" }
         Signal { name: "usageChanged" }
         Signal { name: "warningsChanged" }
         Signal { name: "stepsChanged" }
@@ -103,6 +106,8 @@ Module {
         Method { name: "openLocalPdf"; type: "void"; Parameter { name: "path"; type: "string" } }
         Method { name: "copyText"; type: "void"; Parameter { name: "text"; type: "string" } }
         Method { name: "openHistory"; type: "void"; Parameter { name: "index"; type: "int" } }
+        Method { name: "trashRun"; type: "bool"; Parameter { name: "run_dir"; type: "string" } }
+        Method { name: "trashLesson"; type: "bool"; Parameter { name: "lesson_dir"; type: "string" } }
         Method {
             name: "lastPage"
             type: "int"

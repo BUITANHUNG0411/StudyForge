@@ -1743,3 +1743,163 @@ class MascotAndPalette(Base):
         finally:
             controller.setShowMascot(True)
             controller.setReducedMotion(False)
+
+
+class TrashDeletion(Base):
+    def make_run(self, lesson, run, *, pdf=True):
+        run_dir = self.root / lesson / run
+        run_dir.mkdir(parents=True, exist_ok=True)
+        if pdf:
+            self.write_pdf(run_dir / 'lesson.pdf', pages=2)
+        else:
+            (run_dir / 'attempt0.raw.txt').write_text('raw')
+            (run_dir / 'last_errors.txt').write_text('block error')
+        (run_dir / 'meta.json').write_text(json.dumps({'lesson': f'{lesson}.md'}))
+        (run_dir / 'summary.json').write_text(json.dumps({
+            'model': 'm', 'ai_requests': 1, 'status': 'done' if pdf else 'failed',
+            'warnings': [], 'validation_errors': [] if pdf else ['bad block']}))
+        (run_dir / 'logs').mkdir(exist_ok=True)
+        (run_dir / 'logs' / 'run.log').write_text('log')
+        return run_dir
+
+    def test_path_guard_inside_outside_symlink_and_fixtures(self):
+        from desktop.controller import _guard_trash_target
+        run = self.make_run('lesson', 'run1')
+        self.assertEqual(_guard_trash_target(run, self.root), run.resolve())
+        self.assertEqual(_guard_trash_target(run.parent, self.root, whole_lesson=True),
+                         run.parent.resolve())
+        outside = self.root.parent / 'outside' / 'run'
+        outside.mkdir(parents=True)
+        (outside / 'lesson.pdf').write_bytes(b'%PDF-1.4')
+        with self.assertRaises(ValueError):
+            _guard_trash_target(outside, self.root)
+        escape = self.root / 'lesson' / 'escape'
+        escape.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            _guard_trash_target(escape, self.root)
+        with self.assertRaises(ValueError):
+            _guard_trash_target(run / 'lesson.pdf', self.root)
+        repo_root = Path(__file__).resolve().parents[1]
+        fixtures = repo_root / 'tests' / 'fixtures'
+        with self.assertRaises(ValueError):
+            _guard_trash_target(fixtures / 'startup_v9_live' / 'lesson', fixtures,
+                                whole_lesson=True)
+        if (repo_root / 'out').is_dir():
+            with self.assertRaises(ValueError):
+                _guard_trash_target(repo_root / 'out' / 'replay-startup-v9', repo_root,
+                                    whole_lesson=True)
+
+    def test_trash_failure_leaves_files_untouched(self):
+        run = self.make_run('lesson', 'run1')
+        controller = self.make_controller()
+        self.wait_until(lambda: len(controller.history) == 1)
+        with patch('desktop.controller.QFile.moveToTrash', return_value=False) as moved:
+            self.assertFalse(controller.trashRun(str(run)))
+        self.assertEqual(moved.call_count, 1)
+        self.assertTrue((run / 'lesson.pdf').is_file())
+        self.assertTrue((run / 'summary.json').is_file())
+        self.assertTrue(controller.trashMessageError)
+        self.assertIn('Không thể chuyển vào Thùng rác', controller.trashMessage)
+        self.assertIn('Không có tệp nào bị xóa', controller.trashMessage)
+        self.assertEqual(len(controller.history), 1)
+
+    def test_delete_one_run_then_whole_lesson_and_failed_run_listed(self):
+        run1 = self.make_run('lessonA', 'run1')
+        failed = self.make_run('lessonA', 'run2', pdf=False)
+        controller = self.make_controller()
+        self.wait_until(lambda: len(controller.history) == 2)
+        by_dir = {item['outputDir']: item for item in controller.history}
+        self.assertTrue(all(item['runCount'] == 2 for item in controller.history))
+        failed_item = by_dir[str(failed.resolve())]
+        self.assertTrue(failed_item['failed'])
+        self.assertEqual(failed_item['pdfPath'], '')
+        self.assertTrue(controller.trashRun(failed_item['outputDir']))
+        self.assertFalse(failed.exists())
+        self.assertTrue((run1 / 'lesson.pdf').is_file())
+        self.assertEqual(controller.trashMessage, 'Đã chuyển vào Thùng rác')
+        self.assertFalse(controller.trashMessageError)
+        self.wait_until(lambda: len(controller.history) == 1
+                        and controller.history[0]['runCount'] == 1)
+        lessonB = self.root / 'lessonB'
+        self.make_run('lessonB', 'run1')
+        self.make_run('lessonB', 'run2')
+        controller.reload_history()
+        self.wait_until(lambda: len(controller.history) == 3)
+        self.assertTrue(controller.trashLesson(str(lessonB)))
+        self.assertFalse(lessonB.exists())
+        self.wait_until(lambda: len(controller.history) == 1)
+        self.assertTrue(run1.exists())
+
+    def test_running_lesson_cannot_be_deleted(self):
+        run = self.make_run('lesson', 'run1')
+        controller = self.make_controller()
+        self.wait_until(lambda: len(controller.history) == 1)
+
+        def generate(path, callback, output_root=None):
+            while True:
+                cancellation.check()
+                time.sleep(0.01)
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=generate):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait_until(lambda: controller.busy)
+            self.assertFalse(controller.trashRun(str(run)))
+            self.assertTrue(controller.trashMessageError)
+            self.assertIn('đang được rèn', controller.trashMessage)
+            self.assertTrue((run / 'lesson.pdf').is_file())
+            self.assertTrue((run / 'summary.json').is_file())
+            controller.cancel()
+            self.wait(controller)
+
+    def test_deleting_open_lesson_returns_home(self):
+        run = self.make_run('lesson', 'run1')
+        controller = self.make_controller()
+        self.wait_until(lambda: len(controller.history) == 1)
+        controller.openHistory(0)
+        self.assertEqual(controller.mainView, 'Read')
+        self.assertTrue(controller.trashRun(str(run)))
+        self.assertEqual(controller.mainView, 'Home')
+        self.assertEqual(controller.pdfSource, '')
+        self.assertEqual(controller.documentTitle, '')
+        self.assertFalse(run.exists())
+
+    def test_home_delete_dialog_defaults_to_cancel_and_refreshes(self):
+        run1 = self.make_run('lesson', 'run1')
+        run2 = self.make_run('lesson', 'run2')
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        self.wait_until(lambda: len(controller.history) == 2)
+        QTest.qWait(150)
+        deletes = self.find_visuals(window, 'recentDeleteButton')
+        self.assertTrue(deletes)
+        self.assertEqual(deletes[0].property('text'), 'Xóa')
+        self.click_item(window, deletes[0])
+        dialog = window.findChild(object, 'trashDialog')
+        self.assertIsNotNone(dialog)
+        self.wait_until(lambda: dialog.property('opened') is True)
+        body = window.findChild(object, 'trashDialogBody')
+        self.assertIsNotNone(body)
+        text = body.property('text')
+        self.assertIn('lesson', text)
+        self.assertIn('1 lần chạy', text)
+        self.assertIn('Thùng rác', text)
+        self.assertIn('khôi phục', text)
+        cancel = window.findChild(object, 'trashCancelButton')
+        self.assertTrue(cancel.property('focus'))
+        self.click_item(window, window.findChild(object, 'trashScopeLesson'))
+        QTest.qWait(120)
+        self.assertIn('2 lần chạy', body.property('text'))
+        self.click_item(window, cancel)
+        self.wait_until(lambda: not dialog.property('opened'))
+        self.assertTrue(run1.exists() and run2.exists())
+        deletes = self.find_visuals(window, 'recentDeleteButton')
+        self.click_item(window, deletes[0])
+        self.wait_until(lambda: dialog.property('opened') is True)
+        self.click_item(window, window.findChild(object, 'trashConfirmButton'))
+        self.wait_until(lambda: len(controller.history) == 1)
+        notice = window.findChild(object, 'trashNoticeText')
+        self.assertIsNotNone(notice)
+        self.assertEqual(notice.property('text'), 'Đã chuyển vào Thùng rác')
+        self.assertEqual(len(list((self.root / 'lesson').iterdir())), 1)
+        window.close()

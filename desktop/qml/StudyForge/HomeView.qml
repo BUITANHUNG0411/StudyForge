@@ -35,6 +35,24 @@ Item {
         return ""
     }
 
+    property var deleteTarget: null
+    property bool deleteWholeLesson: false
+
+    function deleteBody() {
+        if (!root.deleteTarget)
+            return ""
+        var title = String(root.deleteTarget.title || "")
+        if (root.deleteWholeLesson)
+            return root.tr("trashDialogLessonBody", {
+                title: title,
+                count: root.deleteTarget.runCount || 1
+            })
+        return root.tr("trashDialogRunBody", {
+            title: title,
+            when: String(root.deleteTarget.when || "")
+        })
+    }
+
     component StepCard: Rectangle {
         id: step
         property string number: ""
@@ -395,6 +413,29 @@ Item {
                 }
             }
 
+            Rectangle {
+                objectName: "trashNotice"
+                Layout.fillWidth: true
+                visible: root.app && root.app.trashMessage.length > 0
+                implicitHeight: trashNoticeText.implicitHeight + Theme.s3 * 2
+                radius: Theme.rMd
+                color: Theme.surfaceAlt
+                border.width: 1
+                border.color: root.app && root.app.trashMessageError ? Theme.danger : Theme.success
+                Text {
+                    id: trashNoticeText
+                    objectName: "trashNoticeText"
+                    anchors.fill: parent
+                    anchors.margins: Theme.s3
+                    text: root.app ? root.app.trashMessage : ""
+                    color: root.app && root.app.trashMessageError ? Theme.danger : Theme.success
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsBody
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+
             Text {
                 Layout.fillWidth: true
                 visible: !root.app || root.app.history.length === 0
@@ -420,7 +461,7 @@ Item {
                         required property var modelData
                         required property int index
                         width: Math.max(180, (recentFlow.width - Theme.s3 * (recentFlow.columns - 1)) / recentFlow.columns)
-                        implicitHeight: 212
+                        implicitHeight: 240
                         hoverEnabled: true
                         padding: 0
                         enabled: root.app ? !root.app.busy : false
@@ -459,14 +500,38 @@ Item {
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: Theme.s1
-                                    Text {
+                                    RowLayout {
                                         Layout.fillWidth: true
-                                        text: card.modelData.title || ""
-                                        color: Theme.textColor
-                                        font.family: Theme.fontUi
-                                        font.pixelSize: Theme.fsBody
-                                        font.bold: true
-                                        elide: Text.ElideRight
+                                        spacing: Theme.s1
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: card.modelData.title || ""
+                                            color: Theme.textColor
+                                            font.family: Theme.fontUi
+                                            font.pixelSize: Theme.fsBody
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+                                        AppButton {
+                                            objectName: "recentDeleteButton"
+                                            text: root.tr("deleteAction")
+                                            variant: "danger"
+                                            implicitHeight: 26
+                                            padding: 0
+                                            leftPadding: Theme.s2
+                                            rightPadding: Theme.s2
+                                            font.pixelSize: Theme.fsLabel
+                                            enabled: root.app && !root.app.busy
+                                            Accessible.name: root.tr("deleteLessonAccessible", {
+                                                title: card.modelData.title || ""
+                                            })
+                                            onClicked: {
+                                                root.deleteTarget = card.modelData
+                                                root.deleteWholeLesson = false
+                                                trashDialog.open()
+                                            }
+                                        }
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -489,6 +554,7 @@ Item {
                                     Rectangle {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 4
+                                        visible: card.modelData.failed !== true
                                         radius: 2
                                         color: Theme.surfaceSunken
                                         Rectangle {
@@ -500,14 +566,16 @@ Item {
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        text: card.modelData.lastPage >= 0 && card.modelData.pageCount > 0
-                                              ? root.tr("readingProgressCard", {
-                                                    percent: Math.round((card.modelData.progress || 0) * 100),
-                                                    current: card.modelData.lastPage + 1,
-                                                    total: card.modelData.pageCount
-                                                })
-                                              : root.tr("unread")
-                                        color: Theme.textMuted
+                                        text: card.modelData.failed === true
+                                              ? root.tr("failedRunDetail")
+                                              : (card.modelData.lastPage >= 0 && card.modelData.pageCount > 0
+                                                 ? root.tr("readingProgressCard", {
+                                                       percent: Math.round((card.modelData.progress || 0) * 100),
+                                                       current: card.modelData.lastPage + 1,
+                                                       total: card.modelData.pageCount
+                                                   })
+                                                 : root.tr("unread"))
+                                        color: card.modelData.failed === true ? Theme.danger : Theme.textMuted
                                         font.family: Theme.fontUi
                                         font.pixelSize: Theme.fsLabel
                                         elide: Text.ElideRight
@@ -515,9 +583,15 @@ Item {
                                     Flow {
                                         Layout.fillWidth: true
                                         spacing: Theme.s1
-                                        visible: (card.modelData.warnings ? card.modelData.warnings.length : 0) > 0
+                                        visible: card.modelData.failed === true
+                                              || (card.modelData.warnings ? card.modelData.warnings.length : 0) > 0
                                               || (card.modelData.validationErrors ? card.modelData.validationErrors.length : 0) > 0
                                               || (card.modelData.latexErrors || 0) > 0
+                                        StatusChip {
+                                            visible: card.modelData.failed === true
+                                            kind: "error"
+                                            label: root.tr("failedChip")
+                                        }
                                         StatusChip {
                                             visible: card.modelData.warnings && card.modelData.warnings.length > 0
                                             kind: "warning"
@@ -537,10 +611,99 @@ Item {
                                 }
                             }
                         }
-                        onClicked: if (root.app && !root.app.busy) root.app.openHistory(index)
+                        onClicked: if (root.app && !root.app.busy && card.modelData.pdfPath)
+                                       root.app.openHistory(index)
                     }
                 }
             }
         }
+    }
+
+    Popup {
+        id: trashDialog
+        objectName: "trashDialog"
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(520, Math.max(320, root.width - Theme.s6 * 2))
+        padding: Theme.s5
+        closePolicy: Popup.CloseOnEscape
+        background: Rectangle {
+            color: Theme.surface
+            radius: Theme.rLg
+            border.width: 1
+            border.color: Theme.border
+        }
+        contentItem: ColumnLayout {
+            spacing: Theme.s3
+            Text {
+                objectName: "trashDialogTitle"
+                Layout.fillWidth: true
+                text: root.tr("trashDialogTitle")
+                color: Theme.textColor
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsTitle
+                font.bold: true
+            }
+            Text {
+                objectName: "trashDialogBody"
+                Layout.fillWidth: true
+                text: root.deleteBody()
+                color: Theme.textColor
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsBody
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.s2
+                AppButton {
+                    objectName: "trashScopeRun"
+                    Layout.fillWidth: true
+                    text: root.tr("trashScopeRun")
+                    variant: root.deleteWholeLesson ? "ghost" : "primary"
+                    onClicked: root.deleteWholeLesson = false
+                }
+                AppButton {
+                    objectName: "trashScopeLesson"
+                    Layout.fillWidth: true
+                    text: root.tr("trashScopeLesson", {
+                        n: root.deleteTarget ? (root.deleteTarget.runCount || 1) : 1
+                    })
+                    variant: root.deleteWholeLesson ? "primary" : "ghost"
+                    onClicked: root.deleteWholeLesson = true
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.s2
+                Item { Layout.fillWidth: true }
+                AppButton {
+                    id: trashCancel
+                    objectName: "trashCancelButton"
+                    text: root.tr("cancel")
+                    focus: true
+                    onClicked: trashDialog.close()
+                }
+                AppButton {
+                    objectName: "trashConfirmButton"
+                    text: root.tr("trashConfirmAction")
+                    variant: "danger"
+                    onClicked: {
+                        var target = root.deleteTarget || {}
+                        var whole = root.deleteWholeLesson
+                        var path = whole ? String(target.lessonDir || "")
+                                         : String(target.outputDir || "")
+                        trashDialog.close()
+                        if (!root.app || !path)
+                            return
+                        if (whole)
+                            root.app.trashLesson(path)
+                        else
+                            root.app.trashRun(path)
+                    }
+                }
+            }
+        }
+        onOpened: trashCancel.forceActiveFocus()
     }
 }

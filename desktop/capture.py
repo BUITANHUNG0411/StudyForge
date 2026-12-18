@@ -39,6 +39,8 @@ OUT_RUN = ROOT / "docs" / "screenshots" / "run-view"
 OUT_RUN.mkdir(parents=True, exist_ok=True)
 OUT_QUALITY = ROOT / "docs" / "screenshots" / "quality"
 OUT_QUALITY.mkdir(parents=True, exist_ok=True)
+OUT_TRASH = ROOT / "docs" / "screenshots" / "trash"
+OUT_TRASH.mkdir(parents=True, exist_ok=True)
 
 
 def wait_until(predicate, timeout=15000):
@@ -515,6 +517,115 @@ def capture_quality():
     temp.cleanup()
 
 
+def capture_trash():
+    """Capture Home delete action, confirmation dialog and post-delete state (no AI)."""
+    import contextlib
+    import io
+    import json
+    import shutil
+    from PySide6.QtCore import QPointF
+    temp = tempfile.TemporaryDirectory()
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+    app.setOrganizationName("StudyForgeCapture")
+    app.setApplicationName("StudyForgeCapture")
+    from desktop.__main__ import create_engine
+    from pipeline import run
+
+    root = Path(temp.name) / "out"
+    root.mkdir()
+    fixture = ROOT / "tests" / "fixtures" / "vi_gpio_v8_live"
+    summary = json.loads((fixture / "summary.json").read_text(encoding="utf-8"))
+    raw = (fixture / "attempt0.raw.txt").read_text(encoding="utf-8")
+
+    def answer(prompt, **kwargs):
+        started = kwargs.get("on_start")
+        if started is not None:
+            started()
+        return {
+            "text": raw, "session_id": "recorded-stage2", "context_window": summary["context_window"],
+            "model": summary["requested_model"], "requested_model": summary["requested_model"],
+            "actual_model": None, "provider": None, "models_seen": [],
+            "tokens": summary["tokens"], "cost": summary["reported_cost"],
+            "usage_reported": summary["tokens_reported"], "cost_reported": summary["cost_reported"],
+            "auxiliary_requests": None, "elapsed_s": 0.1,
+        }
+
+    with patch("pipeline.stages.backend.run", side_effect=answer), \
+            contextlib.redirect_stdout(io.StringIO()):
+        pdf = run.main(fixture / "lesson" / "lesson.md", output_root=root)
+    now = time.time()
+    run_dir = pdf.parent
+    sibling = run_dir.parent / "20260101-080000-old"
+    shutil.copytree(run_dir, sibling)
+    other = root / "bai-khac" / "20260101-070000-old"
+    shutil.copytree(run_dir, other)
+    (other / "meta.json").write_text(json.dumps({"lesson": "bai-khac.md"}))
+    for directory, stamp in ((run_dir, now), (sibling, now - 60), (other, now - 7200)):
+        for path in directory.rglob("*"):
+            if path.is_file():
+                os.utime(path, (stamp, stamp))
+        os.utime(directory, (stamp, stamp))
+
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    controller.setOutputRoot(str(root))
+    controller.setShowMascot(True)
+    controller.setReducedMotion(True)
+    window.resetWorkspace()
+    if controller.property("dark"):
+        controller.toggleTheme()
+    wait_until(lambda: len(controller.property("history")) == 3, 5000)
+    QTest.qWait(700)
+
+    def click(item):
+        point = item.mapToScene(QPointF(item.property("width") / 2, item.property("height") / 2))
+        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+        QTest.qWait(180)
+
+    grab(window, "home-delete-light.png", OUT_TRASH)
+    controller.toggleTheme()
+    QTest.qWait(250)
+    grab(window, "home-delete-dark.png", OUT_TRASH)
+    controller.toggleTheme()
+    QTest.qWait(220)
+    deletes, stack = [], [window.contentItem()]
+    while stack:
+        item = stack.pop()
+        if item.objectName() == "recentDeleteButton":
+            deletes.append(item)
+        try:
+            stack.extend(item.childItems())
+        except Exception:
+            pass
+    if not deletes:
+        raise RuntimeError("delete button not found")
+    deletes.sort(key=lambda item: (item.mapToScene(QPointF(0, 0)).y(),
+                                   item.mapToScene(QPointF(0, 0)).x()))
+    delete_button = deletes[0]
+    click(delete_button)
+    dialog = window.findChild(object, "trashDialog")
+    wait_until(lambda: dialog.property("opened") is True, 3000)
+    QTest.qWait(180)
+    grab(window, "confirm-dialog-light.png", OUT_TRASH)
+    controller.toggleTheme()
+    QTest.qWait(220)
+    click(window.findChild(object, "trashScopeLesson"))
+    QTest.qWait(120)
+    grab(window, "confirm-dialog-dark.png", OUT_TRASH)
+    click(window.findChild(object, "trashConfirmButton"))
+    wait_until(lambda: len(controller.property("history")) == 1, 5000)
+    wait_until(lambda: controller.property("trashMessage") != "", 3000)
+    QTest.qWait(250)
+    grab(window, "home-after-delete-dark.png", OUT_TRASH)
+    controller.toggleTheme()
+    QTest.qWait(250)
+    grab(window, "home-after-delete-light.png", OUT_TRASH)
+    controller.shutdown()
+    window.close()
+    temp.cleanup()
+
+
 def main():
     temp = tempfile.TemporaryDirectory()
     app = QGuiApplication(sys.argv)
@@ -657,5 +768,7 @@ if __name__ == "__main__":
         capture_run_view()
     elif "--quality" in sys.argv:
         capture_quality()
+    elif "--trash" in sys.argv:
+        capture_trash()
     else:
         main()
