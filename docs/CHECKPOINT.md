@@ -1,4 +1,29 @@
-# StudyForge checkpoint — 18 December 2026
+# StudyForge checkpoint — 19 December 2026
+
+## File picker QUrl selection fix — 19 December 2026 (base e467c22)
+
+- **Root cause confirmed:** `Main.qml` `FileDialog.onAccepted` passed
+  `selectedFiles` (a list of `QUrl` objects) to `Controller.selectPaths`.
+  `Controller._normalize_local` did `QUrl(str(raw))`; `str()` of a PySide6
+  `QUrl` is `PySide6.QtCore.QUrl('file:///…')`, which parses as a non-local
+  path with no scheme, so `selectPaths` silently skipped every item (drag-and-drop
+  works because it passed `toString()` strings). `setPath` also called `str()`
+  on `QUrl` values.
+- **Fix (`desktop/controller.py`, `Main.qml`, `tests/test_jobs.py`,
+  `tests/test_desktop.py`):** `_normalize_local` now handles `QUrl` objects
+  directly (local file URLs via `toLocalFile()`, remote schemes rejected, never
+  parses `str(QUrl)`); `setPath` uses it. `selectPaths` and `selectFolder` no
+  longer fail silently when nothing usable is selected and show the existing
+  Vietnamese input-error notice (also while busy via queue notice). QML maps
+  `selectedFiles` and multi-file drop URLs through `toString()` in
+  `selectLessonUrls`; folder/pdf pickers and checklist paths were already
+  strings. Added QUrl controller tests (single file sets `lessonPath` and `run()`
+  starts a job; several files/folder checklist; single-lesson folder; non-.md,
+  missing folder and empty selection notices) plus a QML-level test invoking
+  `selectLessonUrls` with real `QUrl` values. `compileall` passed; `qmllint -I
+  desktop/qml` clean for Main/HomeView/RunView/IconButton; `pipeline.doctor`
+  20/20 OK; full offline suite once: **183 tests OK**. No AI request was made.
+  The real KDE native file dialog still needs a physical desktop check.
 
 ## Enqueue more lessons while jobs run — 18 December 2026 (base d1ac346)
 

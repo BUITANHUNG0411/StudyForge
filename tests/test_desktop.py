@@ -2050,6 +2050,32 @@ class TrashDeletion(Base):
         window.close()
 
 
+class FileSelectionQml(Base):
+    def test_qml_select_lesson_urls_converts_urls(self):
+        from PySide6.QtCore import QMetaObject, Q_ARG
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        lesson_a = self.root.parent / 'qml_a.md'
+        lesson_b = self.root.parent / 'qml_b.md'
+        lesson_a.write_text('# Bài A\n\nNội dung.\n', encoding='utf-8')
+        lesson_b.write_text('# Bài B\n\nNội dung.\n', encoding='utf-8')
+        self.assertIsNotNone(window.findChild(object, 'filePicker'))
+        urls = [QUrl.fromLocalFile(str(lesson_a))]
+        self.assertTrue(QMetaObject.invokeMethod(
+            window, 'selectLessonUrls', Q_ARG('QVariant', urls)))
+        QTest.qWait(30)
+        self.assertEqual(controller.lessonPath, str(lesson_a.resolve()))
+        self.assertTrue(QMetaObject.invokeMethod(
+            window, 'selectLessonUrls',
+            Q_ARG('QVariant', [QUrl.fromLocalFile(str(lesson_a)),
+                               QUrl.fromLocalFile(str(lesson_b))])))
+        QTest.qWait(30)
+        self.assertEqual(len(controller.checklist), 2)
+        self.assertTrue(all(item['checked'] for item in controller.checklist))
+        controller.closeChecklist()
+        window.close()
+
+
 class BatchDesktop(Base):
     def make_batch_fake(self, root, precreated, fail_name=None, hold_event=None,
                         hold_name=None):

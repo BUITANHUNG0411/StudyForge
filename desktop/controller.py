@@ -1496,12 +1496,18 @@ class Controller(QObject):
             return False
 
     def _normalize_local(self, raw):
-        url = QUrl(str(raw))
+        if isinstance(raw, QUrl):
+            if raw.isLocalFile():
+                return raw.toLocalFile()
+            if raw.scheme():
+                return None
+            return raw.toString()
+        text = str(raw)
+        url = QUrl(text)
         if url.isLocalFile():
             return url.toLocalFile()
         if url.scheme():
             return None
-        text = str(raw)
         if not text.strip():
             return ""
         return text
@@ -1738,8 +1744,11 @@ class Controller(QObject):
         if self._has_active_jobs():
             self._start_generate_jobs([path])
             return
-        url = QUrl(str(path))
-        value = url.toLocalFile() if url.isLocalFile() else str(path)
+        local = self._normalize_local(path)
+        if local is None:
+            value = "" if isinstance(path, QUrl) else str(path)
+        else:
+            value = local
         if value != self._lesson_path:
             self._lesson_path = value
             self.lessonPathChanged.emit()
@@ -1779,10 +1788,19 @@ class Controller(QObject):
     @Slot(str)
     def selectFolder(self, path):
         local = self._normalize_local(path)
-        if local is None or not local.strip():
-            self.setPath(path)
+        if local is None:
+            self._input_error(t("selectLocalFileOrFolder"))
+            return
+        if not local.strip():
+            self._input_error(t("selectMarkdownLessonOrFolder"))
             return
         candidate = Path(local).expanduser()
+        if not candidate.exists():
+            self._input_error(t("selectedPathMissing"))
+            return
+        if candidate.is_file() and candidate.suffix.lower() != ".md":
+            self._input_error(t("selectMarkdownOrFolder"))
+            return
         if not candidate.is_dir():
             self.setPath(local)
             return
@@ -1795,23 +1813,37 @@ class Controller(QObject):
     @Slot("QVariantList")
     def selectPaths(self, paths):
         items = []
+        error = ""
         for raw in (paths or []):
             local = self._normalize_local(raw)
-            if local is None or not str(local).strip():
+            if local is None:
+                error = error or t("selectLocalFileOrFolder")
+                continue
+            if not str(local).strip():
+                error = error or t("selectMarkdownLessonOrFolder")
                 continue
             candidate = Path(local).expanduser()
             if candidate.is_dir():
-                items.extend(_discover_lessons(candidate))
+                found = _discover_lessons(candidate)
+                if not found:
+                    error = error or t("selectMarkdownLessonOrFolder")
+                items.extend(found)
             elif candidate.is_file() and candidate.suffix.lower() == ".md":
                 items.append({
                     "title": _lesson_title_from_path(candidate) or candidate.stem,
                     "path": str(candidate.resolve()),
                 })
+            elif candidate.exists():
+                error = error or t("selectMarkdownOrFolder")
+            else:
+                error = error or t("selectedPathMissing")
         if len(items) == 1:
             self.setPath(items[0]["path"])
             return
         if items:
             self._set_checklist(items)
+            return
+        self._input_error(error or t("selectMarkdownLessonOrFolder"))
 
     def _set_checklist(self, items):
         seen = set()

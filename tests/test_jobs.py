@@ -20,7 +20,7 @@ os.environ["XDG_CACHE_HOME"] = os.path.join(_TEST_XDG, "cache")
 for _kind in ("config", "data", "cache"):
     os.makedirs(os.path.join(_TEST_XDG, _kind), exist_ok=True)
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
@@ -374,6 +374,62 @@ class JobQueueTests(unittest.TestCase):
         controller.selectPaths([str(lesson_a), str(lesson_b)])
         self.assertEqual(len(controller.checklist), 2)
         self.assertTrue(all(item["checked"] for item in controller.checklist))
+
+    def test_qurl_selection_paths_folders_and_notices(self):
+        controller = self.controller
+        lesson = Path(self.lessons[0])
+        url = QUrl.fromLocalFile(str(lesson))
+        controller.setPath(url)
+        self.assertEqual(controller.lessonPath, str(lesson))
+        controller.setPath("")
+        controller.selectPaths([url])
+        self.assertEqual(controller.lessonPath, str(lesson.resolve()))
+        self.assertEqual(controller.checklist, [])
+        fake, state = self.make_fake()
+        with patch("desktop.controller.doctor.checks", return_value=[]), \
+                patch("desktop.controller.run.main", side_effect=fake):
+            controller.run()
+            self.wait_until(lambda: not controller.busy)
+            self.wait_until(lambda: controller.allJobsFinished)
+        self.assertEqual(len(state["calls"]), 1)
+        self.assertEqual(Path(state["calls"][0]).resolve(), lesson.resolve())
+        self.assertEqual(controller.jobs[0]["requests"], 1)
+
+        controller.closeChecklist()
+        controller.selectPaths([QUrl.fromLocalFile(self.lessons[0]),
+                                QUrl.fromLocalFile(self.lessons[1])])
+        self.assertEqual(len(controller.checklist), 2)
+        self.assertTrue(all(item["checked"] for item in controller.checklist))
+        controller.closeChecklist()
+
+        course = self.base / "qurl-course"
+        (course / "a").mkdir(parents=True)
+        (course / "b").mkdir(parents=True)
+        (course / "a" / "lesson.md").write_text("# Bài A\n", encoding="utf-8")
+        (course / "b" / "lesson.md").write_text("# Bài B\n", encoding="utf-8")
+        controller.selectFolder(QUrl.fromLocalFile(str(course)))
+        self.assertEqual(len(controller.checklist), 2)
+        controller.closeChecklist()
+
+        single = self.base / "qurl-single"
+        single.mkdir()
+        (single / "lesson.md").write_text("# Bài một\n", encoding="utf-8")
+        controller.selectFolder(QUrl.fromLocalFile(str(single)))
+        self.assertEqual(controller.checklist, [])
+        self.assertEqual(controller.lessonPath, str(single))
+
+        note = self.base / "note.txt"
+        note.write_text("x", encoding="utf-8")
+        controller.selectPaths([QUrl.fromLocalFile(str(note))])
+        self.assertEqual(controller.stateName, "Failed")
+        self.assertEqual(controller.errorKind, "input")
+        self.assertIn("Markdown", controller.errorText)
+        controller.selectFolder(QUrl.fromLocalFile(str(self.base / "missing-folder")))
+        self.assertEqual(controller.errorKind, "input")
+        self.assertIn("không tồn tại", controller.errorText)
+        controller.selectPaths([])
+        self.assertEqual(controller.errorKind, "input")
+        self.assertTrue(controller.errorText.strip())
 
     def test_generate_uses_one_request_and_revalidate_zero(self):
         fixture = ROOT / "tests" / "fixtures" / "vi_gpio_v8_live"

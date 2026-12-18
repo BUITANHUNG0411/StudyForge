@@ -78,6 +78,13 @@ ApplicationWindow {
         }
     }
 
+    function selectLessonUrls(urls) {
+        var paths = []
+        for (let i = 0; i < urls.length; ++i)
+            paths.push(urls[i].toString())
+        sf.selectPaths(paths)
+    }
+
     Component.onCompleted: loadLayout()
 
     Controller {
@@ -155,24 +162,27 @@ ApplicationWindow {
         onDropped: function(drop) {
             if (!drop.hasUrls || drop.urls.length === 0) return
             if (drop.urls.length === 1) sf.setPath(drop.urls[0].toString())
-            else sf.selectPaths(drop.urls)
+            else win.selectLessonUrls(drop.urls)
         }
     }
     FileDialog {
         id: filePicker
+        objectName: "filePicker"
         title: win.tr("chooseLessonTitle")
         fileMode: FileDialog.OpenFiles
         nameFilters: ["Markdown (*.md)"]
-        onAccepted: sf.selectPaths(selectedFiles)
+        onAccepted: win.selectLessonUrls(selectedFiles)
     }
     FileDialog {
         id: pdfPicker
+        objectName: "pdfPicker"
         title: win.tr("choosePdfTitle")
         nameFilters: ["PDF (*.pdf)"]
         onAccepted: sf.openLocalPdf(selectedFile.toString())
     }
     FolderDialog {
         id: folderPicker
+        objectName: "folderPicker"
         title: win.tr("chooseFolderTitle")
         onAccepted: sf.selectFolder(selectedFolder.toString())
     }
