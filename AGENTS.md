@@ -36,10 +36,11 @@ Run syntax/import checks, the focused test module, then the cumulative suite. Te
 - Default is one AI request (`[flow].review_rounds = 0`); no automatic live retries or model fallback. Raise only on explicit user request.
 - All tunable limits, timeouts and font names live in `config.toml`; docs/code reference it rather than hardcoding numbers. Preserve each lesson's language; code/comments/docs are English.
 - Python: four-space indentation, snake_case. Stages exchange plain data (files/JSON) and stay testable without a harness. Prefer the smallest change across existing seams; add backend/profile behavior only at those seams.
-- `README.md` summarizes setup and usage; `config.toml`, `backends/`, `TASKS.md` and `docs/CHECKPOINT.md` remain authoritative for current runtime and status.
+- `docs/DEVELOPMENT.md` holds setup, commands, tests, layout and developer details; `config.toml`, `backends/`, `TASKS.md` and `docs/CHECKPOINT.md` remain authoritative for current runtime and status.
 
 ## Conventions
 
 - Use concise imperative commit subjects. PRs explain the change and why, link relevant issues, list commands and outcomes, and show runtime screenshots for visible changes.
 - Verify pipeline changes with the sample CLI or recorded-provider rendering, not only unit tests. Offscreen Qt screenshots cover layout, not physical-desktop dialog/drop acceptance.
-- Update `README.md`, `TASKS.md` and `docs/CHECKPOINT.md` after verified functional work; record deferred items in `docs/BACKLOG.md`.
+- README.md is for non-technical users. After any verified change that users can see or that changes installation or requirements, update README.md in the same commit: screenshots, install steps, what the app does and why it helps. Keep commands, architecture, tests and internal details out of README; put them in docs/DEVELOPMENT.md.
+- Update `TASKS.md` and `docs/CHECKPOINT.md` after verified functional work; update `README.md` when the README rule applies; record deferred items in `docs/BACKLOG.md`.

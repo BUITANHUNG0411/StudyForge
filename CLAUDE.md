@@ -115,6 +115,7 @@ Local PySide6 + QML desktop app (no web server). Panel 1: master prompt. Panel 2
 
 ## Companion docs
 
+- `docs/DEVELOPMENT.md`: setup, commands, tests, layout and developer details (README.md is for non-technical users).
 - `docs/schema.md`: block schema, provenance enum, verbatim-code check, what validation checks, JSON output parsing.
 - `docs/input.md`: what a "lesson" is, asset-path resolution, repo fetch, splitting, encoding, size/security caps.
 - `docs/flow.md`: stage detail, backend interface, review gate and failure policy, subject detection, fix prompt, harness handling, injection defense.
