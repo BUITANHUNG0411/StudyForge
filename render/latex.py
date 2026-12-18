@@ -267,7 +267,7 @@ def _render_list(kind, start, items, breakable=False):
     if kind == "enumerate" and start and start != 1:
         lines.append(r"\setcounter{enumi}{" + str(start - 1) + "}")
     for item in items:
-        lines.append(r"\item " + inline(item, breakable=breakable))
+        lines.append(r"\item " + inline(item, breakable=breakable, show_urls=True))
     lines.append(r"\end{" + kind + "}")
     return "\n".join(lines)
 
@@ -342,7 +342,7 @@ def render_text(text, breakable=False):
     rendered = []
     for block in blocks:
         if block[0] == "paragraph":
-            rendered.append(inline(block[1], breakable=breakable))
+            rendered.append(inline(block[1], breakable=breakable, show_urls=True))
         else:
             _, kind, start, items = block
             rendered.append(_render_list(kind, start, items, breakable=breakable))

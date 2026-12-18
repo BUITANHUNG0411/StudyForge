@@ -262,6 +262,35 @@ class ReplayV7LiveFixture(unittest.TestCase):
         self.assertGreater(rendered_94.index("Nếu còn thiếu"), rendered_94.index(r"\end{itemize}"))
 
 
+class ReplayV9StartupFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fixture = ROOT / "tests" / "fixtures" / "startup_v9_live"
+        cls.cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        cls.lesson, = inputs.load(cls.fixture / "lesson" / "BAI_04_STARTUP.md", cls.cfg["input"])
+
+    def test_v9_startup_fixture_passes_validation_with_skip_warning(self):
+        raw = (self.fixture / "attempt0.raw.txt").read_text(encoding="utf-8")
+        blocks = schema.parse_blocks(raw)
+        self.assertEqual(len(blocks), 198)
+        md = self.lesson.sources[self.lesson.path.name]
+        blocks = schema.sanitize_blocks(blocks, self.lesson.sources)
+        flow = self.cfg["flow"]
+        blocks, warnings = schema.normalize_lesson_blocks(
+            blocks, md, self.lesson.sources,
+            min_summary_words=flow["summary_min_source_words"],
+            summary_copy_overlap=flow["summary_copy_overlap"])
+        self.assertEqual(len(blocks), 196)
+        self.assertEqual(sum(1 for b in blocks if b.get("role") == "summary"), 12)
+        self.assertEqual(len(warnings), 4)
+        language_warnings = []
+        errs = schema.validate(blocks, self.fixture / "lesson", self.lesson.sources,
+                               warnings=language_warnings)
+        self.assertEqual(errs, [])
+        self.assertEqual(schema.check_heading_order(blocks, md), [])
+        self.assertTrue(any("'b46'" in w and "language check skipped" in w for w in language_warnings))
+
+
 class ReplayV8ViGpioFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

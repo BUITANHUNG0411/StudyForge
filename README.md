@@ -17,7 +17,7 @@ StudyForge biến bài học Markdown thành giáo trình PDF in được, có m
 ## Điểm nổi bật
 
 - Biến bài học Markdown thành giáo trình PDF có bìa, mục lục bấm được và dàn trang gọn gàng để đọc hoặc in.
-- Giữ nguyên nội dung gốc: mã nguồn và lệnh trong bài được chép đúng nguyên văn.
+- Giữ nguyên nội dung gốc: mã nguồn và lệnh trong bài được chép đúng nguyên văn. Đoạn ngắn nhiều đường dẫn hay lệnh kỹ thuật không bị chặn nhầm ngôn ngữ, còn đoạn văn bị dịch sang tiếng khác vẫn bị chặn; liên kết tra cứu hiện rõ địa chỉ web để đọc trên bản in.
 - Phần do AI viết được ghi rõ bằng nhãn “Do AI tạo, chưa kiểm chứng”; bảng **Chất lượng** trong màn hình Đọc cho biết ngay tài liệu có bao nhiêu phần AI viết, mục lục có khớp tiêu đề bài học không. Mục **Cần chú ý** chỉ đếm những vấn đề thật cần xem (tệp nguồn thiếu, hình đang hiện khung chú thích, lỗi LaTeX, mục lục lệch, câu dẫn chưa đúng) và giải thích bằng tiếng Việt dễ hiểu; mục **Thông tin** gọn màu nhạt dành cho hành vi bình thường như bỏ qua tóm tắt chương ngắn hay tỉ lệ văn bản chỉ để tham khảo. Nút nhảy thẳng tới trang AI viết tiếp theo giúp bạn kiểm chứng nhanh.
 - Tiết kiệm và minh bạch: mỗi lần rèn chỉ gửi đúng một yêu cầu tới AI, không tự động thử lại hay đổi sang mô hình khác.
 - Bít đồng hành từng bước: cho biết đang đọc bài, viết nội dung, kiểm tra hay dàn trang.

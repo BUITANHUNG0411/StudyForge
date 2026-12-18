@@ -428,3 +428,28 @@ class VietnameseRegression(unittest.TestCase):
         self.assertEqual(schema.validate([blk(text=valid)], Path('.'), source), [])
         translated = 'This explains how to control an LED using a general purpose input output pin on the board. đ'
         self.assertTrue(schema.validate([blk(text=translated)], Path('.'), source))
+
+    def test_source_span_not_vietnamese_prose_is_not_required_to_be_vietnamese(self):
+        source = {'lesson.md': 'Đây là bài học tiếng Việt giải thích chi tiết về vi điều khiển và thanh ghi '
+                              'trong chương trình.\n\n'
+                              'Set the RESET bit and wait for the completion flag before clearing it and continuing.'}
+        block = blk(text='Set the RESET bit and wait for the completion flag before clearing it and continuing.')
+        self.assertEqual(schema.validate([block], Path('.'), source), [])
+
+    def test_command_heavy_block_warns_instead_of_failing_language_check(self):
+        source = {'lesson.md': 'Bài học này giải thích cách biên dịch chương trình bằng các lệnh trên terminal '
+                              'và kiểm tra kết quả đầu ra trong thư mục làm việc.'}
+        block = blk(text='Chạy `arm-none-eabi-gcc -O0 -g3 -c project/src/main.c` và '
+                         '`arm-none-eabi-objcopy -O binary build/firmware.elf build/firmware.bin`:')
+        warnings = []
+        self.assertEqual(schema.validate([block], Path('.'), source, warnings=warnings), [])
+        self.assertTrue(any("language check skipped" in w for w in warnings))
+
+    def test_translated_vietnamese_prose_remains_fatal(self):
+        source = {'lesson.md': 'Điều khiển đèn LED qua chân GPIO của Raspberry Pi, rất đơn giản. '
+                              'Mở tệp cấu hình và kiểm tra thanh ghi trước khi nạp firmware.'}
+        block = blk(text='Control the LED through the GPIO pin of the Raspberry Pi and open the configuration '
+                         'file to check the register before loading the firmware.')
+        errs = schema.validate([block], Path('.'), source)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("text does not keep the lesson language (Vietnamese source); do not translate", errs[0])

@@ -57,6 +57,136 @@ def _verbatim_code(text, source):
 
 
 _VI = re.compile("[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", re.I)
+_LANGUAGE_THRESHOLD = 0.15
+_LANGUAGE_MIN_WORDS = 8
+_CLI_COMMANDS = {
+    "pwd", "ls", "cd", "mkdir", "rmdir", "cp", "mv", "rm", "cat", "echo",
+    "chmod", "grep", "sed", "awk", "gcc", "clang", "make", "ld", "nm",
+    "objcopy", "objdump", "readelf", "gdb", "openocd", "git", "sudo",
+}
+_QUOTED = re.compile(r'"([^"\n]{2,})"|“([^”\n]{2,})”|‘([^’\n]{2,})’|(?<!\w)\'([^\'\n]{2,})\'(?!\w)')
+
+
+def _plain_for_match(text):
+    text = unicodedata.normalize("NFC", str(text))
+    text = re.sub(r"`([^`\n]+)`", r"\1", text)
+    text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
+    text = re.sub(r"\*([^*]+)\*", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _source_technical_tokens(sources):
+    """Tokens from source inline code and fenced blocks (commands, identifiers)."""
+    tokens, inside, mark = set(), False, None
+    for src in sources:
+        for line in src.splitlines():
+            mf = re.match(r"^\s*(`{3,}|~{3,})", line)
+            if mf:
+                marker = mf.group(1)
+                if not inside:
+                    inside, mark = True, marker
+                elif marker[0] == mark[0] and len(marker) >= len(mark):
+                    inside, mark = False, None
+                continue
+            if inside:
+                tokens.update(re.findall(r"[A-Za-z0-9_./+#:-]+", line))
+            else:
+                for span in re.findall(r"`([^`\n]+)`", line):
+                    tokens.update(re.findall(r"[A-Za-z0-9_./+#:-]+", span))
+    return {t.casefold() for t in tokens if re.search(r"[A-Za-z]", t)}
+
+
+def _natural_prose(text, source_flat, tech_tokens):
+    """Strip technical/non-prose tokens and measure remaining Vietnamese prose."""
+    s = unicodedata.normalize("NFC", str(text))
+    s = re.sub(r"```.*?```|~~~.*?~~~", " ", s, flags=re.S)
+    s = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", s)
+    s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"`[^`]*`", " ", s)
+    s = re.sub(r"https?://[^\s<>()\"\]]+", " ", s)
+
+    def drop_quote(match):
+        inner = next((g for g in match.groups() if g is not None), "")
+        plain = _plain_for_match(inner)
+        return " " if plain and plain in source_flat else match.group(0)
+
+    s = _QUOTED.sub(drop_quote, s)
+    kept = []
+    for token in s.split():
+        t = token.strip(".,;:!?()[]{}\"'“”‘’«»")
+        if not t:
+            continue
+        if t.casefold() in tech_tokens or t.casefold() in _CLI_COMMANDS:
+            continue
+        if any(ch in t for ch in "/\\_=<>$~{}[]|^@#*&+%`"):
+            continue
+        if "-" in t or "." in t or any(ch.isdigit() for ch in t):
+            continue
+        if re.search(r"[A-Za-z]", t) and (
+                re.fullmatch(r"[A-Z]+", t) or re.search(r"[a-z][A-Z]|[A-Z][A-Z]", t)):
+            continue
+        if not re.search(r"[^\W\d_]", t):
+            continue
+        kept.append(t)
+    natural = " ".join(kept)
+    words = len(re.findall(r"[a-zA-ZÀ-ỹ]+", natural))
+    vi = len(_VI.findall(natural))
+    return natural, words, vi
+
+
+def _language_context(source_texts):
+    sources = [unicodedata.normalize("NFC", str(v)) for v in source_texts.values() if isinstance(v, str)]
+    full = "\n".join(sources)
+    flat = re.sub(r"\s+", " ", full).strip()
+    tech = _source_technical_tokens(sources)
+    sentences, plain_lines = [], []
+    for src in sources:
+        inside, mark = False, None
+        for raw in src.splitlines():
+            line = raw.strip()
+            mf = re.match(r"^(```+|~~~+)", line)
+            if mf:
+                marker = mf.group(1)
+                if not inside:
+                    inside, mark = True, marker
+                elif marker[0] == mark[0] and len(marker) >= len(mark):
+                    inside, mark = False, None
+                continue
+            if inside or not line:
+                continue
+            plain_lines.append(_plain_for_match(line))
+            if line.startswith(("#", "|", "![")):
+                continue
+            line = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", line)
+            for part in re.split(r"(?<=[.!?…])\s+", _plain_for_match(line)):
+                if not part.strip():
+                    continue
+                natural, _, _ = _natural_prose(part, flat, tech)
+                wordset = set(re.findall(r"[a-zA-ZÀ-ỹ]+", natural.lower()))
+                if wordset:
+                    sentences.append((part, wordset))
+    return {"full": full, "flat": flat, "plain": re.sub(r"\s+", " ", " ".join(plain_lines)).strip(),
+            "tech": tech, "sentences": sentences}
+
+
+def _block_source_span(text, ctx):
+    """Locate the source text span matching a block, falling back to the lesson."""
+    raw = re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(text))).strip()
+    candidates = [raw, _plain_for_match(raw)]
+    for candidate in candidates:
+        if candidate and (candidate in ctx["flat"] or candidate in ctx["plain"]):
+            return candidate
+    block_natural, _, _ = _natural_prose(raw, ctx["flat"], ctx["tech"])
+    block_set = set(re.findall(r"[a-zA-ZÀ-ỹ]+", block_natural.lower()))
+    best, best_score = None, 0
+    for sentence, wordset in ctx["sentences"]:
+        score = len(block_set & wordset)
+        if score > best_score:
+            best, best_score = sentence, score
+    if best is not None and block_set and best_score >= max(2, int(0.25 * len(block_set))):
+        return best
+    return ctx["full"]
 
 _PLACEHOLDER_TAG = re.compile(r"<[^<>\n]+>")
 _NON_LINUX_CMD = re.compile(r"""(?ix)(?:^|[\s"'])(?:[A-Za-z]:[\\/]|/c/)|%[A-Za-z_][A-Za-z0-9_]*%|\bMSYS2?\b|\b(?:powershell|pwsh|cmd(?:\.exe)?)\b""")
@@ -544,12 +674,14 @@ def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
     return blocks, summary_warnings + url_warnings
 
 
-def validate(blocks, lesson_dir, source_texts):
-    """Return a list of error strings (empty = valid). source_texts: {filename: text}."""
+def validate(blocks, lesson_dir, source_texts, warnings=None):
+    """Return a list of error strings (empty = valid). source_texts: {filename: text}.
+    Optional `warnings` list receives non-fatal language-check warnings."""
     errs, ids = [], set()
     src_all = {k: _norm(v) for k, v in source_texts.items()}
     raw_all = {k: _lines(v) for k, v in source_texts.items()}
     src_vi = any(len(_VI.findall(unicodedata.normalize("NFC", v))) >= 5 for v in source_texts.values())
+    lang_ctx = _language_context(source_texts) if src_vi else None
     terminal_blocks = [b for b in blocks if isinstance(b, dict) and b.get("type") == "terminal"]
     has_linux = any(not is_non_linux_terminal(b) for b in terminal_blocks)
     for i, b in enumerate(blocks):
@@ -619,9 +751,21 @@ def validate(blocks, lesson_dir, source_texts):
             for f in ("input", "output"):
                 if isinstance(b.get(f), str) and b[f].strip() and not any(_lines(b[f]) in s for s in raw_all.values()):
                     errs.append(f"{w}: terminal {f} is not verbatim from source but provenance is 'source'")
-        if t in ("theory", "note") and src_vi and isinstance(b.get("text"), str) and len(b["text"]) > 30 \
-                and len(_VI.findall(unicodedata.normalize("NFC", b["text"]))) / max(1, len(re.findall(r"[a-zA-ZÀ-ỹ]+", b["text"]))) < 0.15:
-            errs.append(f"{w}: text does not keep the lesson language (Vietnamese source); do not translate")
+        if t in ("theory", "note") and src_vi and isinstance(b.get("text"), str) and b["text"].strip():
+            text = b["text"]
+            _, words, vi = _natural_prose(text, lang_ctx["flat"], lang_ctx["tech"])
+            ratio = vi / max(1, words)
+            raw_words = len(re.findall(r"[a-zA-ZÀ-ỹ]+", text))
+            raw_vi = len(_VI.findall(unicodedata.normalize("NFC", text)))
+            if words < _LANGUAGE_MIN_WORDS:
+                if len(text) > 30 and raw_vi / max(1, raw_words) < _LANGUAGE_THRESHOLD and warnings is not None:
+                    warnings.append(f"{w}: language check skipped: only {words} natural-language word(s) after excluding technical tokens")
+            else:
+                span = _block_source_span(text, lang_ctx)
+                _, span_words, span_vi = _natural_prose(span, lang_ctx["flat"], lang_ctx["tech"])
+                if span_words >= _LANGUAGE_MIN_WORDS and span_vi / max(1, span_words) >= _LANGUAGE_THRESHOLD \
+                        and ratio < _LANGUAGE_THRESHOLD:
+                    errs.append(f"{w}: text does not keep the lesson language (Vietnamese source); do not translate")
         if t == "terminal" and isinstance(b.get("input"), str) and b["input"].strip() and not any(_lines(b["input"]) in s for s in raw_all.values()):
             errs.append(f"{w}: terminal input is not verbatim from source")
         if t == "table" and isinstance(b.get("header"), list) and isinstance(b.get("rows"), list) \

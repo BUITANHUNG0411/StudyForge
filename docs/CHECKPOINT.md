@@ -1,5 +1,55 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Validator language false positive and Startup v9 replay — 18 December 2026 (base fa313cb)
+
+- **Diagnosis (case b, false positive):** desktop run directories present under
+  `~/.local/share/StudyForge/out/Bai_04_Startup/` are
+  `20261218-154830-wvccmcrw` (`last_errors.txt`: `b11` code tree verbatim
+  whitespace + `b52` language) and `20261218-155554-ockn9sam` (only `b46`
+  language); no third earlier directory exists on disk. Both language errors
+  are the same source block text `Mở project/linker/stm32f103c8.ld:` (theory,
+  `source`) matching lesson line 204. Old check: 33 chars, 7 alpha tokens,
+  1 Vietnamese diacritic character = 0.143 < 0.15 on both block and source span.
+  After excluding the file path only 1 natural-language word (`Mở`) remains;
+  the block is technical lead-in text, not translated prose.
+- **Validator fix (`pipeline/schema.py`, `pipeline/stages.py`):** language
+  check now removes inline/fenced code, Markdown/URLs, technical tokens (paths,
+  dots, digits, hyphens/flags, snake_case/CamelCase/acronyms, CLI commands,
+  source code tokens) and source-verbatim quoted material; locates the block's
+  source span (normalized/plain match, best source sentence fallback, else
+  lesson) and skips the Vietnamese requirement when that span is not
+  predominantly Vietnamese prose (same 0.15 threshold, minimum 8 natural
+  words); blocks below 8 natural words never fail and emit a logged warning
+  when the old naive measurement would have flagged them (`b46` now warns).
+  `validate(..., warnings=...)` passes skip warnings to stage logging/step
+  warnings; translated Vietnamese prose still fails with the original error.
+  No prompt change; `PROMPT_VERSION` remains 9. The initial replay audit also
+  exposed missing visible source URLs for Markdown links in a theory bullet
+  list; `render/latex.py` now shows URLs for theory/list links like tables and
+  a renderer assertion covers it.
+- **Fixture + tests:** committed latest failed run at
+  `tests/fixtures/startup_v9_live/` (lesson sources/assets, `attempt0.raw.txt`,
+  `master_prompt.txt`, `meta.json`, failed `summary.json`, `logs/run.log`);
+  added fixture validation regression (198 raw blocks → 196 normalized blocks,
+  12 summaries kept, 4 normalize warnings + `b46` skip warning), synthetic
+  translated prose still fatal, command/path-heavy block warns instead of
+  failing, and non-Vietnamese source-span block allowed. Focused
+  validation/replay/renderer/events: **68 tests OK**; full offline suite once:
+  **147 tests OK**; `compileall` passed; `pipeline.doctor` 20/20 OK.
+- **Replay + visual evidence (no AI request):**
+  `out/replay-startup-v9/lesson.pdf` — 33 PDF pages (30 numbered body pages),
+  433,494 bytes, 196 blocks/manifest parity, 50/50 outline bookmarks, 12
+  `Tóm tắt nhanh` summary boxes kept/2 dropped (`b194`, `b197`), 26 unknown
+  terminal panels all show `Chạy lệnh để xem đầu ra` (0 known-empty, 0 false
+  no-output claims), 0 raw Markdown links, 0 orphan headings, 0 LaTeX errors;
+  `out/replay-startup-v9/pdf-audit.json` passed all checks including
+  `markdown_links` (5/5 visible URLs); `quality.json` attention 1
+  (`other_warning` = b46 language-skip warning), info 2 summaries skipped + 2
+  trimmed + prose ratio 1.361 report-only. Native review of the 33-page contact
+  sheet plus full pages 1, 2, 4, 5, 18, 30, 33 (cover, TOC, summaries, unknown
+  terminal panels, tables, references); screenshots committed under
+  `docs/screenshots/pdf-quality-v9/`. No live provider request was made.
+
 ## Three-state main view — Phase C.1 meaningful warnings (base c9e6116)
 
 - Scope: quality report item classification, no-internal-id diagram naming,

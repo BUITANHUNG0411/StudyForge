@@ -1,0 +1,112 @@
+{
+ "status": "failed",
+ "stage": "stage2",
+ "requested_model": "opencode-go/deepseek-v4.1-flash",
+ "actual_model": null,
+ "models_seen": [],
+ "model": "opencode-go/deepseek-v4.1-flash",
+ "pipeline_requests": 1,
+ "ai_requests": 1,
+ "auxiliary_requests": null,
+ "auxiliary_requests_reported": false,
+ "context_window": 1000000,
+ "split": false,
+ "fix_rounds": 0,
+ "tokens": {
+  "input": 30675,
+  "output": 20504,
+  "reasoning": 16621,
+  "cache_read": 256,
+  "cache_write": 0
+ },
+ "tokens_reported": true,
+ "reported_cost": 0.0,
+ "cost_reported": true,
+ "elapsed_s": 289.514,
+ "prompt_version": "9",
+ "warnings": [
+  "summary block 'b90' trimmed: dropped 1 bullet(s): near-copy: Phi\u00ean n\u00e0y ghi firmware b\u00e0i h\u1ecdc v\u00e0o Flash, thay ch\u01b0\u01a1ng tr\u00ecnh ",
+  "summary block 'b175' trimmed: dropped 1 bullet(s): near-copy: Khi l\u00e0m l\u1ea1i: `disable` c\u00e1c \u0111i\u1ec3m c\u0169, `monitor reset halt`, x\u00e1",
+  "summary block 'b194' dropped: chapter 'Ph\u1ee5 l\u1ee5c A. Nh\u1eefng l\u1ec7nh c\u1ea7n nh\u1edb' has only 94 source words and 0 subsections (needs 150 words or 2 subsections)",
+  "summary block 'b197' dropped: chapter 'T\u00e0i li\u1ec7u tra c\u1ee9u' has only 115 source words and 0 subsections (needs 150 words or 2 subsections)"
+ ],
+ "validation_errors": [
+  "block[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate"
+ ],
+ "error": "Review gate failed after 0 fix rounds. Last attempt and errors kept in /home/thinkpadx13gen6/.local/share/StudyForge/out/Bai_04_Startup/20261218-155554-ockn9sam:\nblock[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate",
+ "manifest": [],
+ "page_count": null,
+ "latex_errors": 0,
+ "events": [
+  {
+   "kind": "step",
+   "step": "read",
+   "status": "done",
+   "started_at": 1797584154.022422,
+   "ended_at": 1797584154.067191,
+   "duration_s": 0.045,
+   "title": "B\u00e0i 04. Startup: CPU l\u00e0m g\u00ec tr\u01b0\u1edbc main?",
+   "heading_count": 50,
+   "image_count": 8,
+   "code_file_count": 0,
+   "warnings": []
+  },
+  {
+   "kind": "step",
+   "step": "prompt",
+   "status": "done",
+   "started_at": 1797584154.068381,
+   "ended_at": 1797584154.232495,
+   "duration_s": 0.164,
+   "prompt_version": "9",
+   "chars": 21720,
+   "layers": [
+    "teaching",
+    "editorial",
+    "core_rules",
+    "profile:coding",
+    "contract"
+   ]
+  },
+  {
+   "kind": "step",
+   "step": "generate",
+   "status": "done",
+   "started_at": 1797584154.233043,
+   "ended_at": 1797584443.471466,
+   "duration_s": 289.238,
+   "attempt": 0,
+   "request_sent": true,
+   "tokens": {
+    "input": 30675,
+    "output": 20504,
+    "reasoning": 16621,
+    "cache_read": 256,
+    "cache_write": 0
+   },
+   "tokens_reported": true
+  },
+  {
+   "kind": "step",
+   "step": "validate",
+   "status": "failed",
+   "started_at": 1797584443.477436,
+   "ended_at": 1797584443.534967,
+   "duration_s": 0.058,
+   "message": "block[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate",
+   "block_count": 196,
+   "warnings": [
+    "summary block 'b90' trimmed: dropped 1 bullet(s): near-copy: Phi\u00ean n\u00e0y ghi firmware b\u00e0i h\u1ecdc v\u00e0o Flash, thay ch\u01b0\u01a1ng tr\u00ecnh ",
+    "summary block 'b175' trimmed: dropped 1 bullet(s): near-copy: Khi l\u00e0m l\u1ea1i: `disable` c\u00e1c \u0111i\u1ec3m c\u0169, `monitor reset halt`, x\u00e1",
+    "summary block 'b194' dropped: chapter 'Ph\u1ee5 l\u1ee5c A. Nh\u1eefng l\u1ec7nh c\u1ea7n nh\u1edb' has only 94 source words and 0 subsections (needs 150 words or 2 subsections)",
+    "summary block 'b197' dropped: chapter 'T\u00e0i li\u1ec7u tra c\u1ee9u' has only 115 source words and 0 subsections (needs 150 words or 2 subsections)"
+   ],
+   "summaries_kept": 12,
+   "summaries_dropped": 2,
+   "output_states": {
+    "known_empty": 0,
+    "unknown": 26
+   }
+  }
+ ]
+}

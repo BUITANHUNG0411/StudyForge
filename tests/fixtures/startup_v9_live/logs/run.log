@@ -1,0 +1,10 @@
+Stage 1 ok (deterministic v9): master prompt 21720 chars; context window 1000000
+Context window 1000000; budget 600000; estimated lesson tokens 13544; splitting triggered: False
+Stage 2 attempt 0 (session ses_d77a290c5ffeQ8qbdrmliRlFzi)
+WARNING: summary block 'b90' trimmed: dropped 1 bullet(s): near-copy: Phiên này ghi firmware bài học vào Flash, thay chương trình 
+WARNING: summary block 'b175' trimmed: dropped 1 bullet(s): near-copy: Khi làm lại: `disable` các điểm cũ, `monitor reset halt`, xá
+WARNING: summary block 'b194' dropped: chapter 'Phụ lục A. Những lệnh cần nhớ' has only 94 source words and 0 subsections (needs 150 words or 2 subsections)
+WARNING: summary block 'b197' dropped: chapter 'Tài liệu tra cứu' has only 115 source words and 0 subsections (needs 150 words or 2 subsections)
+Review gate errors (attempt 0): ["block[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate"]
+ERROR [stage2]: Review gate failed after 0 fix rounds. Last attempt and errors kept in /home/thinkpadx13gen6/.local/share/StudyForge/out/Bai_04_Startup/20261218-155554-ockn9sam:
+block[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate

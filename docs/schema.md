@@ -43,7 +43,14 @@ Semantic:
 - Verbatim code check (above).
 - Source heading order is preserved in block order.
 - Every source heading hierarchy may be preserved with exact `title`/`level` metadata; a `heading` block represents a parent source heading that owns no direct body content. `heading` blocks must be `source` and carry no body; unknown/out-of-order source titles fail. The deterministic pipeline source outline supplies level lookup for older blocks without mutating them.
-- Output language matches the source (no translation).
+- Output language matches the source (no translation). For Vietnamese sources the
+  check measures only natural-language prose after excluding inline/fenced code,
+  URLs, quoted source-verbatim material and technical tokens (paths, flags, hex,
+  snake_case/CamelCase/acronym identifiers, commands), compares against the
+  block's matching source span (or the lesson when no span matches), and does
+  not require Vietnamese when that span itself is not predominantly Vietnamese
+  prose; fewer than 8 remaining natural words warns instead of failing. A
+  Vietnamese prose source span translated to English prose still fails.
 - Terminal outputs reject placeholder template lines; `output_state` is only
   valid with empty output and `known_empty` requires a silent-on-success command
   whose source/neighbouring prose does not expect an error or warning (negative

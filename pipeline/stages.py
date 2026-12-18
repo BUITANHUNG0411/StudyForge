@@ -276,7 +276,11 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
                 summary_copy_overlap=flow_cfg.get("summary_copy_overlap", 0.70))
             for warning in warnings:
                 log("WARNING: " + warning)
-            errs = schema.validate(blocks, lesson_dir, source_texts) + schema.check_heading_order(blocks, md_text)
+            language_warnings = []
+            errs = schema.validate(blocks, lesson_dir, source_texts, warnings=language_warnings) + schema.check_heading_order(blocks, md_text)
+            for warning in language_warnings:
+                log("WARNING: " + warning)
+            warnings = warnings + language_warnings
         except Exception as e:
             blocks, errs, warnings = None, [f"parse error: {e}"], []
         kept = sum(1 for b in blocks or [] if isinstance(b, dict)
