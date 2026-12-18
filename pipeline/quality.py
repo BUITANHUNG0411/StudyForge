@@ -185,6 +185,12 @@ def _classify_items(warnings, blocks, latex_errors, toc_match, prose_ratio):
                          "file": text.split(":", 1)[0].strip()})
         elif "could not determine context window" in text:
             info.append({"code": "context_window"})
+        elif "language check skipped" in text:
+            info.append({"code": "language_check_skipped"})
+        elif "restored from source (whitespace)" in text:
+            info.append({"code": "code_restored"})
+        elif "source could not be verified as unchanged" in text:
+            info.append({"code": "source_unverified"})
         else:
             attention.append({"code": "other_warning"})
     if summary_dropped:

@@ -213,6 +213,10 @@ class NativeBoundary(unittest.TestCase):
         self.assertIn(r"\item Ba.", trailing)
         self.assertNotIn("Nếu còn thiếu", trailing.split(r"\end{itemize}")[0])
         self.assertGreater(trailing.index("Nếu còn thiếu"), trailing.index(r"\end{itemize}"))
+        inline_code_list = render_text("- Chạy `pwd` rồi `ls`\n- Mục thường")
+        self.assertIn(r"{\RaggedRight", inline_code_list)
+        self.assertNotIn(r"\RaggedRight", render_text("- Mục thường"))
+        self.assertNotIn(r"\RaggedRight", render_text("Đoạn văn thường."))
         cfg = tomllib.loads((ROOT / 'config.toml').read_text())
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
@@ -221,6 +225,7 @@ class NativeBoundary(unittest.TestCase):
                        'title': 'Tóm tắt: Chương', 'text': '- Một\n- Hai\n- Ba'}
             tex = renderer.block(dict(summary))
             self.assertIn(r'\begin{sfsummarybox}{Tóm tắt nhanh', tex)
+            self.assertIn(r"\RaggedRight", tex)
             self.assertNotIn('Tóm tắt: Chương', tex)
             self.assertNotIn('breakable', tex)
             self.assertEqual(tex.count('Do AI tạo, chưa kiểm chứng'), 1)

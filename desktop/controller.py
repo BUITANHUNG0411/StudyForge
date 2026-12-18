@@ -6,6 +6,7 @@ QThread worker and reaches the GUI only through queued signals.
 import hashlib
 import json
 import os
+import re
 import threading
 import tomllib
 from datetime import datetime
@@ -335,6 +336,38 @@ def _lesson_runs(lesson_dir):
     return [Path(entry.path) for entry in entries if _is_run_dir(entry.path)]
 
 
+def _latest_raw_file(run_dir):
+    if not run_dir:
+        return None
+    candidates = []
+    for path in Path(run_dir).glob("attempt*.raw.txt"):
+        match = re.fullmatch(r"attempt(\d+)\.raw\.txt", path.name)
+        if match and not path.is_symlink() and path.is_file():
+            candidates.append((int(match.group(1)), path))
+    return max(candidates)[1] if candidates else None
+
+
+def _failed_at_validate(summary):
+    if not isinstance(summary, dict):
+        return False
+    if summary.get("status") not in (None, "failed"):
+        return False
+    if summary.get("stage") == "stage2" and summary.get("validation_errors"):
+        return True
+    events = summary.get("events")
+    return isinstance(events, list) and any(
+        isinstance(event, dict) and event.get("step") == "validate"
+        and event.get("status") == "failed" for event in events)
+
+
+def _can_revalidate_run(run_dir, summary=None):
+    if not run_dir or _latest_raw_file(run_dir) is None:
+        return False
+    if not isinstance(summary, dict) or not summary:
+        summary = _read_json(Path(run_dir) / "summary.json")
+    return _failed_at_validate(summary)
+
+
 def _guard_trash_target(path, output_root, whole_lesson=False):
     """Resolve and validate a lesson/run path strictly inside output_root."""
     try:
@@ -439,6 +472,7 @@ def _scan_history(output_root):
                 "warnings": summary.get("warnings", []),
                 "summary": summary,
                 "failed": not pdf_ok,
+                "canRevalidate": _can_revalidate_run(run_dir, summary) if not pdf_ok else False,
                 "_meta": meta,
                 "_lessonKey": lesson_path,
                 "_mtime": mtime,
@@ -528,10 +562,12 @@ class Worker(QThread):
     event = Signal(object)
     finishedRun = Signal(object)
 
-    def __init__(self, path, output_root):
+    def __init__(self, path, output_root, *, revalidate_dir=None, source_path=None):
         super().__init__()
-        self.path = str(path)
+        self.path = str(path or "")
         self.output_root = str(output_root)
+        self.revalidate_dir = str(revalidate_dir) if revalidate_dir else None
+        self.source_path = str(source_path) if source_path else None
         self.cancelled = threading.Event()
         self.error_event = None
         self.stage = "input"
@@ -568,11 +604,17 @@ class Worker(QThread):
             cancellation.install(self.cancelled)
             for check in doctor.checks():
                 cancellation.check()
+                if self.revalidate_dir and "opencode" in str(check.label).lower():
+                    continue
                 self.event.emit(dict(kind="doctor", label=check.label, ok=check.ok,
                                      required=check.required, detail=check.detail))
                 if check.required and not check.ok:
                     raise PreflightFailed(t("preflightFailed", label=check.label, detail=check.detail))
-            result = run.main(self.path, self._emit, output_root=self.output_root)
+            if self.revalidate_dir:
+                result = run.revalidate(self.revalidate_dir, self.output_root, self._emit,
+                                        source_path=self.source_path)
+            else:
+                result = run.main(self.path, self._emit, output_root=self.output_root)
             paths = result if isinstance(result, (list, tuple)) else [result]
             outcome = {"kind": "done", "pdf_paths": [str(path) for path in paths],
                        "summary": self._summary()}
@@ -714,6 +756,9 @@ class Controller(QObject):
     pdfSourceChanged = Signal()
     historyChanged = Signal()
     trashMessageChanged = Signal()
+    canRevalidateChanged = Signal()
+    sourceUnverifiedChanged = Signal()
+    revalidatingChanged = Signal()
     usageChanged = Signal()
     warningsChanged = Signal()
     stepsChanged = Signal()
@@ -757,6 +802,9 @@ class Controller(QObject):
         self._history = []
         self._trash_message = ""
         self._trash_error = False
+        self._can_revalidate = False
+        self._source_unverified = False
+        self._revalidating = False
         self._model = _default_model()
         self._actual_model = ""
         self._requests = -1
@@ -809,6 +857,9 @@ class Controller(QObject):
     history = Property("QVariantList", lambda self: self._history, notify=historyChanged)
     trashMessage = Property(str, lambda self: self._trash_message, notify=trashMessageChanged)
     trashMessageError = Property(bool, lambda self: self._trash_error, notify=trashMessageChanged)
+    canRevalidate = Property(bool, lambda self: self._can_revalidate, notify=canRevalidateChanged)
+    sourceUnverified = Property(bool, lambda self: self._source_unverified, notify=sourceUnverifiedChanged)
+    revalidating = Property(bool, lambda self: self._revalidating, notify=revalidatingChanged)
     model = Property(str, lambda self: self._model, notify=usageChanged)
     actualModel = Property(str, lambda self: self._actual_model, notify=usageChanged)
     requests = Property(int, lambda self: self._requests, notify=usageChanged)
@@ -1089,6 +1140,24 @@ class Controller(QObject):
         self._history = self._decorate_history(items)
         self.historyChanged.emit()
 
+    def _set_can_revalidate(self, value):
+        value = bool(value)
+        if value != self._can_revalidate:
+            self._can_revalidate = value
+            self.canRevalidateChanged.emit()
+
+    def _set_source_unverified(self, value):
+        value = bool(value)
+        if value != self._source_unverified:
+            self._source_unverified = value
+            self.sourceUnverifiedChanged.emit()
+
+    def _set_revalidating(self, value):
+        value = bool(value)
+        if value != self._revalidating:
+            self._revalidating = value
+            self.revalidatingChanged.emit()
+
     def _set_trash_feedback(self, message, error=False):
         self._trash_message = str(message)
         self._trash_error = bool(error)
@@ -1253,6 +1322,102 @@ class Controller(QObject):
     def retry(self):
         self.start(self._lesson_path)
 
+    def _source_override_for_revalidation(self, run_dir):
+        meta = _read_json(Path(run_dir) / "meta.json")
+        has_meta_source = isinstance(meta.get("source_path"), str) \
+            and bool(meta.get("source_path").strip()) \
+            and isinstance(meta.get("source_sha256"), (str, dict))
+        if has_meta_source:
+            return "", True
+        path = self._lesson_path
+        if not path:
+            return "", False
+        candidate = Path(path).expanduser()
+        if candidate.is_dir():
+            return str(candidate), False
+        lesson = meta.get("lesson")
+        if isinstance(lesson, str) and lesson.strip() \
+                and Path(lesson).name != candidate.name:
+            return "", False
+        return str(candidate), False
+
+    @Slot()
+    def revalidate(self):
+        if self._worker is not None or not self._output_dir:
+            return
+        self._start_revalidate(self._output_dir)
+
+    @Slot(int)
+    def revalidateHistory(self, index):
+        if self._worker is not None or not (0 <= index < len(self._history)):
+            return
+        item = self._history[index]
+        if not item.get("canRevalidate"):
+            return
+        self._start_revalidate(str(item.get("outputDir") or ""))
+
+    def _start_revalidate(self, run_dir, source_path=None):
+        if self._worker is not None:
+            return
+        run_path = Path(str(run_dir or "")).expanduser()
+        if not run_path.is_dir():
+            self._fail_input(t("revalidateMissingRun"))
+            return
+        override, meta_verified = self._source_override_for_revalidation(run_path)
+        if source_path is not None:
+            override = str(source_path)
+        self._home_forced = False
+        self._reset_steps()
+        self._set_document_title("")
+        self._prompt = ""
+        self._status = t("checkingPrerequisites")
+        self._error = ""
+        self._error_kind = ""
+        self._plain_error = ""
+        self._log_path = ""
+        self._output_dir = ""
+        self._pdf_source = ""
+        self._pdf_path = ""
+        self._local_pdf_path = ""
+        self._clear_quality()
+        self._warnings = []
+        self._model = _default_model()
+        self._actual_model = ""
+        self._requests = -1
+        self._auxiliary_requests = -1
+        self._context_window = 0
+        self._fix_rounds = -1
+        self._tokens = {"input": -1, "output": -1, "reasoning": -1, "cache_read": -1, "cache_write": -1}
+        self._elapsed_s = -1.0
+        self._reported_cost = -1.0
+        self._validation_errors = []
+        self._latex_errors = 0
+        self._doctor_checked = False
+        self._doctor_failed = ""
+        self._set_environment("")
+        self._set_can_revalidate(False)
+        self._set_source_unverified(not meta_verified)
+        self._set_revalidating(True)
+        self._set_state(Controller.Lifecycle.Doctor)
+        self.promptChanged.emit()
+        self.statusChanged.emit()
+        self.errorChanged.emit()
+        self.logPathChanged.emit()
+        self.outputDirChanged.emit()
+        self.pdfSourceChanged.emit()
+        self.warningsChanged.emit()
+        self.usageChanged.emit()
+        worker_path = override or self._lesson_path or str(run_path)
+        worker = Worker(worker_path, self._output_root, revalidate_dir=run_path,
+                        source_path=override or None)
+        self._worker = worker
+        worker.event.connect(self._consume)
+        worker.finishedRun.connect(self._outcome)
+        worker.finished.connect(self._cleanup)
+        self.busyChanged.emit()
+        self._refresh_main_view()
+        worker.start()
+
     @Slot(str)
     def start(self, path):
         if self._worker is not None:
@@ -1277,6 +1442,9 @@ class Controller(QObject):
         self._lesson_path = str(candidate.absolute())
         self.lessonPathChanged.emit()
         self._home_forced = False
+        self._set_can_revalidate(False)
+        self._set_source_unverified(False)
+        self._set_revalidating(False)
         self._reset_steps()
         self._set_document_title("")
         self._prompt = ""
@@ -1361,6 +1529,8 @@ class Controller(QObject):
         if step == "prompt":
             return t("stepRunningPrompt")
         if step == "generate":
+            if event.get("reused"):
+                return t("stepGenerateReused")
             return (t("stepRunningGenerateReceiving")
                     if event.get("phase") == "receiving"
                     else t("stepRunningGenerateSending"))
@@ -1390,6 +1560,8 @@ class Controller(QObject):
                      chars=self._group_digits(self._count(event, "chars")),
                      layers=len(layers) if isinstance(layers, list) else 0)
         if step == "generate":
+            if event.get("reused"):
+                return t("stepGenerateReused")
             tokens = event.get("tokens") if event.get("tokens_reported") else None
             parts = []
             if isinstance(tokens, dict):
@@ -1537,7 +1709,7 @@ class Controller(QObject):
     def _apply_step_usage(self, step, event):
         """Show provider-reported usage in Model & usage as soon as a step reports it."""
         changed = False
-        if step == "generate":
+        if step == "generate" and not event.get("reused"):
             attempt = self._as_int(event.get("attempt"))
             if attempt >= 0 and (event.get("request_sent") or event.get("status") == "running"
                                  or event.get("status") == "done"):
@@ -1700,11 +1872,16 @@ class Controller(QObject):
             self._sync_summary_steps(summary)
         if self._doctor_checked and not self._doctor_failed:
             self._set_environment("OK")
+        self._set_revalidating(False)
         if kind == "done":
+            self._set_can_revalidate(False)
+            if "source_verified" in summary:
+                self._set_source_unverified(summary.get("source_verified") is False)
             self._set_state(Controller.Lifecycle.Done)
             self._set_status(t("finishedReady"))
             self.reload_history()
         elif kind == "cancelled":
+            self._set_can_revalidate(False)
             self._error = t("cancelledError")
             self._error_kind = "cancelled"
             self._plain_error = _plain_failure("cancelled", "")
@@ -1730,6 +1907,12 @@ class Controller(QObject):
                     self._plain_error = _plain_failure(
                         self._error_kind, outcome.get("message", self._error))
                 self.errorChanged.emit()
+            if "source_verified" in summary:
+                self._set_source_unverified(summary.get("source_verified") is False)
+            can_revalidate = _can_revalidate_run(
+                self._output_dir,
+                summary if summary else None)
+            self._set_can_revalidate(can_revalidate)
             self._set_state(Controller.Lifecycle.Failed)
 
     @Slot()
@@ -1799,6 +1982,8 @@ class Controller(QObject):
             return
         resolved = candidate.resolve()
         self._home_forced = False
+        self._set_can_revalidate(False)
+        self._set_source_unverified(False)
         self._set_document_title(_pdf_metadata_title(resolved) or resolved.stem)
         self._local_pdf_path = str(resolved)
         self._pdf_path = str(resolved)
@@ -1845,6 +2030,8 @@ class Controller(QObject):
             self._set_status(t("pdfNoLongerAvailable"))
             return
         self._home_forced = False
+        self._set_can_revalidate(False)
+        self._set_source_unverified(False)
         self._set_document_title(str(item.get("title") or pdf_path.stem))
         self._pdf_path = str(pdf_path)
         self._pdf_source = pdf_path.resolve().as_uri()

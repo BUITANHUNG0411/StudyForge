@@ -143,7 +143,12 @@ STRINGS = {
         "stepReadDetail": "PDF có mục lục để kiểm tra",
         "failedChip": "Thất bại",
         "cancelledChip": "Đã huỷ",
-        "retryNewRequest": "Thử lại (yêu cầu mới)",
+        "retryNewRequest": "Viết lại bằng AI (1 lượt)",
+        "revalidateAction": "Kiểm tra lại (không tốn lượt AI)",
+        "revalidateHint": "Dùng lại phản hồi AI đã lưu, không gửi yêu cầu AI mới.",
+        "revalidateUnverifiedSource": "Không thể xác minh bài học nguồn chưa thay đổi; đang dùng tệp nguồn hiện có.",
+        "revalidateMissingRun": "Không tìm thấy thư mục lần chạy để kiểm tra lại.",
+        "stepGenerateReused": "Dùng lại phản hồi AI đã lưu (không tốn lượt AI)",
         "cancelledMessage": "Đã huỷ lần chạy. Bắt đầu lại sẽ dùng một yêu cầu AI mới.",
         "failureFormat": "AI trả lời không đúng định dạng. Thử lại sẽ dùng một yêu cầu AI mới.",
         "failureValidation": "Nội dung AI viết chưa vượt qua kiểm tra. Thử lại sẽ dùng một yêu cầu AI mới.",
@@ -288,6 +293,9 @@ STRINGS = {
         "qualityWarningOther": "Có cảnh báo khác trong lần rèn này.",
         "qualityInfoSummariesSkipped": "Không tạo tóm tắt cho {n} chương ngắn",
         "qualityInfoSummariesTrimmed": "Đã lọc bớt tóm tắt cho {n} chương",
+        "qualityInfoLanguageSkipped": "Đã bỏ qua kiểm tra ngôn ngữ cho đoạn chỉ có mã hoặc tên kỹ thuật.",
+        "qualityInfoCodeRestored": "Đã khôi phục khoảng trắng mã nguồn từ bài học.",
+        "qualityInfoSourceUnverified": "Không thể xác minh bài học nguồn chưa thay đổi; đã dùng tệp nguồn hiện có.",
         # Controller status/error text
         "initialStatus": "Chọn một bài Markdown hoặc thư mục.",
         "selectLocalOutputFolder": "Chọn một thư mục đầu ra cục bộ.",
@@ -385,4 +393,10 @@ def quality_item_text(item):
         if isinstance(ratio, (int, float)) and not isinstance(ratio, bool):
             return t("qualityProseLine", ratio=f"{float(ratio):.2f}")
         return t("qualityProseLine", ratio=t("qualityProseUnknown"))
+    if code == "language_check_skipped":
+        return t("qualityInfoLanguageSkipped")
+    if code == "code_restored":
+        return t("qualityInfoCodeRestored")
+    if code == "source_unverified":
+        return t("qualityInfoSourceUnverified")
     return t("qualityWarningOther")

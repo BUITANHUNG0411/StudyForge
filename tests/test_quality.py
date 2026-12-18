@@ -121,6 +121,26 @@ class QualityReportTests(unittest.TestCase):
             self.assertEqual(stamped["pdf"], str(pdf.resolve()))
             self.assertIsNotNone(quality.read_cached_quality(pdf))
 
+    def test_language_skip_and_code_restore_are_info_unknown_stays_attention(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pdf = write_pdf(Path(directory) / "lesson.pdf", pages=1)
+            summary = {"warnings": [
+                "block[45] id='b46': language check skipped: only 1 natural-language word(s) after excluding technical tokens",
+                "code block b11 restored from source (whitespace)",
+                "unexpected unknown warning",
+            ]}
+            report = quality.build_quality_report(pdf, summary=summary)
+            self.assertEqual([item["code"] for item in report["attention"]], ["other_warning"])
+            codes = [item["code"] for item in report["info"]]
+            self.assertIn("language_check_skipped", codes)
+            self.assertIn("code_restored", codes)
+            self.assertEqual(
+                strings.quality_item_text({"code": "language_check_skipped"}),
+                "Đã bỏ qua kiểm tra ngôn ngữ cho đoạn chỉ có mã hoặc tên kỹ thuật.")
+            self.assertEqual(
+                strings.quality_item_text({"code": "code_restored"}),
+                "Đã khôi phục khoảng trắng mã nguồn từ bài học.")
+
     def test_cache_reuse_and_stale_signature_recompute(self):
         with tempfile.TemporaryDirectory() as directory:
             pdf = write_pdf(Path(directory) / "lesson.pdf", pages=2)

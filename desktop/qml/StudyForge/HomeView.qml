@@ -348,8 +348,17 @@ Item {
                         }
                         Item { Layout.fillWidth: true }
                         AppButton {
-                            text: root.tr("retryNewRequest")
+                            objectName: "homeRevalidateButton"
+                            text: root.tr("revalidateAction")
                             variant: "primary"
+                            visible: root.failed && root.app && root.app.canRevalidate
+                            enabled: !root.app.busy
+                            onClicked: root.app.revalidate()
+                        }
+                        AppButton {
+                            objectName: "homeRetryButton"
+                            text: root.tr("retryNewRequest")
+                            variant: "ghost"
                             enabled: root.app && root.app.lessonPath.length > 0 && !root.app.busy
                             onClicked: root.app.retry()
                         }
@@ -358,6 +367,16 @@ Item {
                             enabled: root.app && root.app.outputDir.length > 0
                             onClicked: root.app.openFolder()
                         }
+                    }
+                    Text {
+                        objectName: "homeUnverifiedNote"
+                        Layout.fillWidth: true
+                        visible: root.app && root.app.sourceUnverified
+                        text: root.tr("revalidateUnverifiedSource")
+                        color: Theme.warning
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsLabel
+                        wrapMode: Text.Wrap
                     }
                     Text {
                         objectName: "homeDiagnosticsText"
@@ -461,7 +480,7 @@ Item {
                         required property var modelData
                         required property int index
                         width: Math.max(180, (recentFlow.width - Theme.s3 * (recentFlow.columns - 1)) / recentFlow.columns)
-                        implicitHeight: 240
+                        implicitHeight: card.modelData.canRevalidate ? 278 : 240
                         hoverEnabled: true
                         padding: 0
                         enabled: root.app ? !root.app.busy : false
@@ -606,6 +625,20 @@ Item {
                                             visible: (card.modelData.latexErrors || 0) > 0
                                             kind: "error"
                                             label: root.tr("chipLatexErrors", { n: card.modelData.latexErrors || 0 })
+                                        }
+                                    }
+                                    AppButton {
+                                        objectName: "recentRevalidateButton"
+                                        Layout.fillWidth: true
+                                        visible: card.modelData.canRevalidate === true
+                                        text: root.tr("revalidateAction")
+                                        variant: "primary"
+                                        implicitHeight: 28
+                                        font.pixelSize: Theme.fsLabel
+                                        enabled: root.app && !root.app.busy
+                                        onClicked: {
+                                            if (root.app && !root.app.busy)
+                                                root.app.revalidateHistory(index)
                                         }
                                     }
                                 }

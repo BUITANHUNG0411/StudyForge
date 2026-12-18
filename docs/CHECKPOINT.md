@@ -1,5 +1,65 @@
 # StudyForge checkpoint — 18 December 2026
 
+## Saved-response re-check, source metadata, whitespace repair and layout polish — 18 December 2026 (base c47005c)
+
+- **Shared validation (`pipeline/stages.py`):** `validate_response(text, md_text,
+  lesson_dir, source_texts, cfg) -> (blocks, errors, warnings, facts)` now owns
+  parse → sanitize → normalize → validate/heading-order and lead-in warnings.
+  Both `stage2_and_gate` and `pipeline.run.revalidate` call it; existing live
+  gate tests and step behavior stay unchanged.
+- **Source metadata + revalidate (`pipeline/run.py`):** new runs write absolute
+  `source_path` and `source_sha256` into `meta.json` at start (file mode lesson
+  hash; folder mode mapping of every source file relative to `source_root`; file
+  mode with sibling code also records `source_files_sha256`), preserving
+  `mode`/`lessons`/`lesson`. `run.revalidate(run_dir, output_root, on_event=None,
+  source_path=None)` verifies the latest `attempt*.raw.txt` and source hash,
+  refuses clearly in Vietnamese on hash mismatch/missing raw/missing source,
+  falls back for old runs without metadata only when the known source file
+  exists and warns `source could not be verified as unchanged`, creates a NEW
+  timestamped run dir (old evidence untouched), copies raw as `attempt0.raw.txt`,
+  runs `validate_response` → diagrams → render → quality, writes
+  `summary.json` with `pipeline_requests: 0`, `ai_requests: 0`,
+  `revalidated_from`, original `prompt_version`, `source_verified`, and emits
+  the same six step events with `generate` `reused`/`skipped` /
+  `request_sent: false` / no tokens. `_generate` render tail extracted into
+  `_render_validated_blocks` reused by both paths.
+- **Whitespace repair + fixture (`pipeline/schema.py`):**
+  `restore_whitespace_code_blocks` inside `normalize_lesson_blocks` copies the
+  exact source fenced block and warns `code block <id> restored from source
+  (whitespace)` only when horizontal whitespace differs; other changes still
+  fail `code is not verbatim`. Added `tests/fixtures/startup_v9_live_ws/` from
+  `20261218-154830-wvccmcrw`; exact b11 diff vs source is one extra space before
+  `Kiểm tra kết quả khởi tạo` (source has 18 spaces, b11 has 19 after
+  `src/main.c`). The fixture fails raw validation on b11 and passes only after
+  the repair.
+- **Desktop UI (`desktop/controller.py`, `HomeView.qml`, `RunView.qml`,
+  `Main.qml`, `strings.py`, `StudyForge.qmltypes`):** failed validate runs with
+  saved raw responses expose `canRevalidate`; RunView and Home failure
+  diagnostics show primary **Kiểm tra lại (không tốn lượt AI)** and relabelled
+  **Viết lại bằng AI (1 lượt)** retry; failed Home history cards expose
+  `canRevalidate`/re-check and the controller passes the known source path for
+  old runs, displays the unverified-source notice in Run/Home/Read, marks the
+  reused generate step as `Dùng lại phản hồi AI đã lưu (không tốn lượt AI)` and
+  keeps requests at 0. Re-check skips OpenCode doctor rows and uses one Worker.
+- **Quality + layout (`pipeline/quality.py`, `render/latex.py`,
+  `desktop/strings.py`):** language-check-skip, code-restored and
+  source-unverified warnings classify as info (`language_check_skipped`,
+  `code_restored`, `source_unverified`), keeping `other_warning` for unknown
+  warnings; summary boxes and list items containing inline code use
+  `\RaggedRight` while body paragraphs stay justified.
+- **Tests + replay + visual evidence:** added 9 tests in `tests/test_revalidate.py`,
+  quality/renderer assertions and 3 desktop UI tests; full offline suite:
+  **166 tests OK**; `compileall` passed; `pipeline.doctor` 20/20 OK; `qmllint`
+  clean. Offline `run.revalidate` replay of `startup_v9_live` into
+  `out/revalidate-startup-v9/lesson.pdf`: 33 pages, 196 blocks (same as earlier
+  replay), 0 requests, 0 AI requests, source unverified fallback, PDF audit
+  passed all checks, quality `attention: []` and info = 2 summaries skipped,
+  2 trimmed, `source_unverified`, `language_check_skipped`, prose ratio 1.361.
+  Screenshots committed under `docs/screenshots/revalidate/`:
+  `failed-run-buttons-{light,dark}.png`, `summary-before-light.png`,
+  `summary-after-light.png`; inspected natively. README/docs updated; no AI
+  request was made.
+
 ## Safe lesson/run deletion to system Trash — 18 December 2026 (base c1cfdce)
 
 - **Controller/path safety (`desktop/controller.py`):** history scan now also lists

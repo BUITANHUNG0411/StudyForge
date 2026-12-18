@@ -1,0 +1,115 @@
+{
+ "status": "failed",
+ "stage": "stage2",
+ "requested_model": "opencode-go/deepseek-v4.1-flash",
+ "actual_model": null,
+ "models_seen": [],
+ "model": "opencode-go/deepseek-v4.1-flash",
+ "pipeline_requests": 1,
+ "ai_requests": 1,
+ "auxiliary_requests": null,
+ "auxiliary_requests_reported": false,
+ "context_window": 1000000,
+ "split": false,
+ "fix_rounds": 0,
+ "tokens": {
+  "input": 30419,
+  "output": 20261,
+  "reasoning": 22600,
+  "cache_read": 512,
+  "cache_write": 0
+ },
+ "tokens_reported": true,
+ "reported_cost": 0.0,
+ "cost_reported": true,
+ "elapsed_s": 334.085,
+ "prompt_version": "9",
+ "warnings": [
+  "summary block 'b102' trimmed: dropped 1 bullet(s): near-copy: N\u1ebfu `reset halt` \u0111\u01b0a t\u1edbi n\u01a1i kh\u00e1c, ki\u1ec3m tra disassembly/rese",
+  "summary block 'b119' trimmed: dropped 1 bullet(s): near-copy: T\u1edbi `Startup_Data_Done`, `Data` \u0111\u00fang, r1 b\u1eb1ng `_edata`, PC \u1edf",
+  "summary block 'b187' trimmed: dropped 1 bullet(s): near-copy: Khi l\u00e0m l\u1ea1i: `disable` \u0111i\u1ec3m c\u0169, `monitor reset halt`, x\u00e1c nh",
+  "summary block 'b208' dropped: chapter 'Ph\u1ee5 l\u1ee5c A. Nh\u1eefng l\u1ec7nh c\u1ea7n nh\u1edb' has only 94 source words and 0 subsections (needs 150 words or 2 subsections)",
+  "summary block 'b211' dropped: chapter 'T\u00e0i li\u1ec7u tra c\u1ee9u' has only 115 source words and 0 subsections (needs 150 words or 2 subsections)"
+ ],
+ "validation_errors": [
+  "block[10] id='b11': code is not verbatim from BAI_04_STARTUP.md",
+  "block[51] id='b52': text does not keep the lesson language (Vietnamese source); do not translate"
+ ],
+ "error": "Review gate failed after 0 fix rounds. Last attempt and errors kept in /home/thinkpadx13gen6/.local/share/StudyForge/out/Bai_04_Startup/20261218-154830-wvccmcrw:\nblock[10] id='b11': code is not verbatim from BAI_04_STARTUP.md\nblock[51] id='b52': text does not keep the lesson language (Vietnamese source); do not translate",
+ "manifest": [],
+ "page_count": null,
+ "latex_errors": 0,
+ "events": [
+  {
+   "kind": "step",
+   "step": "read",
+   "status": "done",
+   "started_at": 1797583710.166701,
+   "ended_at": 1797583710.215603,
+   "duration_s": 0.049,
+   "title": "B\u00e0i 04. Startup: CPU l\u00e0m g\u00ec tr\u01b0\u1edbc main?",
+   "heading_count": 50,
+   "image_count": 8,
+   "code_file_count": 0,
+   "warnings": []
+  },
+  {
+   "kind": "step",
+   "step": "prompt",
+   "status": "done",
+   "started_at": 1797583710.218091,
+   "ended_at": 1797583710.378261,
+   "duration_s": 0.16,
+   "prompt_version": "9",
+   "chars": 21720,
+   "layers": [
+    "teaching",
+    "editorial",
+    "core_rules",
+    "profile:coding",
+    "contract"
+   ]
+  },
+  {
+   "kind": "step",
+   "step": "generate",
+   "status": "done",
+   "started_at": 1797583710.378906,
+   "ended_at": 1797584044.188128,
+   "duration_s": 333.809,
+   "attempt": 0,
+   "request_sent": true,
+   "tokens": {
+    "input": 30419,
+    "output": 20261,
+    "reasoning": 22600,
+    "cache_read": 512,
+    "cache_write": 0
+   },
+   "tokens_reported": true
+  },
+  {
+   "kind": "step",
+   "step": "validate",
+   "status": "failed",
+   "started_at": 1797584044.193301,
+   "ended_at": 1797584044.249933,
+   "duration_s": 0.057,
+   "message": "block[10] id='b11': code is not verbatim from BAI_04_STARTUP.md",
+   "block_count": 210,
+   "warnings": [
+    "summary block 'b102' trimmed: dropped 1 bullet(s): near-copy: N\u1ebfu `reset halt` \u0111\u01b0a t\u1edbi n\u01a1i kh\u00e1c, ki\u1ec3m tra disassembly/rese",
+    "summary block 'b119' trimmed: dropped 1 bullet(s): near-copy: T\u1edbi `Startup_Data_Done`, `Data` \u0111\u00fang, r1 b\u1eb1ng `_edata`, PC \u1edf",
+    "summary block 'b187' trimmed: dropped 1 bullet(s): near-copy: Khi l\u00e0m l\u1ea1i: `disable` \u0111i\u1ec3m c\u0169, `monitor reset halt`, x\u00e1c nh",
+    "summary block 'b208' dropped: chapter 'Ph\u1ee5 l\u1ee5c A. Nh\u1eefng l\u1ec7nh c\u1ea7n nh\u1edb' has only 94 source words and 0 subsections (needs 150 words or 2 subsections)",
+    "summary block 'b211' dropped: chapter 'T\u00e0i li\u1ec7u tra c\u1ee9u' has only 115 source words and 0 subsections (needs 150 words or 2 subsections)"
+   ],
+   "summaries_kept": 12,
+   "summaries_dropped": 2,
+   "output_states": {
+    "known_empty": 2,
+    "unknown": 24
+   }
+  }
+ ]
+}

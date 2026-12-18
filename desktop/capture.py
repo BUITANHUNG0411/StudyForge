@@ -41,6 +41,8 @@ OUT_QUALITY = ROOT / "docs" / "screenshots" / "quality"
 OUT_QUALITY.mkdir(parents=True, exist_ok=True)
 OUT_TRASH = ROOT / "docs" / "screenshots" / "trash"
 OUT_TRASH.mkdir(parents=True, exist_ok=True)
+OUT_REVALIDATE = ROOT / "docs" / "screenshots" / "revalidate"
+OUT_REVALIDATE.mkdir(parents=True, exist_ok=True)
 
 
 def wait_until(predicate, timeout=15000):
@@ -626,6 +628,90 @@ def capture_trash():
     temp.cleanup()
 
 
+def capture_revalidate():
+    """Capture the failed-run screen with re-check and AI rewrite buttons (no AI)."""
+    import json
+    temp = tempfile.TemporaryDirectory()
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+    app.setOrganizationName("StudyForgeCapture")
+    app.setApplicationName("StudyForgeCapture")
+    from desktop.__main__ import create_engine
+
+    root = Path(temp.name) / "out"
+    root.mkdir()
+    run_dir = root / "lesson" / "20261218-154830-failed"
+    (run_dir / "logs").mkdir(parents=True)
+    (run_dir / "attempt0.raw.txt").write_text('<<<BLOCKS\n{"blocks": []}\nBLOCKS>>>', encoding="utf-8")
+    (run_dir / "logs" / "run.log").write_text("Review gate errors\n", encoding="utf-8")
+    (run_dir / "meta.json").write_text(json.dumps({
+        "mode": "file", "lessons": ["BAI_04_STARTUP.md"], "lesson": "BAI_04_STARTUP.md"}), encoding="utf-8")
+    (run_dir / "summary.json").write_text(json.dumps({
+        "status": "failed", "stage": "stage2", "prompt_version": "9",
+        "requested_model": "opencode-go/deepseek-v4.1-flash",
+        "pipeline_requests": 1, "ai_requests": 1, "context_window": 1000000,
+        "fix_rounds": 0, "warnings": [
+            "source could not be verified as unchanged (old run has no source hash)"],
+        "validation_errors": ["block[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate"],
+        "tokens_reported": False, "cost_reported": False, "events": []}), encoding="utf-8")
+
+    def failed(path, callback, output_root=None):
+        def step(name, status, started, **facts):
+            now = time.time()
+            payload = dict(kind="step", step=name, status=status, started_at=started,
+                           ended_at=now if status != "running" else None,
+                           duration_s=round(max(0.0, now - started), 3) if status != "running" else None)
+            payload.update(facts)
+            callback(payload)
+        t0 = time.time() - 2.0
+        callback(dict(kind="master_prompt", text="Checked master prompt stays available."))
+        callback(dict(kind="stage", stage="stage2"))
+        step("read", "done", t0, title="Bài 04. Startup: CPU làm gì trước main?",
+             heading_count=50, image_count=8, code_file_count=0, warnings=[])
+        step("prompt", "done", t0 + 0.2, prompt_version="9", chars=21720,
+             layers=["teaching", "editorial", "core_rules", "profile:coding", "contract"])
+        step("generate", "running", t0 + 0.3, attempt=0)
+        step("generate", "running", t0 + 0.4, phase="receiving", request_sent=True)
+        step("generate", "done", t0 + 1.2, attempt=0, request_sent=True,
+             tokens={"input": 30675, "output": 20504, "reasoning": 16621},
+             tokens_reported=True)
+        step("validate", "running", t0 + 1.3)
+        step("validate", "failed", t0 + 1.8, message="bad block", block_count=0,
+             warnings=[], summaries_kept=0, summaries_dropped=0,
+             output_states={"known_empty": 0, "unknown": 0})
+        callback(dict(kind="error", stage="stage2",
+                      message="Review gate failed after 0 fix rounds. Last attempt and errors kept in run directory.\n" +
+                              "block[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate",
+                      validation_errors=["block[45] id='b46': text does not keep the lesson language (Vietnamese source); do not translate"],
+                      output_dir=run_dir, log_path=run_dir / "logs" / "run.log"))
+        raise RuntimeError("Review gate failed after 0 fix rounds.")
+
+    engine = create_engine()
+    window = engine.rootObjects()[0]
+    controller = window.findChild(object, "controller")
+    controller.setOutputRoot(str(root))
+    controller.setShowMascot(True)
+    controller.setReducedMotion(True)
+    window.resetWorkspace()
+    if controller.property("dark"):
+        controller.toggleTheme()
+    with patch("desktop.controller.doctor.checks", return_value=[]), \
+            patch("desktop.controller.run.main", side_effect=failed):
+        controller.start(str(ROOT / "samples" / "vi-gpio" / "lesson.md"))
+        wait_until(lambda: not controller.property("busy"), 5000)
+    wait_until(lambda: controller.property("stateName") == "Failed", 3000)
+    wait_until(lambda: controller.property("mainView") == "Run", 3000)
+    wait_until(lambda: controller.property("canRevalidate") is True, 3000)
+    QTest.qWait(300)
+    grab(window, "failed-run-buttons-light.png", OUT_REVALIDATE)
+    controller.toggleTheme()
+    QTest.qWait(250)
+    grab(window, "failed-run-buttons-dark.png", OUT_REVALIDATE)
+    controller.toggleTheme()
+    controller.shutdown()
+    window.close()
+    temp.cleanup()
+
+
 def main():
     temp = tempfile.TemporaryDirectory()
     app = QGuiApplication(sys.argv)
@@ -770,5 +856,7 @@ if __name__ == "__main__":
         capture_quality()
     elif "--trash" in sys.argv:
         capture_trash()
+    elif "--revalidate" in sys.argv:
+        capture_revalidate()
     else:
         main()

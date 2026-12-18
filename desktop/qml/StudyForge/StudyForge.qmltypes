@@ -45,6 +45,9 @@ Module {
         Property { name: "history"; type: "QVariantList"; isReadonly: true; read: "history"; notify: "historyChanged" }
         Property { name: "trashMessage"; type: "QString"; isReadonly: true; read: "trashMessage"; notify: "trashMessageChanged" }
         Property { name: "trashMessageError"; type: "bool"; isReadonly: true; read: "trashMessageError"; notify: "trashMessageChanged" }
+        Property { name: "canRevalidate"; type: "bool"; isReadonly: true; read: "canRevalidate"; notify: "canRevalidateChanged" }
+        Property { name: "sourceUnverified"; type: "bool"; isReadonly: true; read: "sourceUnverified"; notify: "sourceUnverifiedChanged" }
+        Property { name: "revalidating"; type: "bool"; isReadonly: true; read: "revalidating"; notify: "revalidatingChanged" }
         Property { name: "model"; type: "QString"; isReadonly: true; read: "model"; notify: "usageChanged" }
         Property { name: "requests"; type: "int"; isReadonly: true; read: "requests"; notify: "usageChanged" }
         Property { name: "contextWindow"; type: "int"; isReadonly: true; read: "contextWindow"; notify: "usageChanged" }
@@ -83,6 +86,9 @@ Module {
         Signal { name: "pdfSourceChanged" }
         Signal { name: "historyChanged" }
         Signal { name: "trashMessageChanged" }
+        Signal { name: "canRevalidateChanged" }
+        Signal { name: "sourceUnverifiedChanged" }
+        Signal { name: "revalidatingChanged" }
         Signal { name: "usageChanged" }
         Signal { name: "warningsChanged" }
         Signal { name: "stepsChanged" }
@@ -106,6 +112,8 @@ Module {
         Method { name: "openLocalPdf"; type: "void"; Parameter { name: "path"; type: "string" } }
         Method { name: "copyText"; type: "void"; Parameter { name: "text"; type: "string" } }
         Method { name: "openHistory"; type: "void"; Parameter { name: "index"; type: "int" } }
+        Method { name: "revalidate"; type: "void" }
+        Method { name: "revalidateHistory"; type: "void"; Parameter { name: "index"; type: "int" } }
         Method { name: "trashRun"; type: "bool"; Parameter { name: "run_dir"; type: "string" } }
         Method { name: "trashLesson"; type: "bool"; Parameter { name: "lesson_dir"; type: "string" } }
         Method {

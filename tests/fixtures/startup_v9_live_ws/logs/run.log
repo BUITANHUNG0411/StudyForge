@@ -1,0 +1,12 @@
+Stage 1 ok (deterministic v9): master prompt 21720 chars; context window 1000000
+Context window 1000000; budget 600000; estimated lesson tokens 13544; splitting triggered: False
+Stage 2 attempt 0 (session ses_d77a95680ffeQ716GEM2cFs24j)
+WARNING: summary block 'b102' trimmed: dropped 1 bullet(s): near-copy: Nếu `reset halt` đưa tới nơi khác, kiểm tra disassembly/rese
+WARNING: summary block 'b119' trimmed: dropped 1 bullet(s): near-copy: Tới `Startup_Data_Done`, `Data` đúng, r1 bằng `_edata`, PC ở
+WARNING: summary block 'b187' trimmed: dropped 1 bullet(s): near-copy: Khi làm lại: `disable` điểm cũ, `monitor reset halt`, xác nh
+WARNING: summary block 'b208' dropped: chapter 'Phụ lục A. Những lệnh cần nhớ' has only 94 source words and 0 subsections (needs 150 words or 2 subsections)
+WARNING: summary block 'b211' dropped: chapter 'Tài liệu tra cứu' has only 115 source words and 0 subsections (needs 150 words or 2 subsections)
+Review gate errors (attempt 0): ["block[10] id='b11': code is not verbatim from BAI_04_STARTUP.md", "block[51] id='b52': text does not keep the lesson language (Vietnamese source); do not translate"]
+ERROR [stage2]: Review gate failed after 0 fix rounds. Last attempt and errors kept in /home/thinkpadx13gen6/.local/share/StudyForge/out/Bai_04_Startup/20261218-154830-wvccmcrw:
+block[10] id='b11': code is not verbatim from BAI_04_STARTUP.md
+block[51] id='b52': text does not keep the lesson language (Vietnamese source); do not translate

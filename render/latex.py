@@ -267,7 +267,10 @@ def _render_list(kind, start, items, breakable=False):
     if kind == "enumerate" and start and start != 1:
         lines.append(r"\setcounter{enumi}{" + str(start - 1) + "}")
     for item in items:
-        lines.append(r"\item " + inline(item, breakable=breakable, show_urls=True))
+        content = inline(item, breakable=breakable, show_urls=True)
+        if re.search(r"`[^`]+`", item):
+            content = r"{\RaggedRight " + content + r"\par}"
+        lines.append(r"\item " + content)
     lines.append(r"\end{" + kind + "}")
     return "\n".join(lines)
 
@@ -902,7 +905,8 @@ class Renderer:
             body = render_text(b["text"])
             if t == "note" and b.get("role") == "summary":
                 s += (r"\begin{sfsummarybox}{" + esc_text(self.labels["summary"])
-                      + r" \textperiodcentered\ " + self.marker() + "}\n" + body + "\n"
+                      + r" \textperiodcentered\ " + self.marker() + "}\n"
+                      + r"{\RaggedRight " + body + r"\par}" + "\n"
                       + r"\end{sfsummarybox}" + "\n")
             elif b["provenance"] != "source":
                 title_text = self.labels["supplement"] if t == "theory" else self.labels["note"]

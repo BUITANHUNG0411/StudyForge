@@ -228,6 +228,41 @@ def _output_states(blocks):
     return counts
 
 
+def validate_response(text, md_text, lesson_dir, source_texts, cfg):
+    """Shared deterministic post-response work: parse, sanitize, normalize and
+    validate one model response. Returns (blocks, errors, warnings, facts)."""
+    warnings = []
+    before_summaries = 0
+    try:
+        blocks = schema.parse_blocks(text)
+        blocks = schema.sanitize_blocks(blocks, source_texts)
+        before_summaries = sum(1 for b in blocks if isinstance(b, dict)
+                               and b.get("type") == "note" and b.get("role") == "summary")
+        flow_cfg = cfg.get("flow", {})
+        blocks, warnings = schema.normalize_lesson_blocks(
+            blocks, md_text, source_texts,
+            min_summary_words=flow_cfg.get("summary_min_source_words", 150),
+            summary_copy_overlap=flow_cfg.get("summary_copy_overlap", 0.70))
+        language_warnings = []
+        errors = schema.validate(blocks, lesson_dir, source_texts, warnings=language_warnings) \
+            + schema.check_heading_order(blocks, md_text)
+        warnings = warnings + language_warnings
+    except Exception as exc:
+        blocks, errors, warnings = None, [f"parse error: {exc}"], []
+    if not errors and isinstance(blocks, list):
+        warnings = list(warnings) + schema.lead_in_warnings(blocks)
+    kept = sum(1 for b in blocks or [] if isinstance(b, dict)
+               and b.get("type") == "note" and b.get("role") == "summary")
+    facts = {
+        "block_count": len(blocks) if isinstance(blocks, list) else 0,
+        "warnings": list(warnings),
+        "summaries_kept": kept,
+        "summaries_dropped": max(0, before_summaries - kept),
+        "output_states": _output_states(blocks),
+    }
+    return blocks, errors, warnings, facts
+
+
 def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None, on_step=None):
     """One generation request by default (rounds=0). Fix rounds are live-provider
     retries and run only when explicitly requested (config `flow.review_rounds`).
@@ -262,45 +297,16 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
         (out_dir / f"attempt{attempt}.raw.txt").write_text(redact(r["text"]), encoding="utf-8")
         if on_step is not None:
             on_step.start("validate")
-        warnings = []
-        before_summaries = 0
-        try:
-            blocks = schema.parse_blocks(r["text"])
-            blocks = schema.sanitize_blocks(blocks, source_texts)
-            before_summaries = sum(1 for b in blocks if isinstance(b, dict)
-                                   and b.get("type") == "note" and b.get("role") == "summary")
-            flow_cfg = cfg.get("flow", {})
-            blocks, warnings = schema.normalize_lesson_blocks(
-                blocks, md_text, source_texts,
-                min_summary_words=flow_cfg.get("summary_min_source_words", 150),
-                summary_copy_overlap=flow_cfg.get("summary_copy_overlap", 0.70))
-            for warning in warnings:
-                log("WARNING: " + warning)
-            language_warnings = []
-            errs = schema.validate(blocks, lesson_dir, source_texts, warnings=language_warnings) + schema.check_heading_order(blocks, md_text)
-            for warning in language_warnings:
-                log("WARNING: " + warning)
-            warnings = warnings + language_warnings
-        except Exception as e:
-            blocks, errs, warnings = None, [f"parse error: {e}"], []
-        kept = sum(1 for b in blocks or [] if isinstance(b, dict)
-                   and b.get("type") == "note" and b.get("role") == "summary")
-        validate_facts = {
-            "block_count": len(blocks) if isinstance(blocks, list) else 0,
-            "warnings": list(warnings),
-            "summaries_kept": kept,
-            "summaries_dropped": max(0, before_summaries - kept),
-            "output_states": _output_states(blocks),
-        }
+        blocks, errs, warnings, validate_facts = validate_response(
+            r["text"], md_text, lesson_dir, source_texts, cfg)
+        for warning in warnings:
+            log("WARNING: " + warning)
         if state is not None:
             state["validation_errors"] = list(errs)
             state["fix_rounds"] = attempt
         if not errs:
-            lead_warnings = schema.lead_in_warnings(blocks)
-            for warning in lead_warnings:
-                log("WARNING: " + warning)
             if on_step is not None:
-                on_step.finish("validate", warnings=list(warnings) + list(lead_warnings), **{
+                on_step.finish("validate", warnings=list(warnings), **{
                     key: value for key, value in validate_facts.items() if key != "warnings"})
             log(f"Review gate passed after {attempt} fix round(s)")
             return blocks, attempt, r

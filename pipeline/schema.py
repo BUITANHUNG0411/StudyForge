@@ -663,15 +663,70 @@ def lead_in_warnings(blocks):
     return warnings
 
 
+def _fenced_code_blocks(source):
+    blocks, fence, current = [], None, []
+    for line in str(source).replace("\r\n", "\n").split("\n"):
+        m = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if fence is None:
+            if m:
+                fence, current = m.group(1), []
+            continue
+        if re.match(r"^\s*" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*$", line):
+            blocks.append("\n".join(current))
+            fence, current = None, []
+        else:
+            current.append(line)
+    return blocks
+
+
+def _whitespace_signature(text):
+    lines = str(text).replace("\r\n", "\n").strip("\n").split("\n")
+    return "\n".join(re.sub(r"[ \t]+", " ", line.strip()) for line in lines)
+
+
+def restore_whitespace_code_blocks(blocks, source_texts=None):
+    """Repair code blocks that differ from a source fenced block only in spaces/tabs;
+    any token or line-structure difference is left for validation to reject."""
+    if not isinstance(blocks, list) or not source_texts:
+        return blocks, []
+    candidates = {}
+    for name, source in source_texts.items():
+        if not isinstance(source, str):
+            continue
+        raw = source.replace("\r\n", "\n")
+        candidates[name] = (_lines(raw), [(block, _whitespace_signature(block))
+                                          for block in _fenced_code_blocks(raw)])
+    out, warnings = [], []
+    for block in blocks:
+        if isinstance(block, dict) and block.get("type") == "code" \
+                and isinstance(block.get("text"), str) and isinstance(block.get("source_file"), str):
+            source_file = block["source_file"]
+            source_entry = candidates.get(source_file)
+            if source_entry is not None:
+                raw_source, fenced = source_entry
+                text = block["text"]
+                if not _verbatim_code(text, raw_source):
+                    sig = _whitespace_signature(text)
+                    match = next((candidate for candidate, candidate_sig in fenced
+                                  if candidate_sig == sig), None)
+                    if match is not None:
+                        block = dict(block, text=match)
+                        warnings.append(
+                            f"code block {block.get('id')} restored from source (whitespace)")
+        out.append(block)
+    return out, warnings
+
+
 def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
                             min_summary_words=150, summary_copy_overlap=0.70):
-    """Apply deterministic summary and source-reference normalization, returning
-    (blocks, warnings)."""
+    """Apply deterministic code-whitespace, summary and source-reference
+    normalization, returning (blocks, warnings)."""
+    blocks, code_warnings = restore_whitespace_code_blocks(blocks, source_texts)
     blocks, summary_warnings = sanitize_summaries(
         blocks, md_text, source_texts, min_source_words=min_summary_words,
         copy_overlap=summary_copy_overlap)
     blocks, url_warnings = ensure_source_urls(blocks, md_text, source_texts)
-    return blocks, summary_warnings + url_warnings
+    return blocks, code_warnings + summary_warnings + url_warnings
 
 
 def validate(blocks, lesson_dir, source_texts, warnings=None):

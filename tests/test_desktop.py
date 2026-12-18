@@ -1745,6 +1745,134 @@ class MascotAndPalette(Base):
             controller.setReducedMotion(False)
 
 
+class RevalidateDesktop(Base):
+    def make_failed_run(self, run_dir, raw=True):
+        run_dir.mkdir(parents=True, exist_ok=True)
+        if raw:
+            (run_dir / 'attempt0.raw.txt').write_text('<<<BLOCKS\n{}\nBLOCKS>>>', encoding='utf-8')
+        (run_dir / 'logs').mkdir(exist_ok=True)
+        (run_dir / 'logs' / 'run.log').write_text('log\n', encoding='utf-8')
+        (run_dir / 'summary.json').write_text(json.dumps({
+            'status': 'failed', 'stage': 'stage2', 'prompt_version': '9',
+            'requested_model': 'm', 'tokens': {}, 'tokens_reported': False,
+            'warnings': [], 'validation_errors': ['bad block'], 'events': []}))
+        (run_dir / 'meta.json').write_text(json.dumps({
+            'mode': 'file', 'lessons': ['lesson.md'], 'lesson': 'lesson.md'}))
+        return run_dir
+
+    def fail_runner(self, run_dir):
+        def step(callback, name, status, **facts):
+            now = time.time()
+            callback(dict(kind='step', step=name, status=status,
+                          started_at=now - 0.1, ended_at=now if status != 'running' else None,
+                          duration_s=0.1 if status != 'running' else None, **facts))
+
+        def fail(path, callback, output_root=None):
+            callback(dict(kind='master_prompt', text='checked'))
+            callback(dict(kind='stage', stage='stage2'))
+            step(callback, 'read', 'done', title='Bài', heading_count=1,
+                 image_count=0, code_file_count=0, warnings=[])
+            step(callback, 'prompt', 'done', prompt_version='9', chars=10, layers=[])
+            step(callback, 'generate', 'done', attempt=0, request_sent=True,
+                 tokens={'input': 1}, tokens_reported=True)
+            step(callback, 'validate', 'failed', message='bad block', block_count=0,
+                 warnings=[], summaries_kept=0, summaries_dropped=0,
+                 output_states={'known_empty': 0, 'unknown': 0})
+            callback(dict(kind='error', stage='stage2', message='Review gate failed: bad block',
+                          validation_errors=['bad block'], output_dir=run_dir,
+                          log_path=run_dir / 'logs' / 'run.log'))
+            raise RuntimeError('Review gate failed: bad block')
+        return fail
+
+    def test_failed_run_buttons_relabel_retry_and_offer_recheck(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        controller.setReducedMotion(True)
+        run_dir = self.make_failed_run(self.root / 'lesson' / 'failed-run')
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=self.fail_runner(run_dir)):
+            controller.start('samples/vi-gpio/lesson.md')
+            self.wait(controller)
+        self.wait_until(lambda: controller.stateName == 'Failed')
+        self.assertTrue(controller.canRevalidate)
+        revalidate_button = window.findChild(object, 'runRevalidateButton')
+        retry_button = window.findChild(object, 'runRetryButton')
+        self.assertTrue(revalidate_button.property('visible'))
+        self.assertEqual(revalidate_button.property('text'), 'Kiểm tra lại (không tốn lượt AI)')
+        self.assertTrue(retry_button.property('visible'))
+        self.assertEqual(retry_button.property('text'), 'Viết lại bằng AI (1 lượt)')
+        controller.showHome()
+        self.wait_until(lambda: window.findChild(object, 'homeView').property('visible'))
+        home_revalidate = window.findChild(object, 'homeRevalidateButton')
+        self.assertTrue(home_revalidate.property('visible'))
+        self.assertEqual(home_revalidate.property('text'), 'Kiểm tra lại (không tốn lượt AI)')
+        self.assertEqual(window.findChild(object, 'homeRetryButton').property('text'),
+                         'Viết lại bằng AI (1 lượt)')
+        self.assertIsNone(window.findChild(object, 'recentRevalidateButton'))
+        window.close()
+
+    def test_home_history_failed_entry_offers_recheck(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        self.make_failed_run(self.root / 'lesson' / 'failed-run')
+        self.wait_until(lambda: len(controller.history) == 1)
+        self.assertTrue(controller.history[0]['failed'])
+        self.assertTrue(controller.history[0]['canRevalidate'])
+        QTest.qWait(120)
+        buttons = self.find_visuals(window, 'recentRevalidateButton')
+        self.assertTrue(buttons)
+        button = buttons[0]
+        self.assertTrue(button.property('visible'))
+        self.assertEqual(button.property('text'), 'Kiểm tra lại (không tốn lượt AI)')
+        window.close()
+
+    def test_revalidate_old_run_passes_known_source_and_shows_unverified_note(self):
+        engine, window, controller = self.make_engine()
+        controller.setOutputRoot(str(self.root))
+        run_dir = self.make_failed_run(self.root / 'lesson' / 'failed-run')
+        source = Path('samples/vi-gpio/lesson.md').resolve()
+        controller.setPath(str(source))
+
+        def fake_revalidate(target_run, output_root, callback=None, source_path=None):
+            self.assertEqual(str(target_run), str(run_dir))
+            self.assertEqual(source_path, str(source))
+            out = self.root / 'lesson' / 'revalidated'
+            out.mkdir()
+            pdf = self.write_pdf(out / 'lesson.pdf', pages=1)
+            summary = {
+                'status': 'done', 'stage': 'done', 'pipeline_requests': 0, 'ai_requests': 0,
+                'revalidated_from': run_dir.name, 'prompt_version': '9',
+                'source_verified': False, 'tokens': {},
+                'tokens_reported': False, 'warnings': [], 'validation_errors': [],
+                'events': [],
+            }
+            (out / 'summary.json').write_text(json.dumps(summary))
+            if callback is not None:
+                callback(dict(kind='done', pdf_path=pdf, output_dir=out, summary=summary))
+            return pdf
+
+        with patch('desktop.controller.doctor.checks', return_value=[]), \
+                patch('desktop.controller.run.main', side_effect=self.fail_runner(run_dir)):
+            controller.start(str(source))
+            self.wait(controller)
+        self.wait_until(lambda: controller.canRevalidate)
+        with patch('desktop.controller.run.revalidate', side_effect=fake_revalidate), \
+                patch('desktop.controller.doctor.checks', return_value=[]):
+            controller.revalidate()
+            self.wait(controller)
+        self.wait_until(lambda: controller.stateName == 'Done')
+        self.assertEqual(controller.requests, 0)
+        self.assertTrue(controller.sourceUnverified)
+        self.assertEqual(controller.mainView, 'Read')
+        self.wait_until(lambda: window.findChild(object, 'readView').property('visible'))
+        note = window.findChild(object, 'sourceUnverifiedNote')
+        self.assertIsNotNone(note)
+        self.assertTrue(note.property('visible'))
+        self.assertIn('không thể xác minh', note.property('text').lower())
+        self.wait_until(lambda: not controller._loaders)
+        window.close()
+
+
 class TrashDeletion(Base):
     def make_run(self, lesson, run, *, pdf=True):
         run_dir = self.root / lesson / run

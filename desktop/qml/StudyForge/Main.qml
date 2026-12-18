@@ -410,6 +410,17 @@ ApplicationWindow {
                                     Layout.fillHeight: true
                                     spacing: Theme.s2
 
+                                    Text {
+                                        objectName: "sourceUnverifiedNote"
+                                        Layout.fillWidth: true
+                                        visible: sf.sourceUnverified
+                                        text: win.tr("revalidateUnverifiedSource")
+                                        color: Theme.warning
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: Theme.fsLabel
+                                        wrapMode: Text.Wrap
+                                    }
+
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: Theme.s2

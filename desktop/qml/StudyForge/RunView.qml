@@ -116,7 +116,8 @@ Item {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: root.tr("runHint")
+                    text: root.app && root.app.revalidating
+                          ? root.tr("revalidateHint") : root.tr("runHint")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsLabel
@@ -131,13 +132,31 @@ Item {
                 onClicked: if (root.app) root.app.cancel()
             }
             AppButton {
+                objectName: "runRevalidateButton"
+                text: root.tr("revalidateAction")
+                variant: "primary"
+                visible: root.app ? (!root.app.busy && root.app.state === Controller.Failed
+                                            && root.app.canRevalidate) : false
+                onClicked: if (root.app) root.app.revalidate()
+            }
+            AppButton {
                 objectName: "runRetryButton"
                 text: root.tr("retryNewRequest")
-                variant: "primary"
+                variant: "ghost"
                 visible: root.app ? (!root.app.busy && (root.app.state === Controller.Failed
                                                              || root.app.state === Controller.Cancelled)) : false
                 onClicked: if (root.app) root.app.retry()
             }
+        }
+        Text {
+            objectName: "runUnverifiedNote"
+            Layout.fillWidth: true
+            visible: root.app && root.app.sourceUnverified
+            text: root.tr("revalidateUnverifiedSource")
+            color: Theme.warning
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fsLabel
+            wrapMode: Text.Wrap
         }
 
         RowLayout {
