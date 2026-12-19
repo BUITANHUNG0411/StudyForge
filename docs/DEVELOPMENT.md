@@ -29,9 +29,11 @@ login, model configuration and a sample lesson:
 
 The thin standard-library HTTP/SSE API lives in `api/`. It binds only
 `127.0.0.1`, requires `Authorization: Bearer <token>` on every request, and
-sends no wildcard CORS headers. Start it from source with `--development`
-(required for typed local lesson paths; packaged builds must use a
-shell-mediated picker path, which is not built yet):
+sends no wildcard CORS headers. A browser preflight `OPTIONS` from the one
+configured `--allowed-origin` is accepted without the token (browsers do not
+send `Authorization` on preflight); every data request still requires it. Start
+it from source with `--development` (required for typed local lesson paths;
+packaged builds must use a shell-mediated picker path, which is not built yet):
 
 ```sh
 .venv/bin/python -m api --development \
@@ -51,7 +53,7 @@ Endpoints (all requests, including `/health`, require the bearer token):
 
 - `GET /health`
 - `GET /adapters` — registry detection status and models per adapter
-- `POST /runs` — body `{"schema_version": 1, "path": "...", "adapter": "...", "model": "..."}`; validates the explicit adapter/model selection before queuing
+- `POST /runs` — body `{"schema_version": 1, "path": "...", "adapter": "...", "model": "..."}` for one Markdown lesson file (folders are rejected); validates the explicit adapter/model selection before queuing
 - `GET /runs`, `GET /runs/<run_id>` — recent runs in creation order
 - `POST /runs/<run_id>/cancel` — cancels a queued run or requests cancellation of the active run
 - `GET /runs/<run_id>/events` — SSE stream with stable kinds `queued`, `started`, `stage`, `master_prompt`, `review_round`, `step`, `warning`, `done`, `error`, `cancelled`; each `data:` JSON has `schema_version`, `run_id`, `seq`, `kind`, `timestamp` and sanitized measured payload fields

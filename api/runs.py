@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import queue
+import re
 import threading
 import time
 import uuid
@@ -217,6 +218,8 @@ class RunManager:
         for old, new in sorted(pairs, key=lambda pair: len(pair[0]), reverse=True):
             if old:
                 text = text.replace(old, new)
+        text = re.sub(r'(?<![A-Za-z0-9_:/])/(?!/)[^\s"\'<>()\[\]{}]+', "[path]", text)
+        text = re.sub(r'(?<![A-Za-z0-9_])[A-Za-z]:\\[^\s"\'<>()\[\]{}]+', "[path]", text)
         return text
 
     def _step_payload(self, run, event):

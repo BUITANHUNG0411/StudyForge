@@ -2,6 +2,8 @@
 import http.client
 import json
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -50,6 +52,7 @@ class FakeAdapter:
         self.started = started
         self.calls = []
         self.response = make_response(simple_raw)
+        self.fail_message = None
 
     def detect(self):
         return {"installed": True, "version": "9.9.9", "logged_in": True,
@@ -72,6 +75,8 @@ class FakeAdapter:
             while not self.release.wait(0.01):
                 cancellation.check()
         cancellation.check()
+        if self.fail_message is not None:
+            raise RuntimeError(self.fail_message)
         return dict(self.response)
 
 
@@ -339,6 +344,91 @@ class ApiTest(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
             api.manager.close()
+
+    def test_cli_help_entry_point(self):
+        result = subprocess.run([sys.executable, "-m", "api", "--help"],
+                                cwd=ROOT, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Run the StudyForge local API", result.stdout)
+        self.assertIn("--development", result.stdout)
+
+    def test_cors_preflight_exact_origin_without_token(self):
+        api = ApiServer(token="cors-token", input_roots=[self.inputs], development=True,
+                        allowed_origin="http://127.0.0.1:4173", output_root=self.outputs)
+        httpd = api.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        port = httpd.server_address[1]
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("OPTIONS", "/runs", headers={
+                "Origin": "http://127.0.0.1:4173",
+                "Access-Control-Request-Method": "POST",
+            })
+            response = conn.getresponse()
+            response.read()
+            self.assertEqual(response.status, 204)
+            self.assertEqual(response.getheader("Access-Control-Allow-Origin"),
+                             "http://127.0.0.1:4173")
+            self.assertNotEqual(response.getheader("Access-Control-Allow-Origin"), "*")
+            conn.close()
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("OPTIONS", "/runs", headers={
+                "Origin": "http://evil.example",
+                "Access-Control-Request-Method": "POST",
+            })
+            response = conn.getresponse()
+            body = json.loads(response.read().decode("utf-8"))
+            self.assertEqual(response.status, 401)
+            self.assert_contract(body, "error")
+            self.assertIsNone(response.getheader("Access-Control-Allow-Origin"))
+            conn.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            api.manager.close()
+
+    def test_folder_paths_are_rejected(self):
+        folder = self.inputs / "folder"
+        folder.mkdir()
+        (folder / "a.md").write_text("# A\n", encoding="utf-8")
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(folder),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 400)
+        self.assert_contract(body, "error")
+        self.assertEqual(body["error"]["code"], "invalid_path")
+        self.assertEqual(self.api.manager.runs(), [])
+
+    def test_non_ascii_auth_and_unknown_method_keep_contract(self):
+        status, body, _ = self.request("GET", "/health", token="tok\u00e9")
+        self.assertEqual(status, 401)
+        self.assert_contract(body, "error")
+        status, body, _ = self.request("TRACE", "/health", token=None)
+        self.assertEqual(status, 401)
+        self.assert_contract(body, "error")
+        status, body, _ = self.request("TRACE", "/health")
+        self.assertEqual(status, 405)
+        self.assert_contract(body, "error")
+
+    def test_error_messages_sanitize_arbitrary_local_paths(self):
+        self.fake.fail_message = "boom at /tmp/secretpath/file"
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        run_id = body["run"]["run_id"]
+        events = self.read_events(run_id)
+        self.assertEqual(events[-1]["kind"], "error")
+        self.assertIn("[path]", events[-1]["message"])
+        self.assertNotIn("/tmp/secretpath/file", json.dumps(events))
+        run = self.wait_run(run_id)
+        self.assertEqual(run["status"], "failed")
+        self.assertIn("[path]", run["error"])
+        self.assertNotIn("/tmp/secretpath/file", json.dumps(run))
+        status, error, _ = self.request("GET", f"/runs/{run_id}/result")
+        self.assertEqual(status, 409)
+        self.assert_contract(error, "error")
 
     def test_unknown_run_and_unknown_endpoint_return_error_contracts(self):
         run_id = "run-0123456789abcdef"

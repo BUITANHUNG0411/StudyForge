@@ -92,8 +92,8 @@ class ApiServer:
             raise ApiError(400, "invalid_path", "lesson path does not exist") from None
         if not any(resolved == root or resolved.is_relative_to(root) for root in self.input_roots):
             raise ApiError(403, "path_not_allowed", "lesson path is outside allowed inputs")
-        if not resolved.is_dir() and resolved.suffix.lower() != ".md":
-            raise ApiError(400, "invalid_path", "select a Markdown file or lesson folder")
+        if not resolved.is_file() or resolved.suffix.lower() != ".md":
+            raise ApiError(400, "invalid_path", "select a single Markdown lesson file")
         return resolved
 
     def _adapters(self):
@@ -184,7 +184,12 @@ class _Handler(BaseHTTPRequestHandler):
     def _authorized(self):
         header = self.headers.get("Authorization", "")
         scheme, _, value = header.partition(" ")
-        if scheme.lower() != "bearer" or not value or not hmac.compare_digest(value, self.api.token):
+        try:
+            valid = scheme.lower() == "bearer" and bool(value) and hmac.compare_digest(
+                value.encode("utf-8"), self.api.token.encode("utf-8"))
+        except UnicodeError:
+            valid = False
+        if not valid:
             self._send_error(401, "unauthorized", "invalid or missing token")
             return False
         return True
@@ -236,6 +241,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method):
         try:
+            if (method == "OPTIONS" and self.api.allowed_origin
+                    and self.headers.get("Origin") == self.api.allowed_origin
+                    and self.headers.get("Access-Control-Request-Method")):
+                self.send_response(204)
+                self._add_cors()
+                self.end_headers()
+                return
             if not self._authorized():
                 return
             path = urlsplit(self.path).path
@@ -246,6 +258,9 @@ class _Handler(BaseHTTPRequestHandler):
                     self.end_headers()
                 else:
                     self._send_error(405, "method_not_allowed", "method not allowed")
+                return
+            if method not in ("GET", "POST"):
+                self._send_error(405, "method_not_allowed", "method not allowed")
                 return
             if method == "GET" and path == "/health":
                 self._send_json(200, {"schema_version": 1, "status": "ok"}, "health")
@@ -315,6 +330,11 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         self._dispatch("PATCH")
+
+    def __getattr__(self, name):
+        if name.startswith("do_"):
+            return lambda: self._dispatch(name[3:])
+        raise AttributeError(name)
 
 
 def main(argv=None):
