@@ -10,7 +10,7 @@
 
 ## Done
 
-- Core plus profile scene vocabulary split and prompt v12 — `8aced05`; independent review PASS, 112 offline tests.
+- Core plus profile scene vocabulary split and prompt v12 — `8aced05`, boundary/gate fixes `20ec23d`; independent review PASS on `20ec23d`, 112 offline tests.
 - Versioned block/scene contracts, v1 compatibility, visual degradation, source heading restoration and prompt v11 — `1e387ee` through `de107dd`; independent review PASS, 111 offline tests.
 - Add MIT license (2026, BUITANHUNG0411) and README license link — T0.
 - Rules for the desktop direction (Tauri, scenes, CLI adapters, tiered workflow) — `d8e775d`

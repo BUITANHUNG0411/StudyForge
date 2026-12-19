@@ -10,9 +10,9 @@
 
 ## Last verified implementation
 
-- `8aced05` — Split scene vocabulary into core and coding profile.
-- Compilation, 19 focused tests and all 112 offline tests passed.
-- One independent review session: PASS on `8aced05`, with reproduced checks.
+- `20ec23d` — Enforce profile vocabulary boundaries and thread scene profile.
+- Compilation, 60 focused tests and all 112 offline tests passed; fixes followed an independent review FAIL on `8aced05`.
+- Fresh independent review: PASS on `20ec23d`, with reproduced boundary and gate checks.
 - Recorded GPIO end-to-end revalidation passed schema/order/code/provenance checks with zero AI requests.
 - Details, prompt sizes and review evidence: `docs/contracts-verification.md`.
 

@@ -76,14 +76,22 @@ configured limits. It uses compact notation instead of embedding full JSON
 Schemas. Prompt v12 emits the core vocabulary plus only the selected profile's
 extensions and their core parents. Universal content rules were not modified.
 
-### Scene vocabulary split (`8aced05`)
+### Scene vocabulary split (`8aced05`, fixes `20ec23d`)
 
-Offline checks passed for compilation, 19 focused scene/event/contract tests and
-all 112 tests. A fresh independent review session returned PASS on `8aced05`,
-reproducing core/profile contract validation, unselected-kind rejection, prompt
-v12 determinism and size, and the full suite. Recorded GPIO revalidation produced
-16 schema-valid blocks with zero AI requests. The existing vocabulary fixture
-was intentionally unchanged. No live provider request or push was performed.
+Offline checks passed for compilation, 60 focused contract/scene/visual/validation/event
+tests and all 112 tests. An independent review of `8aced05` returned FAIL with three
+findings: the profile schema accepted core-kind redefinition directly, validation/gate
+hardcoded coding instead of the selected profile, and core enum constants were
+duplicated in Python. `20ec23d` makes the schema and Python wrapper reject core
+redefinition (including cross-namespace), threads the selected scene profile through
+`stage1`, `stage2_and_gate`, `validate_response` and `run._generate` with dynamic
+`scene_vocabulary:<profile>` layers, and derives core kind sets from the vocabulary
+schema. A fresh independent review of `20ec23d` returned PASS, reproducing those
+boundaries, prompt v12 determinism/size (2,329-char coding section),
+generic-profile gate rejection/degradation, source leak check and the full suite.
+Recorded GPIO revalidation produced 16 schema-valid blocks with zero AI requests. The
+existing vocabulary fixture was intentionally unchanged. No live provider request or
+push was performed.
 
 ## Remaining acceptance
 
