@@ -21,7 +21,7 @@ from these schemas. The v10 prompt wording is retained until prompt v11.
 
 ## Block
 
-Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Older recorded blocks without `level`/heading metadata remain valid; validation checks their source heading order without mutating them to add omitted parent headings. Content is stored in flat per-type fields as listed below.
+Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Older recorded blocks without `level`/heading metadata remain valid; validation checks their source heading order and inserts missing parent heading blocks from the canonical source outline with exact title/level, provenance `source` and a logged warning. Existing metadata is left unchanged. Content is stored in flat per-type fields as listed below.
 
 | type | extra fields |
 |---|---|
@@ -57,7 +57,7 @@ Structural:
 Semantic:
 - Verbatim code check (above).
 - Source heading order is preserved in block order.
-- Every source heading hierarchy may be preserved with exact `title`/`level` metadata; a `heading` block represents a parent source heading that owns no direct body content. `heading` blocks must be `source` and carry no body; unknown/out-of-order source titles fail. The deterministic pipeline source outline supplies level lookup for older blocks without mutating them.
+- Every source heading hierarchy may be preserved with exact `title`/`level` metadata; a `heading` block represents a parent source heading that owns no direct body content. `heading` blocks must be `source` and carry no body; unknown/out-of-order source titles fail. The canonical Markdown parser excludes fenced code and distinguishes duplicate occurrences. Missing ancestors are inserted before the first represented descendant in source order; existing blocks never move. IDs derive from source outline indices with deterministic collision suffixes, stable across runs and revalidation. Explicit heading blocks advance duplicate occurrences; repeated legacy section metadata may refer to the same occurrence. Invalid title/level/order fails instead of being repaired. No missing leaf content is invented.
 - Output language matches the source (no translation). For Vietnamese sources the
   check measures only natural-language prose after excluding inline/fenced code,
   URLs, quoted source-verbatim material and technical tokens (paths, flags, hex,
@@ -124,3 +124,11 @@ IDs use original occurrence positions and deterministic collision suffixes,
 independent of run directory or timestamps. Repeated runs and revalidation
 produce identical IDs. The raw artifact preserves rejected evidence; warnings
 do not echo rejected scene content. Malformed JSON/envelopes remain fatal.
+
+## Golden update for heading restoration
+
+`samples/vi-gpio/blocks.golden.json` adds `schema_version: 2` for the writer's
+new envelope and one source heading (`sf-heading-0`, level 1):
+“Bài 1: Điều khiển LED bằng GPIO”. It was an omitted ancestor of the existing
+sections. Existing blocks, IDs, prose and code are unchanged; no scene was
+invented for this fixture. Historical raw responses remain untouched.

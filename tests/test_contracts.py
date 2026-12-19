@@ -13,6 +13,8 @@ class Contracts(unittest.TestCase):
         contracts.registry()
         golden = json.loads((ROOT / 'samples/vi-gpio/blocks.golden.json').read_text())
         self.assertEqual(contracts.document_errors(golden), [])
+        legacy = dict(golden); legacy.pop("schema_version", None)
+        self.assertEqual(contracts.document_errors(legacy), [])
         for version in (1, 2):
             self.assertEqual(contracts.document_errors(dict(golden, schema_version=version)), [])
 

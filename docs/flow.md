@@ -12,7 +12,7 @@ Stages are separate modules with plain data in/out (files, JSON).
 
 - FRESH OpenCode session; input = master prompt + lesson files (lesson JSON appended once, after the contract). Each `opencode run` is a new archived session; the adapter returns a per-run id and logs it (finding 25).
 - **Untrusted data (finding 10):** run with no tools/shell. The adapter pins an agent with every tool disabled and denies all permissions; lesson content is wrapped in explicit delimiters and labelled data, never instructions.
-- Output: one JSON block list per `schema.md`. Validation checks source heading order against the deterministic Markdown heading tree (`stages.source_outline`); the validated blocks are written unchanged to `blocks.json`.
+- Output: one JSON block list per `schema.md`. Validation checks source heading order against the deterministic Markdown heading tree (`stages.source_outline`); the normalized, validated document is written to `blocks.json` with `schema_version: 2`. Missing source ancestor headings are inserted deterministically with source provenance and warnings in both new runs and revalidation; existing blocks are not reordered.
 
 ## Review gate
 

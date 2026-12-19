@@ -10,6 +10,8 @@ Hình ảnh có sẵn trong bài học được giữ lại; sơ đồ chỉ đ�
 
 Hình minh họa không hợp lệ được thay bằng chú thích và cảnh báo để bài học vẫn tiếp tục xử lý.
 
+Tiêu đề cha bị AI bỏ sót được khôi phục từ bài gốc, giữ đúng thứ tự và kèm cảnh báo.
+
 Bộ máy xử lý dùng hợp đồng dữ liệu có phiên bản; dữ liệu bài học cũ vẫn đọc được. Môi trường Python cần thêm gói `jsonschema` trong `requirements.txt`.
 
 Được cấp phép theo [giấy phép MIT](LICENSE).

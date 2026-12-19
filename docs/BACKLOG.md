@@ -37,9 +37,5 @@
 
 ## Doc consistency
 
-- Heading restoration is not implemented in either new runs or revalidation:
-  both use `stages.validate_response`, which checks titles/order without adding
-  missing parents. CLAUDE.md now describes this behavior; its unchanged universal
-  rules remain instructions to the model to emit the complete hierarchy.
 - Do not run further broad documentation contradiction sweeps. Record any other
   inconsistency noticed during later work here instead of fixing it incidentally.

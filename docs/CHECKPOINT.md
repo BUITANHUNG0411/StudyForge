@@ -27,4 +27,6 @@
 - Commit A complete: schemas, derived validation and v1 compatibility; compilation, 42 focused tests and 93 full offline tests passed.
 - A committed as `1e387ee`; post-commit full suite: 93 passed.
 - B complete: visual degradation and stable placeholder IDs; compilation, 46 focused and 97 full offline tests passed.
-- Next: C heading restoration, D scene semantics/prompt v11, independent review.
+- B committed as `7b8c749`; post-commit full suite: 97 passed.
+- C: heading restoration implemented; compilation, 58 focused and 101 full offline tests passed. Golden changes limited to v2 envelope and missing lesson title.
+- Next: D scene semantics/prompt v11, independent review.

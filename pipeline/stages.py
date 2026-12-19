@@ -138,31 +138,7 @@ def leak_check(master, source_texts, n):
             if tuple(sw[i:i + n]) in grams:
                 raise RuntimeError(f"Stage 1 leak check failed: {n}+ consecutive words of {name} appear in the master prompt: {' '.join(sw[i:i+n])!r}")
 
-def source_outline(md_text):
-    """Deterministic canonical heading tree from the original Markdown: each heading
-    has a unique index/key (duplicate titles stay distinct), Markdown depth, and
-    parent index. Headings inside fenced code blocks are excluded."""
-    from markdown_it import MarkdownIt
-    tokens = MarkdownIt("commonmark").parse(md_text)
-    outline, stack = [], []
-    for index, token in enumerate(tokens):
-        if token.type == "heading_open" and index + 1 < len(tokens):
-            level = int(token.tag[1:]) if token.tag[1:].isdigit() else 1
-            title = tokens[index + 1].content.strip()
-            if not title:
-                continue
-            while stack and outline[stack[-1]]["level"] >= level:
-                stack.pop()
-            node = {
-                "index": len(outline),
-                "key": f"h{len(outline)}",
-                "title": title,
-                "level": level,
-                "parent": stack[-1] if stack else None,
-            }
-            outline.append(node)
-            stack.append(node["index"])
-    return outline
+from pipeline.headings import source_outline
 
 
 def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):

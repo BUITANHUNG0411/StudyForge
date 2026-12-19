@@ -1,5 +1,13 @@
 {
+ "schema_version": 2,
  "blocks": [
+  {
+   "id": "sf-heading-0",
+   "type": "heading",
+   "title": "Bài 1: Điều khiển LED bằng GPIO",
+   "level": 1,
+   "provenance": "source"
+  },
   {
    "id": "b1",
    "type": "theory",

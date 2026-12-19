@@ -46,8 +46,12 @@ class ReplayCToElf(unittest.TestCase):
         blocks = schema.sanitize_blocks(parsed, self.lesson.sources)
         blocks, _warnings = schema.normalize_lesson_blocks(
             blocks, self.lesson.sources[self.lesson.path.name], self.lesson.sources)
-        # Deterministic fixes: 1 non-Linux variant dropped; placeholder-only lines removed.
-        self.assertEqual(len(blocks), 175)
+        # Deterministic fixes: 1 non-Linux variant dropped; 8 source parents restored; placeholder-only lines removed.
+        self.assertEqual(len(blocks), 183)
+        restored = [b for b in blocks if b['id'].startswith('sf-heading-')]
+        self.assertEqual([b['id'] for b in restored],
+                         ['sf-heading-1', 'sf-heading-12', 'sf-heading-17', 'sf-heading-23',
+                          'sf-heading-27', 'sf-heading-36', 'sf-heading-43', 'sf-heading-46'])
         self.assertFalse(any(b.get("id") == "b005" for b in blocks))
         self.assertFalse(any(schema.has_placeholder_lines(b.get("output", "")) for b in blocks
                              if b.get("type") == "terminal" and b.get("provenance") != "source"))
@@ -70,7 +74,7 @@ class ReplayCToElf(unittest.TestCase):
             self.assertTrue(blocks_path.is_file())
             saved = json.loads(blocks_path.read_text(encoding="utf-8"))["blocks"]
             self.assertEqual(saved, blocks)  # Exact order, provenance and verbatim content.
-            self.assertEqual(len(saved), 175)
+            self.assertEqual(len(saved), 183)
             for original, written in zip(blocks, saved, strict=True):
                 if original["type"] == "code":
                     self.assertEqual(written["text"], original["text"])

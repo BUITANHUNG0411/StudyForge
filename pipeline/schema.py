@@ -3,7 +3,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-from pipeline import contracts
+from pipeline import contracts, headings
 
 TYPES = set(contracts.load("blocks.v2.schema.json")["$defs"]) - {"block"}
 PROVENANCE = contracts.enum("theory", "provenance")
@@ -726,12 +726,13 @@ def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
             diagram_warnings.append(
                 f"diagram block {block.get('id')!r}: legacy tikz converted to reference placeholder")
         normalized.append(block)
-    blocks, code_warnings = restore_whitespace_code_blocks(normalized, source_texts)
+    blocks, heading_warnings = headings.restore(normalized, md_text)
+    blocks, code_warnings = restore_whitespace_code_blocks(blocks, source_texts)
     blocks, summary_warnings = sanitize_summaries(
         blocks, md_text, source_texts, min_source_words=min_summary_words,
         copy_overlap=summary_copy_overlap)
     blocks, url_warnings = ensure_source_urls(blocks, md_text, source_texts)
-    return blocks, diagram_warnings + code_warnings + summary_warnings + url_warnings
+    return blocks, diagram_warnings + heading_warnings + code_warnings + summary_warnings + url_warnings
 
 
 def validate(blocks, lesson_dir, source_texts, warnings=None):
@@ -822,22 +823,4 @@ def validate(blocks, lesson_dir, source_texts, warnings=None):
     return errs
 
 def check_heading_order(blocks, md_text):
-    # Only source blocks are pinned to source headings and source order; synthesized
-    # supplementary (non-source) sections and deterministic appended reference
-    # tables may carry their own titles anywhere.
-    heads = [re.sub(r"^#+\s*", "", l).strip() for l in md_text.splitlines() if re.match(r"^#{1,6}\s", l)]
-    titles = [b["title"] for b in blocks if isinstance(b, dict) and b.get("title")
-              and b.get("provenance") == "source"
-              and not str(b.get("id", "")).startswith("sf-references-")]
-    titles = [t for t in titles if isinstance(t, str)]
-    unknown = [t for t in titles if t not in heads]
-    if unknown:
-        return [f"block titles do not match any source heading: {unknown}"]
-    pos, cur = [], 0
-    for t in titles:
-        try:
-            cur = heads.index(t, cur)
-        except ValueError:
-            return [f"block titles are out of source heading order: {titles}"]
-        pos.append(cur)
-    return [] if pos == sorted(pos) else [f"block titles are out of source heading order: {titles}"]
+    return headings.match(blocks, headings.source_outline(md_text))[1]
