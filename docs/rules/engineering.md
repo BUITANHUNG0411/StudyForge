@@ -20,7 +20,7 @@ Tauri shell (ui/src-tauri/) ──▶ Python sidecar process            pipeline
 
 - `contracts/` (planned) is the single source of truth for every structure that crosses a boundary: block schema, scene schema, API requests, responses and events. Write them as versioned JSON Schema.
 - Python validation and TypeScript types are derived from `contracts/`. Never hand-write a parallel TS type for a contract structure.
-- Every stored or served document carries a `schema_version`. Readers accept older versions they know, or fail with a clear message; they never guess.
+- Every contract defined in `contracts/` carries a `schema_version`. Documents written before `contracts/` existed (current `blocks.json` and run artifacts) have no such field; readers treat a missing field as the first version and accept it. Readers accept versions they know, or fail with a clear message; they never guess.
 - Changing a contract is a T2 task (see `workflow.md`). Update the schema, both consumers, fixtures and `docs/schema.md` in the same commit.
 
 ## Python
@@ -28,7 +28,7 @@ Tauri shell (ui/src-tauri/) ──▶ Python sidecar process            pipeline
 - Python 3.11+, four-space indentation, snake_case, type hints on public functions. UTF-8 explicitly for every lesson and generated file.
 - Stages exchange plain data (files, JSON) and stay testable without any installed CLI. Tests are offline and use recorded responses.
 - Introduce a dependency only for an identified requirement. Document why, the version range and a reproducible check.
-- Allocate a distinct run directory per run. Close files, workers and subprocess trees on every exit path. Write output files only after every mandatory check passes.
+- Allocate a distinct run directory per run. Close files, workers and subprocess trees on every exit path. Write validated output (`blocks.json`, and scenes once they exist) only after every mandatory check passes. Run evidence (metadata, prompt, raw response, logs, `summary.json`) is written as `docs/flow.md` specifies, including for failed and cancelled runs.
 - Give pipeline events stable kinds and documented payloads with run identity. Emit exactly one terminal outcome per run.
 - Return actionable failures: stage, first cause, log location. Never silently swallow an exception. Distinguish a recoverable degraded diagram or scene from invalid input or failed validation.
 
@@ -37,7 +37,7 @@ Tauri shell (ui/src-tauri/) ──▶ Python sidecar process            pipeline
 - One file per CLI in `backends/`, all implementing the same interface: `detect()` (installed, version, logged in, as far as the CLI reports it), `list_models()` when the CLI supports it, `context_window()`, `run(prompt, lesson_files, cancel)` returning streamed events and the raw response.
 - Adding an adapter must not change `pipeline/` or `ui/` beyond registering it.
 - The user chooses the CLI and model. The pipeline sends one generation request through that adapter. No automatic retry, no fallback to another CLI or model, and no hidden auxiliary AI call. An adapter that cannot guarantee a tool-free, shell-free session for generation is not supported.
-- Unknown or unreported values (tokens, cost, model) stay `unknown`; never estimate them.
+- Usage that the CLI reports (tokens used, cost, actual model) is shown as reported; when it is not reported it stays `unknown` and is never estimated. Budgeting is separate: estimating a lesson’s token size and using the fallback context window from `docs/flow.md` to decide whether a lesson fits is allowed, and such estimates are never shown as reported usage.
 - Each adapter ships with recorded-response tests and a `detect()` test against a fake executable.
 
 ## Frontend

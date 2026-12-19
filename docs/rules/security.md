@@ -12,7 +12,8 @@ Lesson files, model output, CLI output and anything the UI sends are untrusted. 
 - Assemble the master prompt deterministically in `pipeline/stages.py` with no AI call, and check it against every supplied source for lesson-content leakage using `[flow].leak_ngram_words`. Lesson text, filenames, previous answers and validation feedback stay in data positions.
 - Run generation in a fresh session with tools and shell disabled, for every adapter and every attempt.
 - Type-check decoded model output before using any field. Enforce schema, provenance, exact source matching, IDs and ordering at one shared gate for every caller.
-- Never use a model string as a filename, path, URL, command, CSS value, HTML or SVG markup. Model text reaches the UI only as text content.
+- A model string may name a file, asset or URL only after the shared gate has matched it to a known source value: an existing lesson file for `source_file`, an existing lesson asset for `asset_path`, or a URL present in the lesson for a Markdown link. Code then uses the matched source value, never the raw model string. Model strings are never commands, CSS values, HTML or SVG markup.
+- Model text reaches the UI only as text, or through the viewer’s escaped renderer for the inline Markdown subset in `docs/schema.md`. Relative lesson paths display as plain text; only `http(s)` URLs from the source become links.
 - Stop on a security, schema, source-integrity or provenance failure. Preserve the rejected attempt and its reasons. Any retry revalidates from scratch.
 
 ## CLI execution
