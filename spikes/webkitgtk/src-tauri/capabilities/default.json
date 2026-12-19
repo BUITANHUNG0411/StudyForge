@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Throwaway spike exposes no plugin permissions; only the local timing command is used.",
+  "windows": ["main"],
+  "permissions": []
+}

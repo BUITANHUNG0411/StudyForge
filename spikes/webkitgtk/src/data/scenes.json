@@ -1,0 +1,601 @@
+{
+  "scenes": [
+    {
+      "key": "gpio",
+      "language": "vi",
+      "fixture": "tests/fixtures/vi_gpio_v15_live/attempt0.raw.txt",
+      "scene": {
+        "schema_version": 2,
+        "id": "scene_gpio_sequence",
+        "kind": "scene",
+        "caption": "Chương trình gọi setup, thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra, sau đó output ghi vào GPSET0 để chân lên mức cao và đèn sáng.",
+        "block_ids": [
+          "b_trinhlu"
+        ],
+        "entities": [
+          {
+            "id": "e_prog",
+            "kind": "process",
+            "label": "Chương trình",
+            "provenance": "source"
+          },
+          {
+            "id": "e_setup",
+            "kind": "symbol",
+            "label": "setup",
+            "provenance": "source"
+          },
+          {
+            "id": "e_lib",
+            "kind": "tool",
+            "label": "thư viện",
+            "provenance": "source"
+          },
+          {
+            "id": "e_gpfsel1",
+            "kind": "register",
+            "label": "GPFSEL1",
+            "provenance": "source"
+          },
+          {
+            "id": "e_pin17",
+            "kind": "device",
+            "label": "chân 17",
+            "provenance": "source"
+          },
+          {
+            "id": "e_output",
+            "kind": "symbol",
+            "label": "output",
+            "provenance": "source"
+          },
+          {
+            "id": "e_gpset0",
+            "kind": "register",
+            "label": "GPSET0",
+            "provenance": "source"
+          },
+          {
+            "id": "e_led",
+            "kind": "device",
+            "label": "đèn",
+            "provenance": "source"
+          }
+        ],
+        "relations": [
+          {
+            "id": "r_call_setup",
+            "kind": "invokes",
+            "from": "e_prog",
+            "to": "e_setup",
+            "label": "gọi"
+          },
+          {
+            "id": "r_lib_write",
+            "kind": "writes",
+            "from": "e_lib",
+            "to": "e_gpfsel1",
+            "label": "ghi vào"
+          },
+          {
+            "id": "r_config_pin",
+            "kind": "configures",
+            "from": "e_gpfsel1",
+            "to": "e_pin17",
+            "label": "đặt chân 17 làm đầu ra"
+          },
+          {
+            "id": "r_call_output",
+            "kind": "invokes",
+            "from": "e_prog",
+            "to": "e_output",
+            "label": "gọi"
+          },
+          {
+            "id": "r_output_write",
+            "kind": "writes",
+            "from": "e_output",
+            "to": "e_gpset0",
+            "label": "ghi vào"
+          },
+          {
+            "id": "r_set_high",
+            "kind": "configures",
+            "from": "e_gpset0",
+            "to": "e_pin17",
+            "label": "chân lên mức cao"
+          },
+          {
+            "id": "r_led_on",
+            "kind": "flows_to",
+            "from": "e_pin17",
+            "to": "e_led",
+            "label": "đèn sáng"
+          }
+        ],
+        "steps": [
+          {
+            "caption": "Chương trình gọi setup.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_prog"
+              },
+              {
+                "action": "introduce",
+                "target": "e_setup"
+              },
+              {
+                "action": "introduce",
+                "target": "r_call_setup"
+              }
+            ]
+          },
+          {
+            "caption": "Thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_lib"
+              },
+              {
+                "action": "introduce",
+                "target": "e_gpfsel1"
+              },
+              {
+                "action": "introduce",
+                "target": "e_pin17"
+              },
+              {
+                "action": "introduce",
+                "target": "r_lib_write"
+              },
+              {
+                "action": "introduce",
+                "target": "r_config_pin"
+              }
+            ]
+          },
+          {
+            "caption": "Sau đó output ghi vào GPSET0.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_output"
+              },
+              {
+                "action": "introduce",
+                "target": "e_gpset0"
+              },
+              {
+                "action": "introduce",
+                "target": "r_call_output"
+              },
+              {
+                "action": "introduce",
+                "target": "r_output_write"
+              }
+            ]
+          },
+          {
+            "caption": "Chân 17 lên mức cao và đèn sáng.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_led"
+              },
+              {
+                "action": "introduce",
+                "target": "r_set_high"
+              },
+              {
+                "action": "introduce",
+                "target": "r_led_on"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "maths",
+      "language": "vi",
+      "fixture": "tests/fixtures/eval_v16_live/04-maths-formulas.attempt0.raw.txt",
+      "scene": {
+        "schema_version": 2,
+        "id": "scene_quadratic",
+        "kind": "scene",
+        "caption": "Quy trình giải phương trình bậc hai.",
+        "block_ids": [
+          "b6",
+          "b8",
+          "b10"
+        ],
+        "entities": [
+          {
+            "id": "e_a",
+            "kind": "data",
+            "label": "a",
+            "provenance": "source",
+            "value": "1"
+          },
+          {
+            "id": "e_b",
+            "kind": "data",
+            "label": "b",
+            "provenance": "source",
+            "value": "-5"
+          },
+          {
+            "id": "e_c",
+            "kind": "data",
+            "label": "c",
+            "provenance": "source",
+            "value": "6"
+          },
+          {
+            "id": "e_cond",
+            "kind": "data",
+            "label": "a ≠ 0",
+            "provenance": "source"
+          },
+          {
+            "id": "e_delta",
+            "kind": "data",
+            "label": "Δ",
+            "provenance": "source",
+            "value": "1"
+          },
+          {
+            "id": "e_x1",
+            "kind": "data",
+            "label": "x₁",
+            "provenance": "source",
+            "value": "3"
+          },
+          {
+            "id": "e_x2",
+            "kind": "data",
+            "label": "x₂",
+            "provenance": "source",
+            "value": "2"
+          }
+        ],
+        "relations": [
+          {
+            "id": "r_da",
+            "kind": "depends_on",
+            "from": "e_delta",
+            "to": "e_a"
+          },
+          {
+            "id": "r_db",
+            "kind": "depends_on",
+            "from": "e_delta",
+            "to": "e_b"
+          },
+          {
+            "id": "r_dc",
+            "kind": "depends_on",
+            "from": "e_delta",
+            "to": "e_c"
+          },
+          {
+            "id": "r_p1",
+            "kind": "produces",
+            "from": "e_delta",
+            "to": "e_x1"
+          },
+          {
+            "id": "r_p2",
+            "kind": "produces",
+            "from": "e_delta",
+            "to": "e_x2"
+          }
+        ],
+        "steps": [
+          {
+            "caption": "Xác định các hệ số a, b, c và kiểm tra điều kiện a ≠ 0.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_a"
+              },
+              {
+                "action": "introduce",
+                "target": "e_b"
+              },
+              {
+                "action": "introduce",
+                "target": "e_c"
+              },
+              {
+                "action": "introduce",
+                "target": "e_cond"
+              }
+            ]
+          },
+          {
+            "caption": "Tính biệt thức Δ = b² - 4ac từ các hệ số.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_delta"
+              },
+              {
+                "action": "introduce",
+                "target": "r_da"
+              },
+              {
+                "action": "introduce",
+                "target": "r_db"
+              },
+              {
+                "action": "introduce",
+                "target": "r_dc"
+              }
+            ]
+          },
+          {
+            "caption": "Tính hai nghiệm x₁, x₂ và thử lại vào phương trình ban đầu.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_x1"
+              },
+              {
+                "action": "introduce",
+                "target": "e_x2"
+              },
+              {
+                "action": "introduce",
+                "target": "r_p1"
+              },
+              {
+                "action": "introduce",
+                "target": "r_p2"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "lab",
+      "language": "en",
+      "fixture": "tests/fixtures/eval_v16_live/06-long-lab-rerun.attempt0.raw.txt",
+      "scene": {
+        "schema_version": 2,
+        "id": "scene_procedure",
+        "kind": "scene",
+        "caption": "The lab procedure moves from preparing the water to timing tablet disappearance and comparing trial averages.",
+        "block_ids": [
+          "b_prepare",
+          "b_first_trial",
+          "b_recording"
+        ],
+        "entities": [
+          {
+            "id": "e_warm_cup",
+            "kind": "container",
+            "label": "warm cup",
+            "provenance": "source"
+          },
+          {
+            "id": "e_cool_cup",
+            "kind": "container",
+            "label": "cool cup",
+            "provenance": "source"
+          },
+          {
+            "id": "e_warm_water",
+            "kind": "item",
+            "label": "200 mL of warm water",
+            "provenance": "source"
+          },
+          {
+            "id": "e_cool_water",
+            "kind": "item",
+            "label": "200 mL of room-temperature water",
+            "provenance": "source"
+          },
+          {
+            "id": "e_thermometer",
+            "kind": "item",
+            "label": "thermometer",
+            "provenance": "source"
+          },
+          {
+            "id": "e_stopwatch",
+            "kind": "item",
+            "label": "stopwatch",
+            "provenance": "source"
+          },
+          {
+            "id": "e_tablet",
+            "kind": "item",
+            "label": "tablet",
+            "provenance": "source"
+          },
+          {
+            "id": "e_starting_temperature",
+            "kind": "data",
+            "label": "starting temperature of each cup",
+            "provenance": "source"
+          },
+          {
+            "id": "e_time_seconds",
+            "kind": "data",
+            "label": "time in seconds",
+            "provenance": "source"
+          },
+          {
+            "id": "e_first_trial",
+            "kind": "event",
+            "label": "first trial",
+            "provenance": "source"
+          },
+          {
+            "id": "e_second_trial",
+            "kind": "event",
+            "label": "second time",
+            "provenance": "source"
+          },
+          {
+            "id": "e_averages",
+            "kind": "data",
+            "label": "average for each temperature",
+            "provenance": "source"
+          }
+        ],
+        "relations": [
+          {
+            "id": "r_warm_contains",
+            "kind": "contains",
+            "from": "e_warm_cup",
+            "to": "e_warm_water"
+          },
+          {
+            "id": "r_cool_contains",
+            "kind": "contains",
+            "from": "e_cool_cup",
+            "to": "e_cool_water"
+          },
+          {
+            "id": "r_temp_depends",
+            "kind": "depends_on",
+            "from": "e_starting_temperature",
+            "to": "e_thermometer"
+          },
+          {
+            "id": "r_time_depends",
+            "kind": "depends_on",
+            "from": "e_time_seconds",
+            "to": "e_stopwatch"
+          },
+          {
+            "id": "r_tablet_flows",
+            "kind": "flows_to",
+            "from": "e_tablet",
+            "to": "e_warm_cup"
+          },
+          {
+            "id": "r_first_produces",
+            "kind": "produces",
+            "from": "e_first_trial",
+            "to": "e_time_seconds"
+          },
+          {
+            "id": "r_first_average",
+            "kind": "produces",
+            "from": "e_first_trial",
+            "to": "e_averages"
+          },
+          {
+            "id": "r_second_average",
+            "kind": "produces",
+            "from": "e_second_trial",
+            "to": "e_averages"
+          }
+        ],
+        "steps": [
+          {
+            "caption": "Pour 200 mL of room-temperature water into the cool cup and 200 mL of warm water into the warm cup, then measure and record the starting temperature of each cup with the thermometer.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_warm_cup"
+              },
+              {
+                "action": "introduce",
+                "target": "e_cool_cup"
+              },
+              {
+                "action": "introduce",
+                "target": "e_warm_water"
+              },
+              {
+                "action": "introduce",
+                "target": "e_cool_water"
+              },
+              {
+                "action": "introduce",
+                "target": "e_thermometer"
+              },
+              {
+                "action": "introduce",
+                "target": "e_starting_temperature"
+              },
+              {
+                "action": "introduce",
+                "target": "r_warm_contains"
+              },
+              {
+                "action": "introduce",
+                "target": "r_cool_contains"
+              },
+              {
+                "action": "introduce",
+                "target": "r_temp_depends"
+              }
+            ]
+          },
+          {
+            "caption": "Place one tablet in the warm cup and start the stopwatch at the same moment; stop the timer when the tablet is no longer visible and record the time in seconds, then repeat with the other cup after rinsing the thermometer.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_stopwatch"
+              },
+              {
+                "action": "introduce",
+                "target": "e_tablet"
+              },
+              {
+                "action": "introduce",
+                "target": "e_time_seconds"
+              },
+              {
+                "action": "introduce",
+                "target": "e_first_trial"
+              },
+              {
+                "action": "introduce",
+                "target": "r_time_depends"
+              },
+              {
+                "action": "introduce",
+                "target": "r_tablet_flows"
+              },
+              {
+                "action": "introduce",
+                "target": "r_first_produces"
+              }
+            ]
+          },
+          {
+            "caption": "Run the pair of trials a second time and calculate an average for each temperature.",
+            "actions": [
+              {
+                "action": "introduce",
+                "target": "e_second_trial"
+              },
+              {
+                "action": "introduce",
+                "target": "e_averages"
+              },
+              {
+                "action": "introduce",
+                "target": "r_first_average"
+              },
+              {
+                "action": "introduce",
+                "target": "r_second_average"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

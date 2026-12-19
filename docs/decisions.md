@@ -32,3 +32,9 @@ When deferred repository fetching is implemented, record source URL and commit i
 ## Chrome-string localization (finding 40)
 
 Future consumers should keep fixed UI strings (e.g. "AI-generated, unverified", labels) in one strings file. Vietnamese output carries fully localized Vietnamese provenance labels (`Do AI tạo, chưa kiểm chứng`). Lesson content is never translated.
+
+## WebKitGTK scene rendering spike (proposed, awaiting maintainer approval)
+
+- **Decision proposal:** Proceed with Tauri v2 + React/TypeScript and SVG/CSS-transform scenes for the step-by-step isometric viewer on Linux; do not switch to Electron for this scene approach.
+- **Evidence:** `spikes/webkitgtk/REPORT.md` and `spikes/webkitgtk/results/measurements.json` (three fresh runs per engine on the reference ThinkPad X13 Gen 6, Fedora 45, KDE Wayland): Tauri v2 on WebKitGTK 2.54.3 stepped all three recorded scenes with 17 ms median and 17–18 ms p95 frame intervals, 1–3 frames over the 25.5 ms idle threshold per 241-frame run, 92 ms median in-page first render (272–283 ms cold launch to first render), and ~429 MiB median peak RSS; system WebKitGTK comparison matched the frame pacing, and no Wayland or Vietnamese glyph failures appeared. Playwright's bundled WebKit could not launch on Fedora 45 and was replaced by system WebKitGTK via `WebKitWebDriver` with maintainer approval.
+- **Constraints/caveats:** keep animation to `transform` and `opacity` with simple SVG components and bounded scene layout, bundle a Vietnamese-capable font instead of relying on system fonts, and run WebKit integration tests via a Fedora-compatible path (system WebKitGTK/WebDriver or a supported OS/container) rather than Playwright's bundled Linux WebKit. The spike is throwaway evidence, not production UI.
