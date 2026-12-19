@@ -124,5 +124,5 @@ No UI in this repository yet. A React + shadcn/ui web UI, packaged as a desktop 
 
 ## Current layout
 
-- Headless Python backend: `pipeline/` for orchestration and validation, `backends/` for the OpenCode adapter, `profiles/` for subject rules, `tests/` for offline verification, `samples/` for lessons and golden blocks, `assets/` for preserved sprites and icon, and `docs/` for contracts and workflow. Runtime configuration lives in `config.toml` and `opencode.json`; validated `blocks.json` is the final output.
+- Headless Python backend: `pipeline/` for orchestration and validation, `backends/` for the OpenCode adapter, `profiles/` for subject rules, `tests/` for offline verification, `samples/` for lessons and golden blocks, and `docs/` for contracts and workflow. Runtime configuration lives in `config.toml` and `opencode.json`; validated `blocks.json` is the final output.
 - The master prompt is assembled deterministically from fixed layers in `pipeline/stages.py`, with no AI call.

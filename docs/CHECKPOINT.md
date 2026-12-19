@@ -4,7 +4,7 @@ The headless Python backend writes validated `blocks.json` as its final output.
 Run directories retain source metadata, raw responses, staged assets, logs and
 summaries. Saved-response revalidation retains its source-change guard and
 makes zero AI requests. The previous app is preserved at tag `qt-final`
-(`4427645`). Mascot sprites and the app icon remain in `assets/`.
+(`4427645`).
 
 ## Final cleanup initialization
 
@@ -97,3 +97,34 @@ Local consistency checks apply to this documentation-only correction under
 README remains accurate: no user-visible behavior, installation or requirements
 changed. No live provider/end-to-end generation ran. Runtime source and tests
 are untouched.
+
+## Headless repository cleanup
+
+Goal: remove remaining UI resources and stale documentation; preserve the reusable
+backend and all lesson data. Initialization explicitly approved.
+Branch: main; baseline HEAD: `d4c860dd0a604944e613796e73fa2580f64b3a84`.
+Baseline compilation passed; focused validation: 37 passed; full suite: 88 passed,
+zero failures/errors/skips. The only initial untracked file was `=3.11`,
+authorized for deletion in this task, superseding earlier preservation notes.
+Status: DONE. No live AI requests; one local commit, no push.
+Removed obsolete UI resources and their documentation references, plus `=3.11`.
+Ignored legacy build output and bytecode were moved outside the repository to
+`/tmp/studyforge-obsolete-builds-xat58k49` to preserve them while clearing the recursive gate.
+
+Verification after cleanup:
+- `.venv/bin/python -m compileall -q pipeline backends`: passed.
+- `.venv/bin/python -m unittest tests.test_validation -v`: 37 passed.
+- `.venv/bin/python -m unittest discover -s tests -v`: 88 passed,
+  zero failures/errors/skips, matching the 88-test baseline.
+- `.venv/bin/python -m pipeline.doctor`: all five checks passed.
+- `tests.test_revalidate.RevalidateTests.test_legacy_diagram_fixture_validates_and_revalidates_as_reference`:
+  passed independently; copies the recorded Vietnamese fixture, validates 16
+  blocks, checks schema/code/provenance and persisted warnings, preserves original
+  and copied evidence, and asserts zero provider calls and zero request counts.
+- Recursive requested grep: only permitted lesson-resource references remain.
+- Protected tracked paths unchanged; universal content rules byte-identical.
+- `git diff --check`: passed. README reviewed: already describes the headless
+  checkout and archived app accurately, with no obsolete resource references.
+
+This removes unused resources without runtime behavior changes; local consistency
+and offline regression checks apply. No live generation was run.

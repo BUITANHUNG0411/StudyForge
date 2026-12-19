@@ -20,7 +20,6 @@ Run syntax/import checks, the focused test module, then the cumulative suite. Te
 
 - `pipeline/`: input loading, Stage 1 prompt assembly, validation, orchestration, events, doctor. Keep UI code out of the pipeline.
 - `backends/opencode.py`: the only AI adapter. Runtime is OpenCode CLI with the paid model in `config.toml` (`[backend].model`), tool-free fresh sessions and NDJSON `--format json` parsing. No fallback provider or hidden AI calls.
-- `assets/mascot/`: preserved mascot sprites and state metadata; `assets/studyforge.svg` is the app icon.
 - `profiles/`: self-contained subject rules (only `coding.md` exists).
 - Run artifacts go to `out/<lesson-dir>/<timestamp>/` (`meta.json`, prompt, raw response, `blocks.json`, `summary.json`, assets, logs).
 

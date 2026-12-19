@@ -31,5 +31,4 @@
 - Re-check a failed run from the saved response without an AI request, including the source-changed guard. The backend `revalidate()` remains available; rebuild its UI/API entry point.
 - Safe deletion of one run or a whole lesson to the system Trash, with the path guard.
 - Quality panel: count of AI-generated sections, heading/outline match, “needs attention” versus “info” classification, jump to the next AI section; rebuild from `blocks.json`.
-- Mascot states from `assets/mascot/mascot.json`.
 - A new diagram/scene format will come with the web viewer contract; current text-described diagrams use captioned reference placeholders.

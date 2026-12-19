@@ -8,6 +8,7 @@
 | Final documentation and asset cleanup (Part A) | DONE |
 | Legacy diagram compatibility and prompt v10 (Part B) | DONE |
 | Align architecture rules and remove unused settings | DONE |
+| Remove remaining UI resources from headless repository | DONE |
 
 Verification: Part A (`7b7e61d`) passed compilation, 36 focused tests and all
 86 tests, including the post-commit run. Part B passed independent source review
@@ -20,3 +21,8 @@ Architecture-rule tidy-up: no behavior change. Compilation passed, focused
 validation 37/37, full suite 88/88, doctor 5/5. Removed-setting/old-task grep
 returned no matches across the working directory excluding Git internals.
 Universal content rules and the reserved job-queue setting are unchanged.
+
+Headless repository cleanup: compilation passed; focused validation 37/37;
+full suite 88/88 before and after; doctor 5/5. Copied-fixture revalidation
+passed with 16 validated blocks and zero AI requests. Protected files and
+universal content rules unchanged. Recursive gate retains only lesson resources.

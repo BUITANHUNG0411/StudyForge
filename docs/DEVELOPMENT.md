@@ -70,8 +70,6 @@ for fixtures and source-change refusal checks.
 - `backends/opencode.py`: the only AI adapter; fresh tool-free OpenCode sessions
   with NDJSON parsing and no hidden provider fallback.
 - `profiles/coding.md`: the existing subject profile.
-- `assets/mascot/`: preserved sprites and `mascot.json`; `assets/studyforge.svg`
-  is the app icon.
 - `samples/`: sample lesson and golden block list.
 - `tests/fixtures/`: committed recorded responses and lesson inputs.
 - `docs/`: contracts, engineering rules, decisions and current status.
