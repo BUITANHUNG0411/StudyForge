@@ -13,6 +13,7 @@
 | Contracts: block and scene JSON Schemas in `contracts/`, prompt update, and implementation of the required visual failure policy: drop an invalid diagram or scene with a warning and a captioned placeholder instead of failing the run; preserve input/process security failures and mandatory checks on the remaining block list | DONE — independent review PASS at `de107dd` |
 | WebKitGTK/Tauri scene spike: three recorded scenes in SVG/CSS transforms, Tauri v2 + system WebKitGTK/WebKitWebDriver + Playwright Chromium measurements (3 runs each), 20 screenshots, report and proposed decision | DONE — independent review PASS at `2fc0d5d` |
 | CLI adapter interface and detection (OpenCode first) | DONE — independent review PASS at `80db4fb` (`7da63eb` implementation, `80db4fb` review fixes) |
+| Agent instructions consolidation: move universal content rules byte-for-byte to profiles/universal.md with byte-identical prompt test, make AGENTS.md the <=80-line single entry (invariants, tiers, autonomous, commands, layout, rule map), shorten CLAUDE.md to a pointer, stop opencode.json loading CLAUDE.md/docs/rules, and isolate OpenCode generation instructions/global config per docs | IN REVIEW — implemented and offline-tested; awaiting independent review |
 | Local API around the pipeline | TODO |
 | React viewer in a Tauri shell | TODO |
 

@@ -1,6 +1,6 @@
 # Workflow
 
-How coding agents plan, verify and hand off work. Product invariants live in `CLAUDE.md`; technical rules live in the other files in this folder.
+How coding agents plan, verify and hand off work. Product invariants live in `AGENTS.md`; technical rules live in the other files in this folder.
 
 ## Pick a tier first
 
@@ -37,7 +37,7 @@ Loop:
 4. Record results only after the reviewer returns them. On PASS, update docs with the results as returned, commit, and push without force; stop if `main` is behind or diverged.
 5. Finish with one short final report: commits, measurable results, decisions, what was skipped and any risk.
 
-Decision delegation: when you would otherwise ask the maintainer to choose between options, write down the question, the options and the facts that matter (what each option changes, risks, costs, reversibility). Launch a fresh advisor session with only that write-up plus `AGENTS.md`, `CLAUDE.md` and `docs/rules/`. Ask it to pick one option or propose a better one, judged by: follows the rules; safest and most reversible; keeps the product general (not fitted to one lesson, language or subject); stays inside the task scope; least new dependencies. Follow its pick unless it breaks a rule or a hard stop; if you disagree, run one more fresh session with both arguments and follow that verdict. Record every delegated decision in `docs/CHECKPOINT.md` under "Decisions taken without the maintainer": question, chosen option, reason, how to undo it. Keep going.
+Decision delegation: when you would otherwise ask the maintainer to choose between options, write down the question, the options and the facts that matter (what each option changes, risks, costs, reversibility). Launch a fresh advisor session with only that write-up plus `AGENTS.md` and `docs/rules/`. Ask it to pick one option or propose a better one, judged by: follows the rules; safest and most reversible; keeps the product general (not fitted to one lesson, language or subject); stays inside the task scope; least new dependencies. Follow its pick unless it breaks a rule or a hard stop; if you disagree, run one more fresh session with both arguments and follow that verdict. Record every delegated decision in `docs/CHECKPOINT.md` under "Decisions taken without the maintainer": question, chosen option, reason, how to undo it. Keep going.
 
 Hard stops (always ask the maintainer; never delegate):
 
@@ -45,7 +45,7 @@ Hard stops (always ask the maintainer; never delegate):
 - `sudo`, system package installs, or any change outside the repository;
 - downloading or running binaries or libraries from outside the official package managers already approved;
 - deleting data, force-pushing, rewriting history, or pushing when `main` is behind or diverged;
-- changing `CLAUDE.md`'s "## Universal content rules (all subjects)", `docs/rules/`, contract major versions, or scope beyond the task.
+- changing `profiles/universal.md`'s "## Universal content rules (all subjects)", `docs/rules/`, contract major versions, or scope beyond the task.
 
 ## Prompt and content-rule changes
 

@@ -43,7 +43,7 @@ class EvalSamples(unittest.TestCase):
         cfg = stages.effective_config({})
         cfg["backend"]["model"] = None
         docs = {
-            "universal": run.section((ROOT / "CLAUDE.md").read_text(encoding="utf-8"),
+            "universal": run.section((ROOT / "profiles" / "universal.md").read_text(encoding="utf-8"),
                                      "Universal content rules (all subjects)"),
             "profile": stages.load_profile("coding"),
             "scene_vocabulary": stages.load_scene_profile("coding"),

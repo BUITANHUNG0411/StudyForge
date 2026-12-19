@@ -300,9 +300,11 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout, log
     `cancel`, when given, is an event with `is_set()` or a zero-argument callable.
     `on_start`, when given, is called once the provider process is launched."""
     global _requests
-    cmd = [_executable(), "run", "--model", model, "--agent", "studyforge",
+    cmd = [_executable(), "--standalone", "run", "--model", model, "--agent", "studyforge",
            "--title", SESSION_TITLE, "--archived", "--format", "json"]
-    env = {**os.environ, "NO_COLOR": "1", "OPENCODE_PRINT_LOGS": "0"}
+    env = {**os.environ, "NO_COLOR": "1", "OPENCODE_PRINT_LOGS": "0",
+           "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT": "1",
+           "OPENCODE_DISABLE_CLAUDE_CODE": "1"}
     started = time.monotonic()
     with tempfile.TemporaryDirectory() as cwd:  # neutral project dir, no real files
         (Path(cwd) / "opencode.json").write_text(json.dumps(_sandbox_config(model)), encoding="utf-8")

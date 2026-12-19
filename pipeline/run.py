@@ -12,6 +12,11 @@ def section(text, heading):
     m = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     return m.group(1).strip()
 
+
+def universal_rules():
+    return section((ROOT / "profiles" / "universal.md").read_text(encoding="utf-8"),
+                   "Universal content rules (all subjects)")
+
 def main(md_path, on_event=None, *, output_root=None, adapter=None, model=None):
     """Return a blocks.json path for a file, or ordered paths for a folder.
 
@@ -409,7 +414,7 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     profile_name = stages.select_profile(lesson)
     scene_profile = stages.load_scene_profile(profile_name)
     profile_rules = stages.load_profile_rules(profile_name)
-    docs = {"universal": section((ROOT / "CLAUDE.md").read_text(), "Universal content rules (all subjects)"),
+    docs = {"universal": universal_rules(),
             "profile": stages.load_profile(profile_name),
             "scene_vocabulary": scene_profile}
     change_stage("stage1")

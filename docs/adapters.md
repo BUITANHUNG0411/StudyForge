@@ -43,6 +43,54 @@ permissions and pins `small_model`. `opencode --version` reports the version;
 value; model metadata and context limits come from OpenCode's local
 `~/.cache/opencode/models.json`. It is the only shipping adapter.
 
+
+## OpenCode generation isolation (December 2026)
+
+Checked only against the current official OpenCode documentation (Config,
+Instructions, Migrate from V1, CLI) and installed `opencode --help` (v2.5.1);
+no live requests or other CLI probing were performed.
+
+The generation session in `backends/opencode.py` can load user-global inputs
+from the CLI's documented discovery paths:
+
+- **Global instructions:** `Instructions` says OpenCode loads the global
+  `~/.config/opencode/AGENTS.md` followed by project/upward `AGENTS.md` files.
+  In a directory without `AGENTS.md`, OpenCode reads `CLAUDE.md`; without a
+  global `~/.config/opencode/AGENTS.md`, it reads `~/.claude/CLAUDE.md`.
+- **Global config:** `Config`/`Migrate from V1` say OpenCode merges the global
+  `~/.config/opencode/opencode.json(c)` with project config, and system
+  `/etc/opencode/opencode.json(c)` (plus platform managed settings/policies)
+  overrides lower layers. `opencode --help` lists no flag to skip global config.
+
+`backends/opencode.py` now isolates what documented settings allow:
+
+- The child environment sets `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1` and
+  `OPENCODE_DISABLE_CLAUDE_CODE=1`. `Instructions` documents the first as
+  skipping every `CLAUDE.md` (including the `~/.claude/CLAUDE.md` fallback) and
+  the second as also skipping `.claude` skills; `Migrate from V1` confirms both
+  skip every `CLAUDE.md`.
+- The fixed command includes `opencode --standalone` (documented in
+  `opencode --help` as a private server instead of the shared background
+  service). The docs say the server reads these variables when it starts and
+  that the background service needs `opencode service set env` plus a restart;
+  the private server inherits the generation environment directly.
+- `tests/test_agent_instructions.py` asserts the subprocess environment sets
+  both disabling variables and that the command uses `--standalone`.
+
+What cannot be disabled with documented OpenCode settings (recorded risk):
+
+- The global `~/.config/opencode/AGENTS.md` is always loaded; the docs
+  explicitly say `OPENCODE_DISABLE_PROJECT_CONFIG=1` skips project `AGENTS.md`
+  discovery **without disabling the global file**. No documented environment
+  variable or `opencode --help` flag disables the global AGENTS file.
+- Global config `~/.config/opencode/opencode.json(c)`, system
+  `/etc/opencode/opencode.json(c)`, and platform managed settings/policies are
+  always merged. The current docs list no variable and `opencode --help` shows
+  no flag to disable them; they can contribute instructions arrays, agents,
+  plugins, MCP servers and provider settings. The project `opencode.json` in
+  the neutral temporary directory remains the sandbox config for the run but
+  cannot remove non-conflicting global values.
+
 ### Claude Code — supported with limits
 
 Installed help and the official CLI/headless docs confirm a single

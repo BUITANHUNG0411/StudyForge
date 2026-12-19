@@ -35,7 +35,7 @@ login, model configuration and a sample lesson:
 The test modules cover backend isolation and usage, pipeline
 events, input loading and safety, integration, saved-response revalidation,
 recorded-response replay and validation. Tests are offline/mocked-provider;
-they do not send live AI requests. The full suite currently contains 150 tests.
+they do not send live AI requests. The full suite currently contains 154 tests.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -86,7 +86,7 @@ for fixtures and source-change refusal checks.
 ## Runtime and artifacts
 
 Stage 1 assembles the versioned master prompt deterministically from fixed
-layers, including the universal content rules in `CLAUDE.md`.
+layers, including the universal content rules in `profiles/universal.md`.
 The leak check prevents lesson content from entering that prompt. Stage 2
 uses the configured model in a fresh, tool-free OpenCode session. The default
 is one generation request with no automatic retries or model fallback.
@@ -122,7 +122,9 @@ large-lesson splitting, caching, additional profiles, a local API and the new
 UI remain future work. Lessons exceeding the estimated context budget stop
 before generation. No UI or packaging is provided by this checkout.
 
-- [CLAUDE.md](../CLAUDE.md): product invariants and universal content rules.
+- [AGENTS.md](../AGENTS.md): single coding-agent entry point (product invariants, commands, layout, rule map).
+- [profiles/universal.md](../profiles/universal.md): runtime universal content rules parsed into the master prompt.
+- [CLAUDE.md](../CLAUDE.md): short pointer to `AGENTS.md` for Claude Code users.
 - [AGENTS.md](../AGENTS.md): development workflow and boundaries.
 - [flow.md](flow.md), [input.md](input.md), [schema.md](schema.md): pipeline contracts.
 - [decisions.md](decisions.md): product decisions.

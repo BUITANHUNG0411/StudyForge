@@ -13,7 +13,7 @@ SUBJECT_TERMS = (
 
 
 def universal_rules():
-    text = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    text = (ROOT / "profiles" / "universal.md").read_text(encoding="utf-8")
     match = re.search(r"^## Universal content rules \(all subjects\)\n(.*?)(?=^## |\Z)",
                       text, re.M | re.S)
     if match is None:
