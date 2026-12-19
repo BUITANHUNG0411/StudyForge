@@ -7,7 +7,7 @@
 - Prompt v16 requires a scene for clearly described ordered processes/structures with at least three steps and named participants, includes a short core-only worked example and scene-over-reference precedence, derives summary thresholds from `config.toml`, and enforces caption provenance; entity labels/values and technical tokens keep strict source matching while optional relation labels and captions may use ordinary lesson-language words with AI provenance. Scene drop warnings log every validation error.
 - Command semantics live in `profiles/coding.rules.v1.json` (command words, silent-on-success commands and gcc-family flags), loaded through `stages.load_profile_rules` by the selected profile; subject-agnostic prompt layers contain no toolchain examples or hardcoded silent command lists.
 - Explicit `stages.select_profile` selection (coding is the only shipped profile) loads the Markdown profile, scene vocabulary and profile rules; stages reject missing artifacts. Revalidation reads the recorded `scene_vocabulary` layer, warning only when an older run lacks it. Terminal validation no longer guesses expected-error prose: missing empty-output state defaults to `unknown`, and `known_empty` is gated by selected-profile silent rules (accepted limitation in `docs/BACKLOG.md`).
-- Evaluation samples under `samples/eval/` (six lessons with one-line expected-outcome notes) pass offline loading and leak checks; no live pass has been run.
+- Evaluation samples under `samples/eval/` (six lessons with one-line expected-outcome notes) passed a live prompt-v16 pass as six separate commands (six requests total).
 - Invalid visuals become captioned placeholders; missing source ancestors are restored with stable IDs and warnings, in generation and saved-response revalidation.
 - No API, viewer, drawing/layout or shell implementation in this task.
 
@@ -29,9 +29,19 @@
 - The model attempted a 4-step sequence scene with core and coding kinds, but it was dropped (`label absent from source or contains markup`; relation labels and first step caption also had non-source wording) and replaced by a placeholder. The embedded SVG diagram remained intact; no usable-image diagram was degraded for caption provenance.
 - The recorded scene from this run is now kept offline by the aligned prompt-v15 validator (`tests/fixtures/vi_gpio_v14_live/attempt0.raw.txt`); no live prompt-v15 run has been performed.
 
+## Latest live evaluation pass (prompt v16, 6 separate commands)
+
+- All six runs completed with 1 request, 0 fix rounds, no validation errors and reported cost 0.0/actual model unreported:
+  - `01-pure-theory.md`: 3 source blocks, tokens 17,296/250/234/768, no scenes/summaries/warnings — matches no-scene/no-summary expectation.
+  - `02-python-web.md`: 10 source blocks (3 code), tokens 17,960/530/209/256, no scenes/summaries/warnings — matches.
+  - `03-git-linux.md`: 12 source blocks, tokens 17,435/1,516/6,610/768, summaries 0/0, no kept scenes; 1 dropped scene (`scene schema rejected`: raw scene missing required `kind`) replaced by placeholder; warning logged. Expected-error `cp` kept its source error text (`cp: cannot stat ...`) with no `known_empty` label. Final no-scene outcome matches; no summaries match.
+  - `04-maths-formulas.md`: 13 blocks (12 source + 1 summary), tokens 18,104/1,431/2,543/256, summaries kept 1/dropped 0; scene dropped (`command-like caption must be verbatim from source`, triggered by a minus sign in the formula caption) and placeholder used. Summary/no-extra-summary matches; scene expectation fails due validator false positive.
+  - `05-very-short-note.md`: 2 source blocks, tokens 17,216/139/306/768, no scenes/summaries/warnings — matches.
+  - `06-long-lab.md`: 9 blocks (8 source + 1 summary) plus kept 6-step `scene-procedure`, tokens 18,384/1,494/5,953/0, summaries kept 1/dropped 0; warning restored missing parent heading `Procedure` (`sf-heading-2`) after the chapter summary note, so summary precedes its heading. Scene/summary outcomes match; heading restoration ordering needs attention.
+
 ## Next task / open blockers
 
-- No remaining generality-fix implementation blocker. One live pass over `samples/eval/` is proposed for explicit user approval as six separate per-lesson commands (expected 6 requests total, not folder mode); none has been run.
-- Accepted limitation: expected-error terminal prose is no longer inferred; `samples/eval/03-git-linux.md` includes an expected-error `cp` command to watch for wrong `known_empty` labels (`docs/BACKLOG.md`).
+- Prompt/validator findings from the eval pass remain unfixed by scope: math minus sign misclassified as command-like caption flag; scene schema rejection warning hides specific missing field; restored parent heading can land after the chapter summary note.
+- Accepted limitation: expected-error terminal prose is no longer inferred (`docs/BACKLOG.md`); the expected-error `cp` in `03-git-linux.md` was correctly kept as source error output, not `known_empty`.
 - Broader multi-subject live quality and provider billing acceptance remain unverified.
 - WebKitGTK spike, API and viewer work remain separate tasks.
