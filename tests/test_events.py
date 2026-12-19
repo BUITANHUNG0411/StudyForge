@@ -105,7 +105,7 @@ class FixtureStepEvents(unittest.TestCase):
 
         prompt_event = by_step["prompt"]
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
-        self.assertEqual(prompt_event["prompt_version"], "13")
+        self.assertEqual(prompt_event["prompt_version"], "14")
         self.assertEqual(prompt_event["chars"], len(master))
         self.assertEqual(prompt_event["layers"],
                          ["teaching", "editorial", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding"])
@@ -124,9 +124,11 @@ class FixtureStepEvents(unittest.TestCase):
 
         validate = by_step["validate"]
         self.assertEqual(validate["block_count"], 16)
-        self.assertEqual(len(validate["warnings"]), 7)
+        self.assertEqual(len(validate["warnings"]), 8)
         self.assertIn("diagram block 'tikz-sodotrinhtu': legacy tikz converted to reference placeholder",
                       validate["warnings"])
+        self.assertTrue(any("img-board" in w and "source diagram caption must be an exact source sentence" in w
+                            for w in validate["warnings"]))
         self.assertEqual(validate["summaries_kept"], 0)
         self.assertEqual(validate["summaries_dropped"], 6)
         self.assertEqual(validate["output_states"], {"known_empty": 0, "unknown": 1})
@@ -149,7 +151,7 @@ class FixtureStepEvents(unittest.TestCase):
 
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
         self.assertEqual(by_step["prompt"]["chars"], len(master))
-        self.assertEqual(by_step["prompt"]["prompt_version"], "13")
+        self.assertEqual(by_step["prompt"]["prompt_version"], "14")
         self.assertEqual(by_step["generate"]["tokens"], fixture_summary["tokens"])
 
         validate = by_step["validate"]

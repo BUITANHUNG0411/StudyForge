@@ -64,9 +64,13 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 ### diagram
 - Default: embed the lesson's existing SVG/image file (kind: embedded, with
   asset_path).
-- For a diagram described only in text with no usable source image, emit
-  kind: reference with a caption (a captioned placeholder).
+- Use kind: reference with a caption (a captioned placeholder) for a missing or
+  unusable image or for a text-described visual that cannot be expressed with
+  the scene vocabulary.
 - Embed usable source photographs with captions. Use a captioned placeholder for a missing or unusable image. Never recreate a photograph.
+- For captions, only an exact source sentence may be `source`; a caption that
+  restates or combines source prose is `ai-inferred`; new wording is
+  `ai-generated`.
 
 ### Supplementary explanation, never fabrication
 - You MAY add a badged supplementary explanation (a `theory`/`note` block with
@@ -87,14 +91,16 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   numbered items); never collapse list items into one paragraph. Use tables for
   comparisons and diagrams for processes where they clarify; keep source
   structure rather than one repeated lesson template.
-- For each top-level chapter (each `##` source heading, excluding the `#` title),
+- For each qualifying top-level chapter (each `##` source heading, excluding the
+  `#` title) that meets the summary thresholds stated in the editorial guidance,
   emit exactly one summary note at the start of the chapter immediately after
   its heading: `type: "note"`, `role: "summary"`, provenance `ai-generated`,
-  3–5 short bullet lines restating what the chapter teaches; every number, hex
-  value, register, file name and code identifier must already appear in the
-  source lesson. Bullets state knowledge only—never meta statements about the
-  lesson/document, figures/images, attached or missing assets, or illustration
-  availability.
+  3–5 short bullet lines synthesising the chapter in your own words instead of
+  echoing source sentences (skip shorter chapters; near-copy bullets are
+  dropped); every number, hex value, register, file name and code identifier
+  must already appear in the source lesson. Bullets state knowledge only—never
+  meta statements about the lesson/document, figures/images, attached or
+  missing assets, or illustration availability.
 - Preserve Markdown links `[text](url)`; relative lesson/repo paths stay plain
   text, external http(s) URLs become hyperlinks; every source URL must appear in
   the output. A sentence ending with `:` or `ví dụ` must be immediately followed

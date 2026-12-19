@@ -96,6 +96,8 @@ class TextExtraction(unittest.TestCase):
         self.assertEqual(result['requested_model'], 'opencode-go/deepseek-v4.1-flash')
         self.assertIsNone(result['actual_model'])
         self.assertIsNone(result['auxiliary_requests'])
+        self.assertIsNone(result['cost'])
+        self.assertFalse(result['cost_reported'])
         self.assertEqual(result['text'], 'ok')
 
     def test_sandbox_config_pins_title_model_and_tools(self):
@@ -131,6 +133,30 @@ class TextExtraction(unittest.TestCase):
         self.assertIsNone(unknown["tokens"])
         self.assertIsNone(unknown["cost"])
         self.assertFalse(unknown["usage_reported"])
+
+    def test_recorded_response_without_cost_keeps_cost_unknown(self):
+        from pipeline import run
+        stream = "\n".join([
+            json.dumps({"type": "step_start", "sessionID": "ses_recorded",
+                        "part": {"type": "step-start", "sessionID": "ses_recorded"}}),
+            _text_event("ok"),
+            json.dumps({"type": "step_finish", "sessionID": "ses_recorded",
+                        "part": {"type": "step-finish", "sessionID": "ses_recorded",
+                                 "modelID": "deepseek-v4.1-flash", "providerID": "opencode-go",
+                                 "reason": "stop",
+                                 "tokens": {"input": 12, "output": 3, "reasoning": 1,
+                                            "cache": {"read": 2, "write": 0}}}}),
+        ])
+        parsed = opencode._parse_stream(stream)
+        self.assertEqual(parsed["tokens"], {"input": 12, "output": 3, "reasoning": 1,
+                                            "cache_read": 2, "cache_write": 0})
+        self.assertTrue(parsed["usage_reported"])
+        self.assertIsNone(parsed["cost"])
+        self.assertFalse(parsed["cost_reported"])
+        usage = run._aggregate_usage([parsed], "opencode-go/deepseek-v4.1-flash")
+        self.assertIsNone(usage["reported_cost"])
+        self.assertFalse(usage["cost_reported"])
+        self.assertTrue(usage["tokens_reported"])
 
 
 def _text_event(text):

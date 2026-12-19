@@ -10,6 +10,7 @@ PROVENANCE = contracts.enum("theory", "provenance")
 KINDS = contracts.enum("diagram", "kind")
 OUTPUT_STATES = contracts.enum("terminal", "output_state")
 NOTE_ROLES = {contracts.load("blocks.v2.schema.json")["$defs"]["note"]["properties"]["role"]["const"]}
+SUMMARY_MIN_SUBSECTIONS = 2
 # Content guidance is stored alongside the structural contract.
 SCHEMA_TEXT = contracts.load("blocks.v2.schema.json")["description"]
 
@@ -69,6 +70,48 @@ def _plain_for_match(text):
     text = re.sub(r"\*([^*]+)\*", r"\1", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def exact_source_sentence(text, source_texts):
+    """True when text equals one exact source sentence/line/alt text, with
+    Markdown markup removed; combining or restating prose does not count."""
+    if not isinstance(text, str):
+        return False
+    target = re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip()
+    if not target:
+        return False
+    sources = source_texts.values() if isinstance(source_texts, dict) else source_texts or ()
+    for source in sources:
+        if not isinstance(source, str):
+            continue
+        source = unicodedata.normalize("NFC", source)
+        for alt in re.findall(r"!\[([^\]]*)\]\([^)]*\)", source):
+            if _plain_for_match(alt) == target:
+                return True
+        in_fence, fence = False, None
+        for raw in source.splitlines():
+            stripped = raw.strip()
+            mf = re.match(r"^(`{3,}|~{3,})", stripped)
+            if mf:
+                marker = mf.group(1)
+                if not in_fence:
+                    in_fence, fence = True, marker
+                elif marker[0] == fence[0] and len(marker) >= len(fence):
+                    in_fence, fence = False, None
+                continue
+            if in_fence or not stripped:
+                continue
+            if stripped.startswith("|"):
+                for cell in stripped.strip("|").split("|"):
+                    if _plain_for_match(cell.strip()) == target:
+                        return True
+                continue
+            cleaned = re.sub(r"^(?:#{1,6}\s+|>\s*|[-*•]\s+|\d+[.)]\s+)", "", stripped)
+            cleaned = _plain_for_match(cleaned)
+            for part in re.split(r"(?<=[.!?…])\s+", cleaned):
+                if part.strip() == target:
+                    return True
+    return False
 
 
 def _source_technical_tokens(sources):
@@ -527,10 +570,10 @@ def sanitize_summaries(blocks, md_text, source_texts=None, *,
             warnings.append(f"summary block {block.get('id')!r} dropped: {reason}")
             continue
         info = stats.get(current, {"words": 0, "subsections": 0})
-        if info["words"] < min_source_words and info["subsections"] < 2:
+        if info["words"] < min_source_words and info["subsections"] < SUMMARY_MIN_SUBSECTIONS:
             reason = (f"chapter {chapters[current]!r} has only {info['words']} source words "
                       f"and {info['subsections']} subsections (needs {min_source_words} words "
-                      f"or 2 subsections)")
+                      f"or {SUMMARY_MIN_SUBSECTIONS} subsections)")
             warnings.append(f"summary block {block.get('id')!r} dropped: {reason}")
             continue
         kept, dropped = [], []
@@ -818,6 +861,8 @@ def validate(blocks, lesson_dir, source_texts, warnings=None):
             n = len(b["header"])
             if any(len(r) != n for r in b["rows"]): errs.append(f"{w}: row length differs from header length")
         if t == "diagram":
+            if b.get("provenance") == "source" and not exact_source_sentence(b.get("caption"), source_texts):
+                errs.append(f"{w}: source diagram caption must be an exact source sentence")
             k = b.get("kind")
             if not isinstance(k, str) or k not in KINDS: errs.append(f"{w}: invalid diagram kind {k!r}")
             elif k == "embedded":

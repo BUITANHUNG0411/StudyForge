@@ -27,12 +27,13 @@ def appears(value: str, sources: tuple[str, ...]) -> bool:
 def caption_errors(text: str, provenance: str, sources: tuple[str, ...]) -> list[str]:
     if not visuals.plain_text(text):
         return ['caption markup/control characters rejected']
-    if appears(text, sources):
+    exact = schema.exact_source_sentence(text, sources)
+    if provenance == 'source':
+        return [] if exact else ['source caption must be an exact source sentence']
+    if exact:
         return []
-    if provenance != 'ai-generated':
-        return ['non-verbatim caption requires ai-generated provenance']
-    # Conservatively require generated wording to use source vocabulary too. This
-    # checks all lexical tokens, not just a partial register/filename allowlist.
+    # Restatements/combinations of source prose remain source-traceable; accept
+    # ai-inferred or ai-generated only with source vocabulary.
     for token in TOKEN.findall(text):
         token = token.rstrip('.:')
         if token and not appears(token, sources):

@@ -68,6 +68,19 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(self.errors(valid), [])
         valid['provenance'] = 'ai-inferred'
         self.assertTrue(self.errors(valid))
+        inferred = copy.deepcopy(self.scene)
+        inferred['steps'][0].update(caption='Data becomes 0x2468ACE0.', provenance='ai-inferred')
+        self.assertEqual(self.errors(inferred), [])
+        bad_source = copy.deepcopy(self.scene)
+        bad_source['steps'][0].update(caption='Data becomes 0x2468ACE0.', provenance='source')
+        self.assertTrue(any('source caption must be an exact source sentence' in e
+                            for e in self.errors(bad_source)))
+        self.assertEqual(scenes.caption_errors(
+            'Data starts as 0xDEADBEEF, then becomes 0x2468ACE0.', 'source', (scenes.normalized(SOURCE),)), [])
+        self.assertEqual(scenes.caption_errors(
+            'Data becomes 0x2468ACE0.', 'ai-inferred', (scenes.normalized(SOURCE),)), [])
+        self.assertTrue(scenes.caption_errors(
+            'Data becomes 0x2468ACE0.', 'source', (scenes.normalized(SOURCE),)))
         for part in ('scene', 'entity', 'relation', 'step'):
             invalid = copy.deepcopy(self.scene)
             item = invalid if part == 'scene' else invalid[{'entity': 'entities', 'relation': 'relations', 'step': 'steps'}[part]][0]
@@ -174,7 +187,7 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(relation_profile, {
             'reads': 'uses', 'writes': 'flows_to', 'invokes': 'uses',
             'copies_to': 'transforms', 'maps_to': 'flows_to'})
-        self.assertEqual(stages.PROMPT_VERSION, '13')
+        self.assertEqual(stages.PROMPT_VERSION, '14')
         prompt = contracts.scene_prompt(self.limits, profile)
         self.assertTrue(all(k in prompt for k in contracts.CORE_ENTITY_KINDS | contracts.CORE_RELATION_KINDS))
         self.assertIn('file:item', prompt)
@@ -214,8 +227,8 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(self.errors(register_scene), [])
         self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic))
 
-    def test_prompt_v13_contract_is_compact_and_deterministic(self):
-        self.assertEqual(stages.PROMPT_VERSION, '13')
+    def test_prompt_v14_contract_is_compact_and_deterministic(self):
+        self.assertEqual(stages.PROMPT_VERSION, '14')
         cfg = stages.effective_config({})
         section = contracts.scene_prompt(cfg['scene'], stages.load_scene_profile('coding'))
         self.assertLess(len(section), 3500)
@@ -229,3 +242,29 @@ class SceneValidation(unittest.TestCase):
         for value in (0, -1, True, '10'):
             with self.assertRaises(ValueError):
                 stages.effective_config({'scene': {'max_steps_per_scene': value}})
+
+    def test_v14_scene_trigger_example_precedence_and_leak_check(self):
+        cfg = stages.effective_config({})
+        cfg['backend']['model'] = None
+        profile = stages.load_scene_profile('coding')
+        prompt = contracts.scene_prompt(cfg['scene'], profile)
+        self.assertIn('at least three steps and named participants', prompt)
+        self.assertIn('MUST emit a scene', prompt)
+        self.assertIn('Emit no scene when the lesson does not describe the process clearly', prompt)
+        self.assertIn('A process described only in text becomes a scene, not a reference diagram', prompt)
+        self.assertIn('cannot be expressed with the vocabulary', prompt)
+        self.assertIn('An exact source sentence may use provenance source', prompt)
+        self.assertIn('restates or combines source prose is ai-inferred', prompt)
+        self.assertIn(contracts.SCENE_EXAMPLE, prompt)
+        example = json.loads(contracts.SCENE_EXAMPLE)
+        self.assertEqual(contracts.errors(example, 'scene.v1.schema.json'), [])
+        self.assertLessEqual({e['kind'] for e in example['entities']}, contracts.CORE_ENTITY_KINDS)
+        self.assertLessEqual({r['kind'] for r in example['relations']}, contracts.CORE_RELATION_KINDS)
+        self.assertIn('feature merges into main', contracts.SCENE_EXAMPLE.lower())
+        docs = {'universal': 'U', 'profile': 'P', 'scene_vocabulary': profile}
+        root = Path(__file__).resolve().parents[1]
+        for path in (root / 'samples/vi-gpio/lesson.md',
+                     root / 'tests/fixtures/startup_v9_live/lesson/BAI_04_STARTUP.md'):
+            with self.subTest(path=path.name):
+                source = path.read_text(encoding='utf-8')
+                stages.stage1(source, Path('.'), {'lesson.md': source}, cfg, docs, lambda *_: None)

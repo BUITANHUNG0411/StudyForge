@@ -28,7 +28,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "13")
+        self.assertEqual(stages.PROMPT_VERSION, "14")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
@@ -156,12 +156,17 @@ class ReplayV8ViGpioFixture(unittest.TestCase):
         blocks, warnings = schema.normalize_lesson_blocks(
             blocks, md, self.lesson.sources,
             min_summary_words=flow["summary_min_source_words"],
-            summary_copy_overlap=flow["summary_copy_overlap"])
+            summary_copy_overlap=flow["summary_copy_overlap"],
+            lesson_dir=self.fixture / "lesson", cfg=self.cfg)
         self.assertEqual([b["id"] for b in blocks if b.get("role") == "summary"], [])
         self.assertEqual(len(blocks), 16)
-        self.assertEqual(len(warnings), 7)
+        self.assertEqual(len(warnings), 8)
         self.assertIn("diagram block 'tikz-sodotrinhtu': legacy tikz converted to reference placeholder",
                       warnings)
+        self.assertTrue(any("img-board" in w and "source diagram caption must be an exact source sentence" in w
+                            for w in warnings))
+        self.assertEqual(next(b for b in blocks if b["id"] == "img-board")["caption"],
+                         "Không thể hiển thị hình minh họa.")
         summary_warnings = [w for w in warnings if "summary block" in w]
         self.assertEqual(len(summary_warnings), 6)
         self.assertTrue(all("dropped" in w for w in summary_warnings))

@@ -90,8 +90,8 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual(again, clean)
         self.assertEqual(warnings, [])
 
-    def test_v13_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "13")
+    def test_v14_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "14")
         self.assertEqual(schema.KINDS, {"embedded", "reference"})
         self.assertNotIn("tikz", schema.SCHEMA_TEXT.lower())
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
@@ -133,6 +133,20 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual(cfg["flow"]["summary_copy_overlap"], 0.70)
         master_text = (Path(__file__).resolve().parents[1] / "pipeline" / "stages.py").read_text()
         self.assertNotIn("prose_ratio_max", master_text)
+
+    def test_v14_prompt_uses_config_summary_thresholds_and_own_words(self):
+        coding = stages.load_scene_profile("coding")
+        cfg = stages.effective_config({})
+        master = stages.master_prompt("U", "P", cfg, coding)
+        self.assertIn(f"at least {cfg['flow']['summary_min_source_words']} source words", master)
+        self.assertIn(f"at least {schema.SUMMARY_MIN_SUBSECTIONS} subsections", master)
+        self.assertIn("Write a chapter summary note ONLY for a top-level chapter", master)
+        self.assertIn("Synthesise the summary in your own words", master)
+        self.assertIn("near-copy bullets are dropped", master)
+        custom = stages.effective_config({"flow": {"summary_min_source_words": 175}})
+        custom_master = stages.master_prompt("U", "P", custom, coding)
+        self.assertIn("at least 175 source words", custom_master)
+        self.assertNotIn("150 source words", custom_master)
 
 
 class SanitizeBlocks(unittest.TestCase):

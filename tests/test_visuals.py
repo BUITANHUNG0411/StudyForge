@@ -84,3 +84,31 @@ class VisualFailures(unittest.TestCase):
                 self.assertTrue(any('scene[0] dropped' in w for w in summary['warnings']))
                 self.assertIn('captioned placeholder inserted', (p.parent / 'logs/run.log').read_text())
             self.assertEqual(json.loads((replay.parent / 'summary.json').read_text())['pipeline_requests'], 0)
+
+    def test_diagram_caption_provenance_distinguishes_exact_source_sentence(self):
+        source = 'Alpha beta gamma delta.'
+        def check(provenance, caption):
+            doc = self.document()
+            doc['blocks'] = [{'id': 'b', 'type': 'theory', 'text': source, 'provenance': 'source'}]
+            doc['scenes'] = []
+            doc['blocks'].append({'id': 'd', 'type': 'diagram', 'kind': 'reference',
+                                  'caption': caption, 'provenance': provenance})
+            out = {}
+            _, errors, warnings, _ = stages.validate_response(
+                response(doc), source, '.', {'lesson.md': source}, {}, document_out=out,
+                scene_profile=stages.load_scene_profile('coding'))
+            return out, errors, warnings
+        out, errors, warnings = check('source', source)
+        self.assertEqual(errors, [])
+        self.assertEqual(out['blocks'][-1]['caption'], source)
+        self.assertEqual(out['blocks'][-1]['provenance'], 'source')
+        out, errors, warnings = check('source', 'Alpha gamma.')
+        self.assertEqual(errors, [])
+        self.assertEqual(out['blocks'][-1]['caption'], 'Illustration unavailable.')
+        self.assertEqual(out['blocks'][-1]['provenance'], 'ai-generated')
+        self.assertTrue(any('source diagram caption must be an exact source sentence' in w
+                            for w in warnings))
+        out, errors, warnings = check('ai-inferred', 'Alpha gamma.')
+        self.assertEqual(errors, [])
+        self.assertEqual(out['blocks'][-1]['caption'], 'Alpha gamma.')
+        self.assertFalse(any('source diagram caption' in w for w in warnings))
