@@ -73,12 +73,17 @@ def scene_errors(scene: Any, index: int = 0) -> list[str]:
         path = f'scenes[{index}]'
         for part in error.absolute_path:
             path += f'[{part}]' if isinstance(part, int) else f'.{part}'
-        message = error.message
-        rendered = repr(error.instance)
-        if len(rendered) > 2 and rendered in message:
-            message = message.replace(rendered, '<invalid value>')
+        if error.validator == 'additionalProperties':
+            message = 'Additional properties are not allowed'
+        elif error.validator == 'propertyNames':
+            message = 'Property name is invalid'
+        else:
+            message = error.message
+            rendered = repr(error.instance)
+            if len(rendered) > 2 and rendered in message:
+                message = message.replace(rendered, '<invalid value>')
         found.append(f'{message} at {path}')
-    return found
+    return list(dict.fromkeys(found))
 
 
 def version(document: Any) -> int:

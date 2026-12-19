@@ -56,6 +56,17 @@ class RecordedEvalRegressions(unittest.TestCase):
         self.assertIn("'kind' is a required property at scenes[0]", warning)
         self.assertIn("'caption' is a required property at scenes[0]", warning)
 
+    def test_schema_unknown_property_key_is_not_echoed_in_warning(self):
+        doc = schema.parse_document(recorded("03-git-linux.attempt0.raw.txt"))
+        secret_key = "<svg onload=alert(1)> C:\\Users\\Alice\\notes.txt"
+        doc["scenes"][0][secret_key] = "leak"
+        broken = "<<<BLOCKS" + json.dumps(doc, ensure_ascii=False) + "BLOCKS>>>"
+        _out, warnings, _blocks = self.validate_recorded(broken, "03-git-linux.md")
+        warning = next(w for w in warnings if "scene[0] dropped" in w)
+        self.assertIn("Additional properties are not allowed at scenes[0]", warning)
+        self.assertNotIn(secret_key, warning)
+        self.assertNotIn("svg onload", warning)
+
     def test_recorded_06_restored_chapter_heading_precedes_summary(self):
         out, warnings, _blocks = self.validate_recorded(
             recorded("06-long-lab.attempt0.raw.txt"), "06-long-lab.md")
