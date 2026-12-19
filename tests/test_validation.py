@@ -90,8 +90,8 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual(again, clean)
         self.assertEqual(warnings, [])
 
-    def test_v12_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "12")
+    def test_v13_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "13")
         self.assertEqual(schema.KINDS, {"embedded", "reference"})
         self.assertNotIn("tikz", schema.SCHEMA_TEXT.lower())
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
@@ -111,7 +111,7 @@ class HeadingSchema(unittest.TestCase):
         self.assertIn("3–5 short bullet", schema.SCHEMA_TEXT)
         self.assertIn("one item per line", schema.SCHEMA_TEXT)
         self.assertIn("dangling lead-in", schema.SCHEMA_TEXT)
-        master = stages.master_prompt("U", "P")
+        master = stages.master_prompt("U", "P", scene_profile=stages.load_scene_profile("coding"))
         self.assertIn("Teach clearly", master)
         self.assertIn("no redundant repetition", master)
         self.assertIn("no syntax narration", master)
@@ -336,7 +336,7 @@ class Retry(unittest.TestCase):
             try:
                 # rounds=3 exercises the optional user-initiated correction loop;
                 # the default (0) is a single request with no live retries.
-                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, rounds=3)
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, rounds=3, scene_profile=stages.load_scene_profile("coding"))
             except RuntimeError as e:
                 return calls, str(e)
         return calls, None
@@ -413,7 +413,7 @@ class Review2(unittest.TestCase):
             return {"text": "no blocks %d" % len(seen), "session_id": "s%d" % len(seen), "context_window": 1}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(stages.backend, "run", fake):
             with self.assertRaises(RuntimeError):
-                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print)
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, scene_profile=stages.load_scene_profile("coding"))
         self.assertTrue(seen and all(t == "" for t in seen))
 
     def test_failure_artifacts_redacted(self):
@@ -421,7 +421,7 @@ class Review2(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(stages.backend, "run",
                 lambda m, **k: {"text": reply, "session_id": "x%d" % len(m), "context_window": 1}):
             with self.assertRaises(RuntimeError) as cm:
-                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print)
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, scene_profile=stages.load_scene_profile("coding"))
             self.assertNotIn("sk-abcdefgh12345", str(cm.exception))
             for f in Path(d).iterdir():
                 self.assertNotIn("sk-abcdefgh12345", f.read_text())

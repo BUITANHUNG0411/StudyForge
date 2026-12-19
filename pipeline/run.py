@@ -395,9 +395,10 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     lesson_dir = _stage_assets(lesson, out)
     for warning in warnings:
         log("WARNING: " + warning)
-    scene_profile = stages.load_scene_profile("coding")
+    profile_name = stages.select_profile(lesson)
+    scene_profile = stages.load_scene_profile(profile_name)
     docs = {"universal": section((ROOT / "CLAUDE.md").read_text(), "Universal content rules (all subjects)"),
-            "profile": (ROOT / "profiles" / "coding.md").read_text(),
+            "profile": stages.load_profile(profile_name),
             "scene_vocabulary": scene_profile}
     change_stage("stage1")
     steps.start("prompt")
@@ -414,7 +415,7 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     steps.finish("prompt",
                  prompt_version=s1.get("prompt_version", stages.PROMPT_VERSION),
                  chars=len(master),
-                 layers=list(s1.get("layers", stages.PROMPT_LAYERS)))
+                 layers=list(s1.get("layers", stages.prompt_layers(profile_name, scene_profile))))
     change_stage("stage2")
     model = cfg.get("backend", {}).get("model")
     blocks, rounds, _last = stages.stage2_and_gate(
@@ -429,6 +430,7 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
 
 
 _UNVERIFIED_SOURCE_WARNING = "source could not be verified as unchanged (old run has no source hash)"
+_SCENE_PROFILE_FALLBACK = "old run has no recorded scene profile; using coding"
 _SOURCE_HASH_MISMATCH = ("Bài học nguồn đã thay đổi so với lần rèn trước (mã băm khác); "
                          "không thể kiểm tra lại phản hồi cũ. Hãy viết lại bằng AI.")
 _SOURCE_MISSING = ("Không tìm thấy tệp bài học nguồn còn tồn tại để kiểm tra lại. "
@@ -546,6 +548,14 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 layers = next((event.get("layers") for event in old_summary.get("events", [])
                                if isinstance(event, dict) and event.get("step") == "prompt"
                                and isinstance(event.get("layers"), list)), [])
+                scene_name = next((layer.split(":", 1)[1] for layer in layers
+                                   if isinstance(layer, str)
+                                   and layer.startswith("scene_vocabulary:")
+                                   and layer.split(":", 1)[1]), None)
+                if scene_name is None:
+                    log("WARNING: " + _SCENE_PROFILE_FALLBACK)
+                    scene_name = "coding"
+                scene_profile = stages.load_scene_profile(scene_name)
                 steps.start("prompt")
                 steps.finish("prompt", prompt_version=original_prompt_version,
                              chars=master_chars, layers=list(layers))
@@ -555,7 +565,8 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 steps.start("validate")
                 document = {}
                 blocks, errs, warnings, validate_facts = stages.validate_response(
-                    raw_text, md_text, lesson_dir, sources, cfg, document_out=document)
+                    raw_text, md_text, lesson_dir, sources, cfg, document_out=document,
+                    scene_profile=scene_profile)
                 for warning in warnings:
                     log("WARNING: " + warning)
                 state["validation_errors"] = list(errs)

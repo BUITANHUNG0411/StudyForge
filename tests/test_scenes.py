@@ -22,7 +22,7 @@ class SceneValidation(unittest.TestCase):
         doc = {'schema_version': 2, 'blocks': [{'id': 'b', 'type': 'theory', 'text': SOURCE, 'provenance': 'source'}], 'scenes': [scene]}
         out = {}
         result = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>', SOURCE, '.', {'lesson.md': SOURCE}, cfg or {}, document_out=out,
-                                          scene_profile=scene_profile)
+                                          scene_profile=scene_profile or stages.load_scene_profile('coding'))
         self.assertEqual(result[1], [])
         return out, result[2]
 
@@ -129,7 +129,8 @@ class SceneValidation(unittest.TestCase):
                'scenes': [self.scene, second]}
         out = {}
         _, errors, warnings, _ = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>',
-            SOURCE, '.', {'lesson.md': SOURCE}, {'scene': {'max_scenes_per_lesson': 1}}, document_out=out)
+            SOURCE, '.', {'lesson.md': SOURCE}, {'scene': {'max_scenes_per_lesson': 1}}, document_out=out,
+            scene_profile=stages.load_scene_profile('coding'))
         self.assertEqual(errors, [])
         self.assertEqual([s['kind'] for s in out['scenes']], ['scene', 'placeholder'])
         self.assertTrue(any('scenes per lesson limit exceeded' in w for w in warnings))
@@ -137,7 +138,8 @@ class SceneValidation(unittest.TestCase):
         doc['scenes'][0] = {'id': 'invalid'}
         out = {}
         _, errors, _, _ = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>',
-            SOURCE, '.', {'lesson.md': SOURCE}, {'scene': {'max_scenes_per_lesson': 1}}, document_out=out)
+            SOURCE, '.', {'lesson.md': SOURCE}, {'scene': {'max_scenes_per_lesson': 1}}, document_out=out,
+            scene_profile=stages.load_scene_profile('coding'))
         self.assertEqual(errors, [])
         self.assertEqual([s['kind'] for s in out['scenes']], ['placeholder', 'scene'])
         fake = dict(out['scenes'][0], caption='Invented 99999')
@@ -167,11 +169,17 @@ class SceneValidation(unittest.TestCase):
                 example['relations'] = [{'id': 'r', 'kind': relation_kind, 'from': 'e0', 'to': 'e1', 'provenance': 'ai-inferred'}]
                 self.assertEqual(contracts.errors(example, 'scene.v1.schema.json'), [])
         profile = stages.load_scene_profile('coding')
-        self.assertEqual(contracts.profile_vocabulary(profile)[0]['register'], 'data')
-        self.assertEqual(stages.PROMPT_VERSION, '12')
+        entity_profile, relation_profile = contracts.profile_vocabulary(profile)
+        self.assertEqual(entity_profile['register'], 'data')
+        self.assertEqual(relation_profile, {
+            'reads': 'uses', 'writes': 'flows_to', 'invokes': 'uses',
+            'copies_to': 'transforms', 'maps_to': 'flows_to'})
+        self.assertEqual(stages.PROMPT_VERSION, '13')
         prompt = contracts.scene_prompt(self.limits, profile)
         self.assertTrue(all(k in prompt for k in contracts.CORE_ENTITY_KINDS | contracts.CORE_RELATION_KINDS))
         self.assertIn('file:item', prompt)
+        for mapping in ('writes:flows_to', 'invokes:uses', 'maps_to:flows_to'):
+            self.assertIn(mapping, prompt)
         self.assertNotIn('gene:', prompt)
         invalid = copy.deepcopy(profile); invalid['entity_kinds']['register'] = 'bogus'
         self.assertTrue(contracts.errors(invalid, 'scene-vocabulary.v1.schema.json', 'profile_vocabulary'))
@@ -206,16 +214,16 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(self.errors(register_scene), [])
         self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic))
 
-    def test_prompt_v12_contract_is_compact_and_deterministic(self):
-        self.assertEqual(stages.PROMPT_VERSION, '12')
+    def test_prompt_v13_contract_is_compact_and_deterministic(self):
+        self.assertEqual(stages.PROMPT_VERSION, '13')
         cfg = stages.effective_config({})
         section = contracts.scene_prompt(cfg['scene'], stages.load_scene_profile('coding'))
         self.assertLess(len(section), 3500)
         for kind in contracts.CORE_ENTITY_KINDS | set(contracts.profile_vocabulary(stages.load_scene_profile('coding'))[0]) | contracts.CORE_RELATION_KINDS | set(contracts.profile_vocabulary(stages.load_scene_profile('coding'))[1]):
             self.assertIn(kind, section)
-        prompt = stages.master_prompt('core', 'profile', cfg)
+        prompt = stages.master_prompt('core', 'profile', cfg, stages.load_scene_profile('coding'))
         self.assertEqual(prompt.count(section), 1)
-        self.assertEqual(prompt, stages.master_prompt('core', 'profile', cfg))
+        self.assertEqual(prompt, stages.master_prompt('core', 'profile', cfg, stages.load_scene_profile('coding')))
         self.assertNotIn('technical handbook', prompt)
         self.assertIn('faithful, step-by-step learning view', prompt)
         for value in (0, -1, True, '10'):

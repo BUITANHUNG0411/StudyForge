@@ -14,9 +14,9 @@
   },
   "relation_kinds": {
     "reads": "uses",
-    "writes": "transforms",
-    "invokes": "depends_on",
+    "writes": "flows_to",
+    "invokes": "uses",
     "copies_to": "transforms",
-    "maps_to": "depends_on"
+    "maps_to": "flows_to"
   }
 }

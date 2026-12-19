@@ -53,12 +53,14 @@ class HeadingRestoration(unittest.TestCase):
                           {'id': 'd', 'type': 'diagram', 'kind': 'reference', 'title': 'absent',
                            'caption': 'source text', 'provenance': 'source'}]}
         raw = '<<<BLOCKS' + json.dumps(doc) + 'BLOCKS>>>'
-        blocks, errors, warnings, _ = stages.validate_response(raw, md, '.', {'lesson.md': md}, {})
+        blocks, errors, warnings, _ = stages.validate_response(raw, md, '.', {'lesson.md': md}, {},
+                                        scene_profile=stages.load_scene_profile('coding'))
         self.assertEqual(errors, [])
         self.assertEqual([b.get('title') for b in blocks], ['Doc', 'Parent', 'Child', None])
         self.assertEqual(sum('missing parent' in w for w in warnings), 2)
         self.assertTrue(any('diagram[1] dropped' in w for w in warnings))
-        self.assertEqual(stages.validate_response(raw, md, '.', {'lesson.md': md}, {})[0], blocks)
+        self.assertEqual(stages.validate_response(raw, md, '.', {'lesson.md': md}, {},
+                                        scene_profile=stages.load_scene_profile('coding'))[0], blocks)
 
     def test_new_run_and_revalidation_stable_ids(self):
         with tempfile.TemporaryDirectory() as directory:

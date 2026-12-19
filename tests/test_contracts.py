@@ -39,7 +39,8 @@ class Contracts(unittest.TestCase):
                                            'actions': [{'action': 'introduce', 'target': 'e'}]}]}
         doc = {'schema_version': 2, 'blocks': [{'id': 'b', 'type': 'theory', 'text': 'file', 'provenance': 'source'}], 'scenes': [scene]}
         out = {}
-        _, errors, _, _ = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>', 'file', '.', {'lesson.md': 'file'}, {}, document_out=out)
+        _, errors, _, _ = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>', 'file', '.', {'lesson.md': 'file'}, {}, document_out=out,
+                                  scene_profile=stages.load_scene_profile('coding'))
         self.assertEqual(errors, [])
         self.assertEqual(out, doc)
         for field, value in [('schema_version', 2), ('coordinates', [0, 1]), ('provenance', None)]:
@@ -52,7 +53,8 @@ class Contracts(unittest.TestCase):
         self.assertEqual(schema.parse_document(raw), doc)
         self.assertEqual(contracts.document_errors(doc), [])
         out = {}
-        blocks, errors, warnings, _ = stages.validate_response(raw, 'source', '.', {'lesson.md': 'source'}, {}, document_out=out)
+        blocks, errors, warnings, _ = stages.validate_response(raw, 'source', '.', {'lesson.md': 'source'}, {}, document_out=out,
+                                         scene_profile=stages.load_scene_profile('coding'))
         self.assertEqual(errors, [])
         self.assertEqual(contracts.document_errors(out), [])
         self.assertNotIn('legacy_note', blocks[0])

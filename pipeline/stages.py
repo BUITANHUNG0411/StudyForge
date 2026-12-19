@@ -7,15 +7,58 @@ from pipeline import schema, contracts, visuals, scenes
 from pipeline.headings import source_outline
 
 ROOT_DOCS = None  # set by run.py
+PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
+_PROFILE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "12"
-# Fixed layers composed by master_prompt(), reported in pipeline step events.
-PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile:coding", "contract")
+PROMPT_VERSION = "13"
+# Fixed layer order composed by master_prompt(), reported in pipeline step events.
+PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile", "contract", "scene_vocabulary")
 
 
-def prompt_layers(scene_profile):
-    return list(PROMPT_LAYERS) + [f"scene_vocabulary:{scene_profile['profile']}"]
+def prompt_layers(profile_name, scene_profile):
+    return [f"profile:{profile_name}" if layer == "profile"
+            else f"scene_vocabulary:{scene_profile['profile']}" if layer == "scene_vocabulary"
+            else layer for layer in PROMPT_LAYERS]
+
+
+def select_profile(lesson) -> str:
+    """Deterministically select the subject profile for one lesson.
+
+    Coding is the only shipped profile today; future subject detection replaces
+    this function without changing its callers.
+    """
+    return "coding"
+
+
+def _profile_path(name, suffix):
+    if not isinstance(name, str) or not _PROFILE_NAME.fullmatch(name):
+        raise ValueError(f"invalid profile name: {name!r}")
+    path = PROFILES_DIR / f"{name}{suffix}"
+    if not path.is_file():
+        raise FileNotFoundError(f"missing profile {name!r}: {path.name}")
+    return path
+
+
+def load_profile(name):
+    return _profile_path(name, ".md").read_text(encoding="utf-8")
+
+
+def load_scene_profile(name):
+    data = json.loads(_profile_path(name, ".scenes.v1.json").read_text(encoding="utf-8"))
+    if data.get("profile") != name:
+        raise ValueError(f"scene profile {name!r} declares profile {data.get('profile')!r}")
+    contracts.profile_vocabulary(data)
+    return data
+
+
+def _require_scene_profile(scene_profile):
+    if scene_profile is None:
+        raise ValueError("scene vocabulary profile is required")
+    if not isinstance(scene_profile, dict) or not isinstance(scene_profile.get("profile"), str) \
+            or not scene_profile["profile"].strip():
+        raise ValueError("scene vocabulary profile must be an object naming its profile")
+    return scene_profile
 
 # Layer 0 framing. Instructions only; carries no lesson content. The teaching
 # objective, the untrusted-data rule, and the anti-fabrication rule live here; the
@@ -102,23 +145,21 @@ def editorial_guidance():
 
 def master_prompt(universal, profile, cfg=None, scene_profile=None):
     """Deterministic master prompt: framing + editorial guidance + core rules + profile + contract, once each."""
+    if not isinstance(profile, str) or not profile.strip():
+        raise ValueError("subject profile is required")
+    scene_profile = _require_scene_profile(scene_profile)
+    profile_name = scene_profile["profile"]
     cfg = effective_config(cfg or {})
-    scene_profile = scene_profile or load_scene_profile('coding')
     return f"""{TEACHING_PREAMBLE}
 === EDITORIAL GUIDANCE ===
 {editorial_guidance()}
 === CORE CONTENT RULES ===
 {universal}
-=== SUBJECT PROFILE: CODING ===
+=== SUBJECT PROFILE: {profile_name.upper()} ===
 {profile}
 === OUTPUT CONTRACT ===
 {schema.SCHEMA_TEXT}
 {contracts.scene_prompt(cfg["scene"], scene_profile)}"""
-
-
-def load_scene_profile(name):
-    path = Path(__file__).resolve().parents[1] / 'profiles' / f'{name}.scenes.v1.json'
-    return json.loads(path.read_text(encoding='utf-8'))
 
 _SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|(?i:bearer)\s+[A-Za-z0-9._-]{8,}|(?i:(?:token|api[_-]?key|secret|password)\s*[=:]\s*)\S+)")
 
@@ -156,8 +197,8 @@ def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     """Deterministic, versioned prompt assembly. No AI call and no planner: the
     master prompt is composed in code from fixed layers (framing, core rules,
     subject profile, output contract), each included exactly once."""
-    scene_profile = docs.get("scene_vocabulary") or load_scene_profile("coding")
-    master = master_prompt(docs["universal"], docs["profile"], cfg, scene_profile)
+    scene_profile = _require_scene_profile(docs.get("scene_vocabulary"))
+    master = master_prompt(docs.get("universal"), docs.get("profile"), cfg, scene_profile)
     # Assert, don't trust: the assembled prompt must carry no lesson content.
     leak_check(master, source_texts, cfg["flow"]["leak_ngram_words"])
     model = cfg.get("backend", {}).get("model")
@@ -165,7 +206,7 @@ def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     log(f"Stage 1 ok (deterministic v{PROMPT_VERSION}): master prompt {len(master)} chars; context window {window}")
     return master, {"context_window": window, "session_id": None,
                     "prompt_version": PROMPT_VERSION, "prompt_chars": len(master),
-                    "layers": prompt_layers(scene_profile)}
+                    "layers": prompt_layers(scene_profile["profile"], scene_profile)}
 
 def stage2_message(master, md_text, manifest, extra=""):
     return f"""{master}
@@ -231,7 +272,7 @@ def effective_config(overrides: dict) -> dict:
 def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_out=None, scene_profile=None):
     """Shared deterministic post-response work: parse, sanitize, normalize and
     validate one model response. Returns (blocks, errors, warnings, facts)."""
-    scene_profile = scene_profile or load_scene_profile("coding")
+    scene_profile = _require_scene_profile(scene_profile)
     warnings = []
     before_summaries = 0
     try:
@@ -290,6 +331,7 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
     there so the caller can persist partial metadata on failure/cancellation.
     `on_step`, when provided, receives start/update/finish calls for the
     generate and validate steps."""
+    scene_profile = _require_scene_profile(scene_profile)
     import json
     model = cfg.get("backend", {}).get("model")
     base = stage2_message(master, json.dumps(source_texts, ensure_ascii=False), manifest)

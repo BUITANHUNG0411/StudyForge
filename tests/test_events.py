@@ -67,7 +67,8 @@ class FixtureStepEvents(unittest.TestCase):
         lesson, = inputs.load(fixture / "lesson" / md_name, cfg["input"])
         expected, errors, _, _ = stages.validate_response(
             (fixture / "attempt0.raw.txt").read_text(encoding="utf-8"),
-            lesson.sources[md_name], fixture / "lesson", lesson.sources, cfg)
+            lesson.sources[md_name], fixture / "lesson", lesson.sources, cfg,
+            scene_profile=stages.load_scene_profile("coding"))
         self.assertEqual(errors, [])
         self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": expected})
 
@@ -104,7 +105,7 @@ class FixtureStepEvents(unittest.TestCase):
 
         prompt_event = by_step["prompt"]
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
-        self.assertEqual(prompt_event["prompt_version"], "12")
+        self.assertEqual(prompt_event["prompt_version"], "13")
         self.assertEqual(prompt_event["chars"], len(master))
         self.assertEqual(prompt_event["layers"],
                          ["teaching", "editorial", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding"])
@@ -148,7 +149,7 @@ class FixtureStepEvents(unittest.TestCase):
 
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
         self.assertEqual(by_step["prompt"]["chars"], len(master))
-        self.assertEqual(by_step["prompt"]["prompt_version"], "12")
+        self.assertEqual(by_step["prompt"]["prompt_version"], "13")
         self.assertEqual(by_step["generate"]["tokens"], fixture_summary["tokens"])
 
         validate = by_step["validate"]

@@ -183,7 +183,8 @@ class RevalidateTests(unittest.TestCase):
         expected["kind"] = "reference"
         warning = f"diagram block {original['id']!r}: legacy tikz converted to reference placeholder"
         blocks, errors, warnings, facts = stages.validate_response(
-            raw, lesson.sources["lesson.md"], fixture / "lesson", lesson.sources, cfg)
+            raw, lesson.sources["lesson.md"], fixture / "lesson", lesson.sources, cfg,
+            scene_profile=stages.load_scene_profile("coding"))
         self.assertEqual(errors, [])
         self.assertEqual(next(b for b in blocks if b["id"] == original["id"]), expected)
         self.assertIn(warning, warnings)
@@ -212,6 +213,21 @@ class RevalidateTests(unittest.TestCase):
             self.assertEqual(snapshot(old), before)
         self.assertEqual(snapshot(fixture), before)
 
+    def test_old_run_without_recorded_scene_profile_warns_and_uses_coding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            old, _ = self.make_old_run(base)
+            old_summary = json.loads((old / "summary.json").read_text(encoding="utf-8"))
+            prompt = next(event for event in old_summary["events"] if event.get("step") == "prompt")
+            self.assertNotIn("scene_vocabulary:", " ".join(prompt["layers"]))
+            with patch("pipeline.stages.backend.run", side_effect=AssertionError("AI called")), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                blocks_path = run.revalidate(old, base / "runs", None)
+            summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
+            self.assertIn("old run has no recorded scene profile; using coding", summary["warnings"])
+            self.assertIn("WARNING: old run has no recorded scene profile; using coding",
+                          (blocks_path.parent / "logs" / "run.log").read_text(encoding="utf-8"))
+
     def test_revalidate_startup_fixture_writes_validated_blocks(self):
         with tempfile.TemporaryDirectory() as directory:
             before = snapshot(FIXTURE)
@@ -228,12 +244,14 @@ class RevalidateTests(unittest.TestCase):
             lesson, = inputs.load(FIXTURE / "lesson" / "BAI_04_STARTUP.md", cfg["input"])
             expected, errors, _, _ = stages.validate_response(
                 (FIXTURE / "attempt0.raw.txt").read_text(encoding="utf-8"),
-                lesson.sources[lesson.path.name], FIXTURE / "lesson", lesson.sources, cfg)
+                lesson.sources[lesson.path.name], FIXTURE / "lesson", lesson.sources, cfg,
+                scene_profile=stages.load_scene_profile("coding"))
             self.assertEqual(errors, [])
             self.assertEqual(blocks, expected)
             self.assertEqual(schema.validate(blocks, blocks_path.parent / "assets", lesson.sources), [])
             self.assertTrue(any("language check skipped" in warning for warning in summary["warnings"]))
             self.assertTrue(any("could not be verified" in warning for warning in summary["warnings"]))
+            self.assertIn("old run has no recorded scene profile; using coding", summary["warnings"])
 
 
 class ValidateResponseAndRepairTests(unittest.TestCase):
@@ -246,7 +264,8 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
 
     def test_validate_response_matches_live_gate(self):
         blocks, errors, warnings, facts = stages.validate_response(
-            self.raw, self.md, FIXTURE / "lesson", self.lesson.sources, self.cfg)
+            self.raw, self.md, FIXTURE / "lesson", self.lesson.sources, self.cfg,
+            scene_profile=stages.load_scene_profile("coding"))
         self.assertEqual(errors, [])
         self.assertEqual(facts["block_count"], 196)
 
@@ -258,7 +277,8 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             live_blocks, rounds, _result = stages.stage2_and_gate(
                 "master", self.md, "", FIXTURE / "lesson", self.lesson.sources,
-                self.cfg, "s0", Path(directory), lambda _m: None)
+                self.cfg, "s0", Path(directory), lambda _m: None,
+                scene_profile=stages.load_scene_profile("coding"))
         self.assertEqual(rounds, 0)
         self.assertEqual(live_blocks, blocks)
         self.assertTrue(any("language check skipped" in warning for warning in warnings))

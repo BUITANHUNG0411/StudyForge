@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "profile": "science",
+  "entity_kinds": {
+    "molecule": "item",
+    "reaction": "event"
+  },
+  "relation_kinds": {
+    "converts": "transforms"
+  }
+}

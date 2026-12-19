@@ -24,7 +24,8 @@ class VisualFailures(unittest.TestCase):
     def gate(self, doc, directory='.'):
         out = {}
         result = stages.validate_response(response(doc), 'Source text', directory,
-                                          {'lesson.md': 'Source text'}, {}, document_out=out)
+                                          {'lesson.md': 'Source text'}, {}, document_out=out,
+                                          scene_profile=stages.load_scene_profile('coding'))
         return out, result
 
     def test_diagram_rejections_and_block_failures(self):

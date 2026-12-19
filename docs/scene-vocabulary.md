@@ -28,10 +28,10 @@ science and general lessons without encoding a subject's terminology.
 | `section` | entity | `container` |
 | `symbol` | entity | `data` |
 | `reads` | relation | `uses` |
-| `writes` | relation | `transforms` |
-| `invokes` | relation | `depends_on` |
+| `writes` | relation | `flows_to` |
+| `invokes` | relation | `uses` |
 | `copies_to` | relation | `transforms` |
-| `maps_to` | relation | `depends_on` |
+| `maps_to` | relation | `flows_to` |
 
 A lesson may use core kinds plus the selected profile's extensions. Invalid
 parent names, attempts to redefine core kinds and unselected profile kinds are
