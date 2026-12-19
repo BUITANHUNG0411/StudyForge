@@ -165,6 +165,49 @@ compilation, 102 focused tests, 121 full tests, prompt trigger/example/leak
 checks, config-override summary thresholds, caption provenance behavior, and
 unknown-cost handling. No live provider request or push was performed.
 
+### Scene fidelity rule alignment (`ca2cc8b`, fix `14d103f`)
+
+Baseline on `3853ddb` was 121 passing offline tests. Compilation and the
+focused modules passed 107 tests; the full offline suite passed 126 tests
+(`Ran 126 tests ... OK`). Prompt version is 15. Measured master prompt with the
+real universal rules and coding profile: v14 was 26,318 characters (~6,580
+estimated tokens at ceil(chars/4)) with a 3,420-character scene section; v15 is
+26,394 characters (~6,599 estimated tokens) with a 3,496-character scene
+section (+76 characters, +19 estimated tokens). The short clarification states
+that relation labels are optional, ordinary lesson-language words in captions
+and relation labels need not appear in the source while every technical token
+must, and non-verbatim step/relation wording uses AI provenance rather than
+`source`.
+
+Validator alignment: entity labels/values and entity changes keep strict source
+substring matching; scene captions, step captions, declared relation labels and
+changed relation labels accept ordinary explanatory words while rejecting any
+absent technical token (number, hex value, register, file name, command, code
+identifier); relation labels remain optional; non-verbatim source provenance is
+still rejected. `visuals.degrade_scenes` now logs every validation error in the
+drop warning rather than only the first. `docs/rules/scene.md` and
+`docs/schema.md` were clarified for the fact/explanation split and changed
+relation labels.
+
+A recorded response from `out/vi-gpio/20261219-222436-heb85m7f/attempt0.raw.txt`
+is committed as `tests/fixtures/vi_gpio_v14_live/attempt0.raw.txt` (only that
+file copied outside `out/`). Its 4-step `s-seq` scene now validates and is kept;
+variants with `GPIO99`, `0x1FF` or `missing_ident` in a relation label or step
+caption are dropped with every error logged; a non-verbatim source-labelled
+step caption is dropped. Plain changed relation labels are accepted while
+absent technical tokens are rejected; entity label/value changes remain strict.
+
+An independent review of `ca2cc8b` returned FAIL for two findings: Python 3.12+
+f-string quote reuse in `pipeline/visuals.py` (breaking the documented Python
+3.11+ minimum) and changed relation labels still being forced to source
+substrings. `14d103f` computes the joined warning detail before the f-string and
+applies the technical-token-only rule to changed relation labels while keeping
+entity changes strict; a regression test was added. The same independent
+reviewer returned PASS on exact commit
+`14d103f127a6d38b3f4e44959e882d1db6e547e0`, independently reproducing
+compilation, 107 focused tests, 126 full tests, clean worktree, both fixes and
+the recorded-scene behaviors. No live provider request or push was performed.
+
 ## Remaining acceptance
 
 Offline checks verify deterministic contracts, source matching and failure
