@@ -16,7 +16,7 @@
     "scenes": {
       "type": "array",
       "items": {
-        "$ref": "scene.v1.schema.json"
+        "$ref": "scene.v2.schema.json"
       }
     }
   },

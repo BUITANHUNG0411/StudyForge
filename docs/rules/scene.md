@@ -26,9 +26,10 @@ Scenes turn part of a lesson into a step-by-step isometric (2.5D) structure the 
 ## Fidelity
 
 - Entity labels and values are facts and must appear verbatim in the lesson source. Relation labels are optional, including changed relation labels. Every technical token anywhere in a scene (number, hex value, register, file name, command, code identifier) must appear in the lesson source. The validator checks this mechanically, the same way it checks verbatim code.
-- Step captions and relation labels are explanations: ordinary words in the lesson language need not appear in the source, while technical tokens inside them still must. A step or relation whose wording is not traceable to the source uses `ai-inferred` or `ai-generated`, never `source`; a source-labelled caption must be an exact source sentence. Restructuring source content is `ai-inferred`; newly composed wording is `ai-generated`. Both show the AI marker in the viewer.
+- Step captions and relation labels are explanations: ordinary words in the lesson language need not appear in the source, while technical tokens inside them still must.
+- Only entities carry provenance. Relations and steps have no provenance field; consumers treat them, and the scene as a whole, as `ai-inferred` and show the AI marker. New v2 scenes must not put provenance on the scene, relations or steps. Older recorded v1 scenes that include scene, relation or step provenance remain valid and are projected onto v2 with those fields ignored.
 - A process described only in text becomes a scene, not a reference diagram. A reference diagram placeholder remains for an unusable image or for a text-described visual that cannot be expressed with the scene vocabulary.
-- Caption provenance: only an exact source sentence is `source`; a caption that restates or combines source prose is `ai-inferred`; new wording is `ai-generated`. The same rule applies to diagram captions.
+- Diagram captions keep block provenance: only an exact source sentence is `source`; a caption that restates or combines source prose is `ai-inferred`; new wording is `ai-generated`.
 - A scene never adds facts absent from the lesson. When the lesson does not describe a process clearly enough, emit no scene; the text blocks remain the complete lesson.
 
 ## Placement and limits
@@ -40,5 +41,5 @@ Scenes turn part of a lesson into a step-by-step isometric (2.5D) structure the 
 ## Testing
 
 - Core kinds and profile extensions have contract fixtures. The viewer can add screenshot tests when it exists.
-- Validator tests cover: untraceable label, invented number, unknown kind, step referencing an undeclared entity, limits exceeded, and missing provenance.
+- Validator tests cover: untraceable label, invented number, unknown kind, step referencing an undeclared entity, limits exceeded, missing entity provenance, and legacy v1 scene acceptance.
 - Layout is deterministic: a test renders the same scene twice and compares the output.

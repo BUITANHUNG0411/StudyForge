@@ -1,12 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "vocabulary",
   "kind": "scene",
   "caption": "Startup snapshots",
   "block_ids": [
     "b"
   ],
-  "provenance": "ai-inferred",
   "entities": [
     {
       "id": "e0",
@@ -92,70 +91,60 @@
       "id": "r0",
       "kind": "produces",
       "from": "e1",
-      "to": "e9",
-      "provenance": "ai-inferred"
+      "to": "e9"
     },
     {
       "id": "r1",
       "kind": "reads",
       "from": "e1",
-      "to": "e0",
-      "provenance": "ai-inferred"
+      "to": "e0"
     },
     {
       "id": "r2",
       "kind": "writes",
       "from": "e2",
-      "to": "e10",
-      "provenance": "ai-inferred"
+      "to": "e10"
     },
     {
       "id": "r3",
       "kind": "contains",
       "from": "e3",
-      "to": "e7",
-      "provenance": "ai-inferred"
+      "to": "e7"
     },
     {
       "id": "r4",
       "kind": "flows_to",
       "from": "e6",
-      "to": "e11",
-      "provenance": "ai-inferred"
+      "to": "e11"
     },
     {
       "id": "r5",
       "kind": "configures",
       "from": "e5",
-      "to": "e6",
-      "provenance": "ai-inferred"
+      "to": "e6"
     },
     {
       "id": "r6",
       "kind": "invokes",
       "from": "e2",
-      "to": "e12",
-      "provenance": "ai-inferred"
+      "to": "e12"
     },
     {
       "id": "r7",
       "kind": "copies_to",
       "from": "e3",
-      "to": "e10",
-      "provenance": "ai-inferred"
+      "to": "e10"
     },
     {
       "id": "r8",
       "kind": "maps_to",
       "from": "e7",
-      "to": "e10",
-      "provenance": "ai-inferred"
+      "to": "e10"
     }
   ],
   "steps": [
     {
       "caption": "Startup snapshots",
-      "provenance": "ai-inferred",
       "actions": [
         {
           "action": "introduce",
@@ -249,7 +238,6 @@
     },
     {
       "caption": "Data starts as 0xDEADBEEF, then becomes 0x2468ACE0.",
-      "provenance": "ai-inferred",
       "actions": [
         {
           "action": "highlight",
@@ -264,7 +252,6 @@
     },
     {
       "caption": "Startup snapshots",
-      "provenance": "ai-inferred",
       "actions": [
         {
           "action": "remove",

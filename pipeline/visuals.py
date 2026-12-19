@@ -87,23 +87,24 @@ def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) ->
     drawable_count = 0
     for index, item in enumerate(items):
         errors = contracts.scene_errors(item, index)
+        normalized = contracts.upgrade_scene(item)
         if not errors:
-            if item['id'] in seen:
+            if normalized['id'] in seen:
                 errors = ['duplicate scene ID']
-            seen.add(item['id'])
-            if any(ref not in block_ids for ref in item['block_ids']):
+            seen.add(normalized['id'])
+            if any(ref not in block_ids for ref in normalized['block_ids']):
                 errors.append('unknown illustrated block ID')
-            if not plain_text(item['caption']):
+            if not plain_text(normalized['caption']):
                 errors.append('caption is not plain text')
         if not errors and validate is not None:
-            errors = validate(item, drawable_count)
+            errors = validate(normalized, drawable_count)
         if not errors:
-            drawable_count += item["kind"] == "scene"
-            out.append(item)
+            drawable_count += normalized["kind"] == "scene"
+            out.append(normalized)
             continue
         refs = item.get('block_ids', []) if isinstance(item, dict) else []
         refs = list(dict.fromkeys(r for r in refs if isinstance(r, str) and r in block_ids)) if isinstance(refs, list) else []
-        out.append({'schema_version': 1, 'id': stable_id('scene-placeholder', index, used),
+        out.append({'schema_version': 2, 'id': stable_id('scene-placeholder', index, used),
                     'kind': 'placeholder', 'caption': fallback_caption(md_text),
                     'block_ids': refs, 'provenance': 'ai-generated'})
         detail = '; '.join(errors)

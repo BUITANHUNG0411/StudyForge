@@ -57,13 +57,10 @@ def missing_technical_tokens(text: str, sources: tuple[str, ...], command_words=
     return missing
 
 
-def caption_errors(text: str, provenance: str, sources: tuple[str, ...], command_words=()) -> list[str]:
+def caption_errors(text: str, sources: tuple[str, ...], command_words=()) -> list[str]:
     if not visuals.plain_text(text):
         return ['caption markup/control characters rejected']
-    exact = schema.exact_source_sentence(text, sources)
-    if provenance == 'source':
-        return [] if exact else ['source caption must be an exact source sentence']
-    if exact:
+    if schema.exact_source_sentence(text, sources):
         return []
     errors = [f'caption token absent from source: {token}'
               for token in missing_technical_tokens(text, sources, command_words)]
@@ -99,7 +96,7 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
     profile_entities, profile_relations = contracts.profile_vocabulary(profile or {
         'schema_version': 1, 'profile': 'generic', 'entity_kinds': {}, 'relation_kinds': {}})
     entities, relations, ids = {}, {}, set()
-    errors = caption_errors(scene['caption'], scene['provenance'], sources, command_words)
+    errors = caption_errors(scene['caption'], sources, command_words)
     if len(scene['caption']) > limits['max_caption_length']:
         errors.append('caption length limit exceeded')
     for collection, target, allowed in (
@@ -131,15 +128,9 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
     for relation in relations.values():
         if relation['from'] not in entities or relation['to'] not in entities:
             errors.append('relation endpoint is not a declared entity')
-        if relation['provenance'] == 'source':
-            errors.append('restructured relation requires AI provenance')
     active = set()
-    generated = False
     for step in scene['steps']:
-        errors += caption_errors(step['caption'], step['provenance'], sources, command_words)
-        if step['provenance'] == 'source':
-            errors.append('restructured step requires AI provenance')
-        generated |= step['provenance'] == 'ai-generated'
+        errors += caption_errors(step['caption'], sources, command_words)
         if len(step['caption']) > limits['max_caption_length']:
             errors.append('caption length limit exceeded')
         if len(step['actions']) > limits['max_actions_per_step']:
@@ -180,7 +171,4 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
                                           for token in missing_technical_tokens(action[key], sources, command_words))
                         elif not visuals.plain_text(action[key]) or not appears(action[key], sources):
                             errors.append(f'changed {key} absent from source or contains markup')
-    generated |= any(item['provenance'] == 'ai-generated' for item in scene['entities'] + scene['relations'])
-    if generated and scene['provenance'] != 'ai-generated':
-        errors.append('scene must propagate ai-generated provenance')
     return list(dict.fromkeys(errors))

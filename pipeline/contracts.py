@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1] / 'contracts'
 @lru_cache(maxsize=None)
 def load(name: str) -> dict:
     """Load a bundled contract, never a model-selected file or URL."""
-    if name not in {'blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene-vocabulary.v1.schema.json'}:
+    if name not in {'blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene.v2.schema.json', 'scene-vocabulary.v1.schema.json'}:
         raise ValueError('unknown contract')
     return json.loads((ROOT / name).read_text(encoding='utf-8'))
 
@@ -34,7 +34,7 @@ def _no_remote(uri: str) -> Resource:
 @lru_cache(maxsize=1)
 def registry() -> Registry:
     result = Registry(retrieve=_no_remote)
-    for name in ('blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene-vocabulary.v1.schema.json'):
+    for name in ('blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene.v2.schema.json', 'scene-vocabulary.v1.schema.json'):
         contract = load(name)
         Draft202012Validator.check_schema(contract)
         result = result.with_resource(contract['$id'], Resource.from_contents(contract))
@@ -62,14 +62,33 @@ def errors(value: Any, name: str, definition: str | None = None) -> list[str]:
             for error in validator.iter_errors(value)]
 
 
+def upgrade_scene(scene: Any) -> Any:
+    """Project a legacy v1 scene onto v2, ignoring relation/step/scene provenance."""
+    if not isinstance(scene, dict) or scene.get('schema_version') != 1:
+        return scene
+    upgraded = dict(scene, schema_version=2)
+    if scene.get('kind') != 'placeholder':
+        upgraded.pop('provenance', None)
+    for key in ('relations', 'steps'):
+        items = upgraded.get(key)
+        if isinstance(items, list):
+            upgraded[key] = [
+                {field: value for field, value in item.items() if field != 'provenance'}
+                if isinstance(item, dict) else item
+                for item in items
+            ]
+    return upgraded
+
+
 def scene_errors(scene: Any, index: int = 0) -> list[str]:
     """Every schema error for one scene item, with its path under scenes[index]."""
-    contract = load('scene.v1.schema.json')
-    definition = 'placeholder' if isinstance(scene, dict) and scene.get('kind') == 'placeholder' else 'scene'
+    candidate = upgrade_scene(scene)
+    contract = load('scene.v2.schema.json')
+    definition = 'placeholder' if isinstance(candidate, dict) and candidate.get('kind') == 'placeholder' else 'scene'
     validator = Draft202012Validator(
         {'$ref': contract['$id'] + '#/$defs/' + definition}, registry=registry())
     found = []
-    for error in validator.iter_errors(scene):
+    for error in validator.iter_errors(candidate):
         path = f'scenes[{index}]'
         for part in error.absolute_path:
             path += f'[{part}]' if isinstance(part, int) else f'.{part}'
@@ -137,21 +156,23 @@ def upgrade(document: dict) -> tuple[dict, list[str]]:
                 warnings.append(f'block[{index}] legacy extension fields omitted during v2 migration')
             blocks.append({key: value for key, value in block.items() if key in known})
     result = dict(document, schema_version=2, blocks=blocks)
+    if isinstance(result.get('scenes'), list):
+        result['scenes'] = [upgrade_scene(scene) for scene in result['scenes']]
     return result, warnings
 
 
 def enum(definition: str, field: str, *, scene: bool = False) -> set[str]:
-    name = 'scene.v1.schema.json' if scene else 'blocks.v2.schema.json'
+    name = 'scene.v2.schema.json' if scene else 'blocks.v2.schema.json'
     return set(load(name)['$defs'][definition]['properties'][field]['enum'])
 
 
 SCENE_EXAMPLE = (
-    '{"schema_version":1,"id":"s","kind":"scene","caption":"Feature merges into main.",'
-    '"block_ids":["b"],"provenance":"ai-inferred","entities":['
+    '{"schema_version":2,"id":"s","kind":"scene","caption":"Feature merges into main.",'
+    '"block_ids":["b"],"entities":['
     '{"id":"a","kind":"container","label":"main","provenance":"source"},'
     '{"id":"b","kind":"container","label":"feature","provenance":"source"}],'
-    '"relations":[{"id":"r","kind":"flows_to","from":"b","to":"a","provenance":"ai-inferred"}],'
-    '"steps":[{"caption":"Feature merges into main.","provenance":"ai-inferred","actions":['
+    '"relations":[{"id":"r","kind":"flows_to","from":"b","to":"a"}],'
+    '"steps":[{"caption":"Feature merges into main.","actions":['
     '{"action":"introduce","target":"a"},{"action":"introduce","target":"b"},'
     '{"action":"introduce","target":"r"}]}]}'
 )
@@ -159,7 +180,7 @@ SCENE_EXAMPLE = (
 
 def scene_prompt(limits: dict, profile: dict) -> str:
     """Compact field notation derived from the scene schema, not a second contract."""
-    definitions = load('scene.v1.schema.json')['$defs']
+    definitions = load('scene.v2.schema.json')['$defs']
 
     def shape(field):
         if '$ref' in field:
@@ -191,7 +212,7 @@ A process described only in text becomes a scene, not a reference diagram; refer
 Fields use compact notation (? optional); emit literal JSON, never this notation:
 """ + '\n'.join(rows) + """
 Use core kinds and only the selected profile's kinds; each profile kind maps to one core parent shown after ':'.
-Unique IDs; block_ids reference illustrated blocks. Steps ordered; introduce endpoints before relations. Highlight/change/remove need active targets; remove incident relations before entities. Only change accepts label/value; relations have no value. Entity labels/values are verbatim facts; every technical token anywhere (numbers, hex, registers, file names, commands, code identifiers) must appear in source; never compute. Relation labels optional; captions and relation labels may use ordinary lesson-language words, but technical tokens must be in source. Captions are plain text: only exact source sentences may be provenance source; non-verbatim step/relation wording is ai-inferred or ai-generated; restating/combining source prose is ai-inferred; new wording is ai-generated; command-like captions must be verbatim. Any generated child requires scene provenance ai-generated; never emit placeholders.
+Unique IDs; block_ids reference illustrated blocks. Steps ordered; introduce endpoints before relations. Highlight/change/remove need active targets; remove incident relations before entities. Only change accepts label/value; relations have no value. Entity labels/values are verbatim facts; every technical token anywhere (numbers, hex, registers, file names, commands, code identifiers) must appear in source; never compute. Only entities carry provenance; do not put provenance on the scene, relations or steps (consumers treat the scene, relations and steps as ai-inferred and show the AI marker). Relation labels optional; captions and relation labels may use ordinary lesson-language words, but technical tokens must be in source. Captions are plain text; command-like captions must be verbatim; never emit placeholders.
 Example (core kinds):
 """ + SCENE_EXAMPLE + """
 Limits from config.toml: """ + ', '.join(f'{key}={value}' for key, value in limits.items())

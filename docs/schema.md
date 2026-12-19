@@ -11,15 +11,18 @@ all known fields and mandatory semantic checks are retained. The actual
 emitted v2 envelope is validated again before writing. Existing source-aware semantic checks
 remain mandatory in Python. Schema references resolve only from bundled files.
 
-`scene.v1.schema.json` defines version 1 scenes and captioned placeholders.
-Scenes declare typed entities and relations, reference illustrated block IDs,
-and contain ordered introduce/highlight/change/remove actions and captions.
-IDs, provenance and versions are mandatory. See [the vocabulary mapping](scene-vocabulary.md).
+`scene.v2.schema.json` defines version 2 scenes and captioned placeholders;
+`scene.v1.schema.json` remains bundled for legacy validation. Scenes declare
+typed entities and relations, reference illustrated block IDs, and contain
+ordered introduce/highlight/change/remove actions and captions. IDs, entity
+provenance and versions are mandatory; v2 scenes, relations and steps carry no
+provenance field. Legacy v1 scenes are accepted and projected onto v2 with
+scene/relation/step provenance ignored. See [the vocabulary mapping](scene-vocabulary.md).
 Visual degradation now runs before final document validation. Invalid diagrams
 and scenes become captioned placeholders with logged warnings, including visual
 security failures. Input/process security failures remain fatal. Source-aware scene checks run through the same gate;
 there is no viewer or TypeScript consumer yet. Future types must be generated
-from these schemas. Prompt v16 describes the versioned envelope and compact core-plus-profile scene vocabulary.
+from these schemas. Prompt v17 describes the versioned envelope and compact core-plus-profile scene vocabulary.
 
 ## Block
 
@@ -93,7 +96,7 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
-## Strict JSON envelope (prompt v16)
+## Strict JSON envelope (prompt v17)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
@@ -122,7 +125,7 @@ C-to-ELF malformed response, its separate offline recovery artifact
 Visual degradation runs before heading restoration so rejected visual metadata
 cannot suppress source ancestor insertion. The shared gate drops the entire rejected payload and inserts a localized
 captioned placeholder with `ai-generated` provenance. Scene placeholders use
-`kind: "placeholder"`, `schema_version: 1`, an ID, caption, provenance and only
+`kind: "placeholder"`, `schema_version: 2`, an ID, caption, provenance and only
 valid surviving block references. Diagram placeholders use `kind: "reference"`.
 IDs use original occurrence positions and deterministic collision suffixes,
 independent of run directory or timestamps. Repeated runs and revalidation
@@ -137,13 +140,16 @@ new envelope and one source heading (`sf-heading-0`, level 1):
 sections. Existing blocks, IDs, prose and code are unchanged; no scene was
 invented for this fixture. Historical raw responses remain untouched.
 
-## Scene v1 semantics
+## Scene v2 semantics
 
 Each scene has `schema_version`, `id`, `kind: "scene"`, `caption`, `block_ids`,
-`provenance`, declared `entities`/`relations`, and ordered `steps`. Entities have
-`id`, `kind`, source-exact `label`, optional source-exact string `value`, and
-provenance. Relations have `id`, `kind`, `from`/`to` entity IDs, optional label,
-and provenance. Every step has a caption, provenance and ordered actions.
+declared `entities`/`relations`, and ordered `steps`. Entities have `id`, `kind`,
+source-exact `label`, optional source-exact string `value`, and provenance.
+Relations have `id`, `kind`, `from`/`to` entity IDs and optional label. Every
+step has a caption and ordered actions. Only entities carry provenance; scenes,
+relations and steps carry none and are treated as `ai-inferred` by consumers.
+Legacy v1 scenes that include scene/relation/step provenance are accepted and
+projected onto v2 with those fields ignored.
 
 Actions use `action` and `target`. Introduce activates a declared target;
 highlight, change and remove require an active target. Relations require active
@@ -160,19 +166,20 @@ full. Every technical token anywhere in a scene (number, hex value, register,
 file name, command, code identifier) must appear in the source. Relation labels
 are optional, including changed relation labels; ordinary words in captions and
 relation labels need not appear in the source, while technical tokens inside
-them must appear in the source. Captions must be plain text:
-only an exact source sentence may use provenance `source`; a caption that
-restates or combines source prose is `ai-inferred`; new wording requires
-`ai-generated`. The same caption provenance rule applies to diagram captions.
+them must appear in the source. Captions must be plain text: they carry no
+provenance and are treated as `ai-inferred` with the AI marker.
+Diagram captions keep block provenance: only an exact source sentence may use
+provenance `source`; a caption that restates or combines source prose is
+`ai-inferred`; new wording requires `ai-generated`.
 A caption is command-like only when it contains a command word from the selected profile's command list; standalone punctuation such as a minus sign in a maths expression `b² - 4ac` is never a flag. Command-like captions must match in full. Technical tokens cannot match a prefix of a different register,
 filename, decimal or hex value. Plain-text checks reject markup even if it
 appears in the lesson. Source filenames are matched only as data, never opened
 or executed from scene fields. SVG-only text is not a textual source.
 
-Scene/step/relation restructuring requires AI provenance. Entity labels copied
-from source can be `source`; a generated child requires scene-level
-`ai-generated` provenance too. Future viewers must mark every non-source
-scene element and step. There is no viewer in this change.
+Only entity labels/values carry provenance: copied from source they can be
+`source`, otherwise `ai-inferred` or `ai-generated` with the marker. Relations,
+steps and the scene as a whole are always treated as `ai-inferred` and marked
+by future viewers. There is no viewer in this change.
 
 Limits come exclusively from `[scene]` in `config.toml`: entities, relations,
 steps, actions, scenes per lesson, label/value/caption lengths. Excess scenes

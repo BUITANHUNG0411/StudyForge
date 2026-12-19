@@ -34,7 +34,8 @@ class RecordedEvalRegressions(unittest.TestCase):
             recorded("04-maths-formulas.attempt0.raw.txt"), "04-maths-formulas.md")
         self.assertEqual(out["scenes"][0]["kind"], "scene")
         self.assertEqual(out["scenes"][0]["id"], "scene_quadratic")
-        self.assertEqual(out["scenes"][0]["provenance"], "ai-inferred")
+        self.assertEqual(out["scenes"][0]["schema_version"], 2)
+        self.assertNotIn("provenance", out["scenes"][0])
         self.assertFalse(any("scene[0] dropped" in warning for warning in warnings))
 
     def test_recorded_03_schema_errors_log_every_error_with_path(self):
@@ -83,13 +84,28 @@ class RecordedEvalRegressions(unittest.TestCase):
         self.assertEqual(out["scenes"][0]["kind"], "scene")
         self.assertEqual(out["scenes"][0]["id"], "scene-procedure")
 
+    def test_recorded_06_rerun_scene_with_legacy_provenance_is_kept(self):
+        raw = recorded("06-long-lab-rerun.attempt0.raw.txt")
+        legacy_scene = schema.parse_document(raw)["scenes"][0]
+        self.assertEqual(legacy_scene["schema_version"], 1)
+        self.assertTrue(all(r["provenance"] == "source" for r in legacy_scene["relations"]))
+        self.assertEqual(legacy_scene["steps"][-1]["provenance"], "source")
+        out, warnings, _blocks = self.validate_recorded(raw, "06-long-lab.md")
+        scene = out["scenes"][0]
+        self.assertEqual(scene["kind"], "scene")
+        self.assertEqual(scene["id"], "scene_procedure")
+        self.assertEqual(scene["schema_version"], 2)
+        self.assertNotIn("provenance", scene)
+        self.assertTrue(all("provenance" not in relation for relation in scene["relations"]))
+        self.assertTrue(all("provenance" not in step for step in scene["steps"]))
+        self.assertTrue(all(entity.get("provenance") == "source" for entity in scene["entities"]))
+        self.assertFalse(any("scene[0] dropped" in warning for warning in warnings))
+
 
 class CaptionAndContractRegressions(unittest.TestCase):
     def test_coding_caption_with_absent_command_and_flags_is_dropped(self):
         scene = json.loads((ROOT / "tests" / "fixtures" / "scenes" / "vocabulary.json").read_text())
         scene["steps"][0]["caption"] = "Run gcc --bogus-flag now."
-        scene["steps"][0]["provenance"] = "ai-inferred"
-        scene["provenance"] = "ai-inferred"
         errors = scenes.validate(scene, {"lesson.md": SCENE_SOURCE},
                                  stages.effective_config({})["scene"],
                                  profile=stages.load_scene_profile("coding"),
@@ -98,12 +114,11 @@ class CaptionAndContractRegressions(unittest.TestCase):
 
     def test_science_profile_is_unaffected_by_coding_command_words(self):
         scene = {
-            "schema_version": 1, "id": "science-scene", "kind": "scene",
+            "schema_version": 2, "id": "science-scene", "kind": "scene",
             "caption": "gcc reads main.c", "block_ids": ["b"],
-            "provenance": "ai-inferred",
             "entities": [{"id": "e", "kind": "item", "label": "main.c", "provenance": "source"}],
             "relations": [],
-            "steps": [{"caption": "gcc reads main.c", "provenance": "ai-inferred",
+            "steps": [{"caption": "gcc reads main.c",
                        "actions": [{"action": "introduce", "target": "e"}]}],
         }
         with patch.object(stages, "PROFILES_DIR", PROFILES):
@@ -121,11 +136,16 @@ class CaptionAndContractRegressions(unittest.TestCase):
     def test_prompt_scene_contract_and_example_show_all_required_fields(self):
         prompt = contracts.scene_prompt(stages.effective_config({})["scene"],
                                         stages.load_scene_profile("coding"))
+        self.assertIn('schema_version:2', prompt)
         self.assertIn('kind:"scene"', prompt)
+        self.assertIn('Only entities carry provenance', prompt)
         example = json.loads(contracts.SCENE_EXAMPLE)
-        required = contracts.load("scene.v1.schema.json")["$defs"]["scene"]["required"]
+        required = contracts.load("scene.v2.schema.json")["$defs"]["scene"]["required"]
         for field in required:
             self.assertIn(field, example)
         self.assertEqual(example["kind"], "scene")
+        self.assertNotIn("provenance", example)
+        self.assertTrue(all("provenance" not in relation for relation in example["relations"]))
+        self.assertTrue(all("provenance" not in step for step in example["steps"]))
         self.assertEqual(contracts.scene_errors(example), [])
-        self.assertEqual(stages.PROMPT_VERSION, "16")
+        self.assertEqual(stages.PROMPT_VERSION, "17")

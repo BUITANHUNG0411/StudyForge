@@ -51,3 +51,13 @@
   This risk is accepted. The evaluation set includes a command lesson with an
   expected error (`samples/eval/03-git-linux.md`) to watch for wrong
   `known_empty` labels.
+- **Scene emission varies between runs:** repeated runs of the same lesson and
+  prompt can emit a scene in one run and omit it in another (observed on
+  `04-maths-formulas` across prompt-v16 runs). Judge prompt scene changes with
+  repeated runs per lesson, not a single run.
+- **Related shell commands can split into separate terminal blocks:** a single
+  source shell fence in `samples/eval/03-git-linux.md` was emitted as separate
+  terminal blocks across runs.
+- **Summary near-copy trimming still occurs occasionally:** the deterministic
+  near-copy filter still trims an occasional summary bullet (observed in a
+  `06-long-lab` prompt-v16 rerun).

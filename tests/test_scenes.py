@@ -58,41 +58,48 @@ class SceneValidation(unittest.TestCase):
         invalid['steps'][1]['actions'][1]['value'] = '0xFADE'
         self.assertTrue(self.errors(invalid))
 
-    def test_captions_and_provenance(self):
+    def test_captions_and_entity_provenance(self):
         for caption in ('Data 99999', 'r10 Data', 'missing.c', 'gcc -c firmware.elf', '<b>Data</b>'):
             with self.subTest(caption=caption):
                 invalid = copy.deepcopy(self.scene)
-                invalid['steps'][0].update(caption=caption, provenance='ai-generated')
-                invalid['provenance'] = 'ai-generated'
+                invalid['steps'][0]['caption'] = caption
                 self.assertTrue(self.errors(invalid))
         valid = copy.deepcopy(self.scene)
-        valid['steps'][0].update(caption='Data becomes 0x2468ACE0.', provenance='ai-generated')
-        valid['provenance'] = 'ai-generated'
+        valid['steps'][0]['caption'] = 'Data becomes 0x2468ACE0.'
         self.assertEqual(self.errors(valid), [])
-        valid['provenance'] = 'ai-inferred'
-        self.assertTrue(self.errors(valid))
-        inferred = copy.deepcopy(self.scene)
-        inferred['steps'][0].update(caption='Data becomes 0x2468ACE0.', provenance='ai-inferred')
-        self.assertEqual(self.errors(inferred), [])
-        bad_source = copy.deepcopy(self.scene)
-        bad_source['steps'][0].update(caption='Data becomes 0x2468ACE0.', provenance='source')
-        self.assertTrue(any('source caption must be an exact source sentence' in e
-                            for e in self.errors(bad_source)))
         self.assertEqual(scenes.caption_errors(
-            'Data starts as 0xDEADBEEF, then becomes 0x2468ACE0.', 'source', (scenes.normalized(SOURCE),)), [])
+            'Data starts as 0xDEADBEEF, then becomes 0x2468ACE0.', (scenes.normalized(SOURCE),)), [])
         self.assertEqual(scenes.caption_errors(
-            'Data becomes 0x2468ACE0.', 'ai-inferred', (scenes.normalized(SOURCE),)), [])
-        self.assertTrue(scenes.caption_errors(
-            'Data becomes 0x2468ACE0.', 'source', (scenes.normalized(SOURCE),)))
-        for part in ('scene', 'entity', 'relation', 'step'):
-            invalid = copy.deepcopy(self.scene)
-            item = invalid if part == 'scene' else invalid[{'entity': 'entities', 'relation': 'relations', 'step': 'steps'}[part]][0]
-            item.pop('provenance')
-            self.assertTrue(self.errors(invalid))
-            self.assertEqual(self.gate(invalid)[0]['scenes'][0]['kind'], 'placeholder')
-        for part in ('relations', 'steps'):
-            invalid = copy.deepcopy(self.scene); invalid[part][0]['provenance'] = 'source'
-            self.assertTrue(self.errors(invalid))
+            'Data becomes 0x2468ACE0.', (scenes.normalized(SOURCE),)), [])
+        # Exact source sentences pass even when they contain a profile command word.
+        self.assertEqual(scenes.caption_errors(
+            'GCC reads main.c and produces firmware.elf.', (scenes.normalized(SOURCE),), {'gcc'}), [])
+        self.assertTrue(any('command-like caption must be verbatim from source' in e
+                            for e in scenes.caption_errors(
+                                'GCC reads main.c now.', (scenes.normalized(SOURCE),), {'gcc'})))
+        # Only entities carry provenance; removing an entity provenance fails schema.
+        invalid = copy.deepcopy(self.scene); invalid['entities'][0].pop('provenance')
+        self.assertTrue(self.errors(invalid))
+        self.assertEqual(self.gate(invalid)[0]['scenes'][0]['kind'], 'placeholder')
+        # New v2 scenes carry no provenance on scene, relations or steps.
+        self.assertNotIn('provenance', self.scene)
+        self.assertTrue(all('provenance' not in r for r in self.scene['relations']))
+        self.assertTrue(all('provenance' not in s for s in self.scene['steps']))
+        # Older recorded v1 scenes with relation/step/scene provenance are accepted and normalized.
+        legacy = copy.deepcopy(self.scene)
+        legacy['schema_version'] = 1
+        legacy['provenance'] = 'ai-generated'
+        for relation in legacy['relations']:
+            relation['provenance'] = 'source'
+        for step in legacy['steps']:
+            step['provenance'] = 'source'
+        self.assertEqual(self.errors(legacy), [])
+        out, warnings = self.gate(legacy)
+        self.assertEqual(warnings, [])
+        self.assertEqual(out['scenes'][0]['schema_version'], 2)
+        self.assertNotIn('provenance', out['scenes'][0])
+        self.assertTrue(all('provenance' not in r for r in out['scenes'][0]['relations']))
+        self.assertTrue(all('provenance' not in s for s in out['scenes'][0]['steps']))
 
     def test_unknown_kinds_references_fields_and_lifecycle(self):
         changes = [lambda s: s['entities'][0].update(kind='unknown'),
@@ -182,15 +189,15 @@ class SceneValidation(unittest.TestCase):
                                        for i, (kind, label) in enumerate(zip(
                                            ['container', 'container', 'item'] if topic == 'Git branching'
                                            else ['data', 'data', 'container'], entity_labels))]
-                example['relations'] = [{'id': 'r', 'kind': relation_kind, 'from': 'e0', 'to': 'e1', 'provenance': 'ai-inferred'}]
-                self.assertEqual(contracts.errors(example, 'scene.v1.schema.json'), [])
+                example['relations'] = [{'id': 'r', 'kind': relation_kind, 'from': 'e0', 'to': 'e1'}]
+                self.assertEqual(contracts.scene_errors(example), [])
         profile = stages.load_scene_profile('coding')
         entity_profile, relation_profile = contracts.profile_vocabulary(profile)
         self.assertEqual(entity_profile['register'], 'data')
         self.assertEqual(relation_profile, {
             'reads': 'uses', 'writes': 'flows_to', 'invokes': 'uses',
             'copies_to': 'transforms', 'maps_to': 'flows_to'})
-        self.assertEqual(stages.PROMPT_VERSION, '16')
+        self.assertEqual(stages.PROMPT_VERSION, '17')
         prompt = contracts.scene_prompt(self.limits, profile)
         self.assertTrue(all(k in prompt for k in contracts.CORE_ENTITY_KINDS | contracts.CORE_RELATION_KINDS))
         self.assertIn('file:item', prompt)
@@ -230,8 +237,8 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(self.errors(register_scene), [])
         self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic, profile_rules=CODING_RULES))
 
-    def test_prompt_v16_contract_is_compact_and_deterministic(self):
-        self.assertEqual(stages.PROMPT_VERSION, '16')
+    def test_prompt_v17_contract_is_compact_and_deterministic(self):
+        self.assertEqual(stages.PROMPT_VERSION, '17')
         cfg = stages.effective_config({})
         section = contracts.scene_prompt(cfg['scene'], stages.load_scene_profile('coding'))
         self.assertLess(len(section), 3500)
@@ -246,7 +253,7 @@ class SceneValidation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stages.effective_config({'scene': {'max_steps_per_scene': value}})
 
-    def test_v16_scene_trigger_example_precedence_and_leak_check(self):
+    def test_v17_scene_trigger_example_precedence_and_leak_check(self):
         cfg = stages.effective_config({})
         cfg['backend']['model'] = None
         profile = stages.load_scene_profile('coding')
@@ -259,12 +266,13 @@ class SceneValidation(unittest.TestCase):
         self.assertIn('Relation labels optional', prompt)
         self.assertIn('ordinary lesson-language words', prompt)
         self.assertIn('technical tokens must be in source', prompt)
-        self.assertIn('only exact source sentences may be provenance source', prompt)
-        self.assertIn('restating/combining source prose is ai-inferred', prompt)
-        self.assertNotIn('source-only vocabulary', prompt)
+        self.assertIn('Only entities carry provenance', prompt)
+        self.assertIn('do not put provenance on the scene, relations or steps', prompt)
+        self.assertIn('consumers treat the scene, relations and steps as ai-inferred', prompt)
+        self.assertNotIn('only exact source sentences may be provenance source', prompt)
         self.assertIn(contracts.SCENE_EXAMPLE, prompt)
         example = json.loads(contracts.SCENE_EXAMPLE)
-        self.assertEqual(contracts.errors(example, 'scene.v1.schema.json'), [])
+        self.assertEqual(contracts.scene_errors(example), [])
         self.assertLessEqual({e['kind'] for e in example['entities']}, contracts.CORE_ENTITY_KINDS)
         self.assertLessEqual({r['kind'] for r in example['relations']}, contracts.CORE_RELATION_KINDS)
         self.assertIn('feature merges into main', contracts.SCENE_EXAMPLE.lower())
@@ -341,15 +349,20 @@ class RecordedV14GpioScene(unittest.TestCase):
                                                     stages.effective_config({})['scene'],
                                                     profile=self.profile, profile_rules=CODING_RULES))
 
-    def test_non_verbatim_caption_labelled_source_is_dropped(self):
+    def test_legacy_source_provenance_on_step_and_relation_is_ignored(self):
         doc = copy.deepcopy(self.raw_doc)
-        step = doc['scenes'][0]['steps'][0]
-        step['caption'] = 'Chương trình bắt đầu và cấu hình chân 17.'
-        step['provenance'] = 'source'
+        scene = doc['scenes'][0]
+        scene['provenance'] = 'ai-generated'
+        scene['steps'][0]['caption'] = 'Chương trình bắt đầu và cấu hình chân 17.'
+        scene['steps'][0]['provenance'] = 'source'
+        scene['relations'][0]['provenance'] = 'source'
         out, warnings = self.validate_doc(doc)
-        self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
-        warning = next(w for w in warnings if 'scene[0] dropped' in w)
-        self.assertIn('source caption must be an exact source sentence', warning)
+        self.assertEqual(out['scenes'][0]['kind'], 'scene')
+        self.assertFalse(any('scene[0] dropped' in warning for warning in warnings))
+        self.assertEqual(out['scenes'][0]['schema_version'], 2)
+        self.assertNotIn('provenance', out['scenes'][0])
+        self.assertTrue(all('provenance' not in step for step in out['scenes'][0]['steps']))
+        self.assertTrue(all('provenance' not in relation for relation in out['scenes'][0]['relations']))
 
     def test_scene_drop_logs_every_validation_error(self):
         doc = copy.deepcopy(self.raw_doc)

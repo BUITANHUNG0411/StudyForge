@@ -34,10 +34,10 @@ class Contracts(unittest.TestCase):
         self.assertTrue(contracts.block_errors({'id': 'h', 'type': 'heading', 'title': 'H', 'provenance': 'source', 'text': 'body'}))
 
     def test_scene_schema_round_trip_through_gate(self):
-        scene = {'schema_version': 1, 'id': 's', 'kind': 'scene', 'caption': 'file',
-                 'block_ids': ['b'], 'provenance': 'ai-inferred',
+        scene = {'schema_version': 2, 'id': 's', 'kind': 'scene', 'caption': 'file',
+                 'block_ids': ['b'],
                  'entities': [{'id': 'e', 'kind': 'file', 'label': 'file', 'provenance': 'source'}],
-                 'relations': [], 'steps': [{'caption': 'file', 'provenance': 'ai-inferred',
+                 'relations': [], 'steps': [{'caption': 'file',
                                            'actions': [{'action': 'introduce', 'target': 'e'}]}]}
         doc = {'schema_version': 2, 'blocks': [{'id': 'b', 'type': 'theory', 'text': 'file', 'provenance': 'source'}], 'scenes': [scene]}
         out = {}
@@ -45,9 +45,21 @@ class Contracts(unittest.TestCase):
                                   scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         self.assertEqual(out, doc)
-        for field, value in [('schema_version', 2), ('coordinates', [0, 1]), ('provenance', None)]:
+        for field, value in [('schema_version', 3), ('coordinates', [0, 1]), ('provenance', 'ai-inferred')]:
             invalid = copy.deepcopy(scene); invalid[field] = value
-            self.assertTrue(contracts.errors(invalid, 'scene.v1.schema.json'))
+            self.assertTrue(contracts.errors(invalid, 'scene.v2.schema.json'))
+        invalid = copy.deepcopy(scene)
+        invalid['relations'] = [{'id': 'r', 'kind': 'uses', 'from': 'e', 'to': 'e', 'provenance': 'source'}]
+        self.assertTrue(contracts.scene_errors(invalid))
+        invalid = copy.deepcopy(scene); invalid['steps'][0]['provenance'] = 'source'
+        self.assertTrue(contracts.scene_errors(invalid))
+        legacy = copy.deepcopy(scene); legacy['schema_version'] = 1
+        legacy['provenance'] = 'ai-inferred'
+        legacy['relations'] = [{'id': 'r', 'kind': 'uses', 'from': 'e', 'to': 'e', 'provenance': 'source'}]
+        legacy['steps'][0]['provenance'] = 'source'
+        self.assertEqual(contracts.scene_errors(legacy), [])
+        self.assertEqual(contracts.upgrade_scene(legacy)['schema_version'], 2)
+        self.assertNotIn('provenance', contracts.upgrade_scene(legacy))
 
     def test_legacy_extensions_are_read_then_migrated_to_valid_v2(self):
         doc = {'blocks': [{'id': 'b', 'type': 'theory', 'provenance': 'source', 'text': 'source', 'legacy_note': 'extra'}]}
