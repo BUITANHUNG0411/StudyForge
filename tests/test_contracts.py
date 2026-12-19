@@ -53,6 +53,8 @@ class Contracts(unittest.TestCase):
         self.assertTrue(contracts.scene_errors(invalid))
         invalid = copy.deepcopy(scene); invalid['steps'][0]['provenance'] = 'source'
         self.assertTrue(contracts.scene_errors(invalid))
+        invalid = copy.deepcopy(scene); invalid['schema_version'] = True
+        self.assertTrue(contracts.scene_errors(invalid))
         legacy = copy.deepcopy(scene); legacy['schema_version'] = 1
         legacy['provenance'] = 'ai-inferred'
         legacy['relations'] = [{'id': 'r', 'kind': 'uses', 'from': 'e', 'to': 'e', 'provenance': 'source'}]

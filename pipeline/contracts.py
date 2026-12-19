@@ -64,7 +64,7 @@ def errors(value: Any, name: str, definition: str | None = None) -> list[str]:
 
 def upgrade_scene(scene: Any) -> Any:
     """Project a legacy v1 scene onto v2, ignoring relation/step/scene provenance."""
-    if not isinstance(scene, dict) or scene.get('schema_version') != 1:
+    if not isinstance(scene, dict) or type(scene.get('schema_version')) is not int or scene['schema_version'] != 1:
         return scene
     upgraded = dict(scene, schema_version=2)
     if scene.get('kind') != 'placeholder':
