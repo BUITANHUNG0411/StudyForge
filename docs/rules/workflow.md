@@ -1,15 +1,36 @@
-# Verification and handoff
+# Workflow
 
-1. Read the task, specs and checkpoint. Inspect status before each meaningful change. Record branch/base SHA, baseline failures and implementation GOAL. Move TODO → IN_PROGRESS and refresh the checkpoint.
-2. Implement only the scoped deliverables. Run immediate automated checks with deterministic, local fixtures. Exercise the normal entry point and failure path. Store intentional small fixtures outside out/. Never hardcode a sample result, mask failure or weaken a test.
-3. Move IMPLEMENTED → REVIEWING. Give a fresh native Codex session the task ID, standalone verification GOAL, specs, SHA or precise diff, acceptance criteria, exact commands, limitations and a request for PASS/FAIL with reproduced evidence. Require actual source inspection. Review must be independent of implementation.
-4. On review success move to REGRESSION and launch a separate fresh session with the same packet and cumulative integration commands. Verify previously completed behavior. If a gate fails, enter DEBUGGING, find the cause, add a reproducible regression check, fix it and launch fresh rechecks. If the same failure persists or authority, quota or prerequisites prevent verification, mark BLOCKED with evidence and a resumption condition.
-5. Record syntax/import, deterministic unit, mocked-provider integration, real provider and full end-to-end results separately. State which ran, counts, commands, artifact locations and session IDs. Unavailable checks stay unverified. A Vietnamese sample run and inspection of the validated blocks, order, verbatim code, provenance and logs are required for end-to-end acceptance.
-6. Follow [README updates](#readme-updates). Record evidence in TASKS.md and refresh docs/CHECKPOINT.md on start, completion, blockage, decision changes, handoff and session end. Add deferred findings to docs/BACKLOG.md. Mark DONE only after every applicable gate passes.
-7. Commit verified units locally with focused staging. Inspect the staged diff, keep secrets, personal lessons, caches and generated artifacts out of commits. Preserve existing tracked files. Do not rewrite history or push without authorization.
+How coding agents plan, verify and hand off work. Product invariants live in `CLAUDE.md`; technical rules live in the other files in this folder.
+
+## Pick a tier first
+
+Classify every task before editing and state the tier in your first message. When unsure, take the higher tier.
+
+| Tier | What it covers | Before editing | Verification | Review |
+|---|---|---|---|---|
+| T0 – trivial | Typos, wording, comments, docs that change no contract | Nothing | Local consistency check; tests only if a parsed file changed | None |
+| T1 – normal | Bug fixes, new UI components, new tests, refactors inside one area, a new adapter behind the existing interface | Record branch, HEAD and the baseline test result | Focused tests, then the full suite of every touched stack | Self-review of the staged diff |
+| T2 – high impact | Any change to a contract (block schema, scene schema, API, adapter interface), prompt or content rules, security boundaries, CLI invocation, packaging, or work spanning several areas | Send a short plan (goal, files, risks, how it will be verified) and wait for the user’s approval | Everything in T1, plus the end-to-end check below | One fresh, independent review session |
+
+## Every task
+
+1. Start with `git status`, branch and HEAD. Read `docs/CHECKPOINT.md` and `TASKS.md`. Preserve user changes you did not make.
+2. Implement only the scoped deliverable. If you find other problems, add them to `docs/BACKLOG.md` instead of fixing them on the side.
+3. Never hardcode a sample result, mask a failure, skip a failing test or weaken an assertion to get green.
+4. Report results by kind and keep them separate: static checks, unit tests, recorded-response tests, UI tests, live-provider runs, end-to-end. State the commands and counts. A check that did not run is reported as not run, never as passed.
+5. Commit verified work locally with focused staging and a concise imperative subject. Inspect the staged diff. Keep secrets, personal lessons, caches, build output and `out/` artifacts out of commits. Never rewrite history or push without the user’s explicit approval.
+6. Update `TASKS.md` and `docs/CHECKPOINT.md` when a task starts, finishes or gets blocked. Keep `CHECKPOINT.md` short: current state, last verified commit, open blockers. History belongs in git.
+
+## T2 review
+
+Give a fresh session (a different agent or a new session with no shared context) the task goal, the exact commit, the relevant contracts, the acceptance criteria and the exact commands. Ask for PASS or FAIL with reproduced evidence from reading the source, not from your summary. Fix findings, then re-run the full suite on the new commit. If the same failure persists, or quota or prerequisites block verification, mark the task BLOCKED with the evidence and what would unblock it.
+
+## End-to-end check (T2 and before any release)
+
+- Backend: run the Vietnamese sample (`samples/vi-gpio`) through recorded-response revalidation and inspect blocks, order, verbatim code, provenance and logs.
+- UI: open the same lesson in the viewer, step through every scene and confirm each AI-generated part shows its marker.
+- Live provider runs cost money: run one only when the user explicitly asks in this session.
 
 ## README updates
 
-Review README after each completed feature and record why it remains accurate when no update applies. `README.md` is for non-technical users. Update it in the same commit as any verified change users can see or that changes installation or requirements: new or changed UI, a new input type, install or requirement changes, or a removed feature; refresh screenshots, install steps, what the app does and why it helps. Do not update README for refactors, tests or internal fixes with no user-visible effect; keep commands, architecture, tests and internal details in `docs/DEVELOPMENT.md`.
-
-For every major task and functional change, both independent sessions must inspect and reproduce checks on the exact implementation commit or immutable tree ID. Reverify subsequent implementation changes on the new revision. Trivial documentation-only corrections need local consistency checks. Automatically update TASKS.md and docs/CHECKPOINT.md after every verified functional milestone; update README.md when the README updates rule applies.
+`README.md` is for non-technical users. Update it in the same commit as any verified change users can see or that changes installation or requirements: new or changed UI, a new input type, a new supported CLI, install or requirement changes, or a removed feature. Refresh screenshots, install steps, what the app does and why it helps. Leave README alone for refactors, tests or internal fixes with no visible effect; put commands, architecture and internal details in `docs/DEVELOPMENT.md`.

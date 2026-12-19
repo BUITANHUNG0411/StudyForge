@@ -2,7 +2,16 @@
 
 ## Headless backend and planned UI
 
-The repository contains a headless Python backend whose final output is the validated `blocks.json`. Retain structured blocks, prompts, logs and source metadata for reproducibility and debugging. A React + shadcn/ui web UI, packaged as a desktop app, is planned for a later task; no UI or local API is implemented here.
+The repository contains a headless Python backend whose final output is the validated `blocks.json`. Retain structured blocks, prompts, logs and source metadata for reproducibility and debugging.
+
+## Desktop direction (19 December 2026)
+
+- **Shell:** Tauri on Linux, with a React + TypeScript viewer. The viewer stays independent of the shell so Electron remains a fallback if WebKitGTK proves too limited.
+- **Visual form:** lessons become step-by-step isometric (2.5D) scenes drawn with SVG and CSS transforms. No WebGL or true 3D for now, because WebKitGTK’s WebGL support on Linux is unreliable.
+- **Scene split:** the AI describes steps, entities and relations from a fixed vocabulary; the viewer lays them out and draws them deterministically. See `docs/rules/scene.md`.
+- **CLIs:** users pick any detected, supported CLI and model; each CLI is an adapter. Still one generation request and no automatic fallback.
+- **Backend link:** a local Python HTTP API on 127.0.0.1 with a per-launch token, launched as a sidecar by the shell, so the same viewer also runs in a browser during development.
+- **Workflow:** tasks are tiered (T0–T2); only T2 needs plan approval and an independent review. See `docs/rules/workflow.md`.
 
 ## Automation vs human review (finding 39)
 

@@ -67,8 +67,8 @@ for fixtures and source-change refusal checks.
 
 - `pipeline/`: input loading, deterministic prompt assembly, validation,
   orchestration, cancellation, events and doctor. Keep UI code out.
-- `backends/opencode.py`: the only AI adapter; fresh tool-free OpenCode sessions
-  with NDJSON parsing and no hidden provider fallback.
+- `backends/opencode.py`: the OpenCode adapter (the only one so far); fresh
+  tool-free sessions with NDJSON parsing and no hidden provider fallback.
 - `profiles/coding.md`: the existing subject profile.
 - `samples/`: sample lesson and golden block list.
 - `tests/fixtures/`: committed recorded responses and lesson inputs.

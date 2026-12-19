@@ -2,9 +2,12 @@
 
 | Task | Status |
 |---|---|
-| Lesson JSON contract for the web viewer | TODO |
+| Rules for the desktop direction (Tauri, scenes, CLI adapters, tiered workflow) | DONE |
+| Contracts: block and scene JSON Schemas in `contracts/`, prompt update | TODO |
+| WebKitGTK spike: one sample scene stepping in Tauri on the reference machine | TODO |
+| CLI adapter interface and detection (OpenCode first) | TODO |
 | Local API around the pipeline | TODO |
-| Web UI (React + shadcn/ui) packaged as a desktop app | TODO |
+| React viewer in a Tauri shell | TODO |
 | Final documentation and asset cleanup (Part A) | DONE |
 | Legacy diagram compatibility and prompt v10 (Part B) | DONE |
 | Align architecture rules and remove unused settings | DONE |

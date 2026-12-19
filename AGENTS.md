@@ -1,8 +1,18 @@
 # StudyForge session entry
 
-Start with Git status, branch and HEAD, then read [the checkpoint](docs/CHECKPOINT.md) and [task graph](TASKS.md). Establish the task's baseline before editing. Preserve user changes. Implementation starts only after explicit approval of initialization.
+Start with `git status`, branch and HEAD, then read `docs/CHECKPOINT.md` and `TASKS.md`. Classify the task by tier (`docs/rules/workflow.md`) before editing; T2 tasks wait for the user’s approval of a short plan. Preserve user changes.
 
-## Commands
+## Where the rules are
+
+- `CLAUDE.md`: product purpose and invariants, and the universal content rules that `pipeline/run.py` parses into the prompt.
+- `docs/rules/workflow.md`: tiers, verification, review, commits, README updates.
+- `docs/rules/engineering.md`: architecture, contracts, Python, CLI adapters, configuration.
+- `docs/rules/security.md`: trust boundaries for lessons, model output, CLI execution, local API, shell and viewer.
+- `docs/rules/scene.md`: rules for the isometric scene contract.
+- `docs/rules/frontend.md`: React viewer, design tokens, performance on WebKitGTK, accessibility, UI testing.
+- Contract details: `docs/schema.md`, `docs/flow.md`, `docs/input.md`. Decisions: `docs/decisions.md`. Open gaps: `docs/BACKLOG.md`.
+
+## Commands (backend)
 
 Use the existing `.venv` (`--system-site-packages`):
 
@@ -14,28 +24,19 @@ Use the existing `.venv` (`--system-site-packages`):
 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md
 ```
 
-Run syntax/import checks, the focused test module, then the cumulative suite. Tests are offline/mocked-provider and use recorded responses without live AI requests. Use `python3 -m venv --system-site-packages .venv` only to recreate `.venv`. Keep fixtures outside ignored `out/`.
+Run static checks, the focused module, then the full suite. Tests are offline and use recorded responses. Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`. Frontend commands will be added here when `ui/` exists.
 
-## Layout and boundaries
+## Layout
 
-- `pipeline/`: input loading, Stage 1 prompt assembly, validation, orchestration, events, doctor. Keep UI code out of the pipeline.
-- `backends/opencode.py`: the only AI adapter. Runtime is OpenCode CLI with the paid model in `config.toml` (`[backend].model`), tool-free fresh sessions and NDJSON `--format json` parsing. No fallback provider or hidden AI calls.
+- `pipeline/`: input loading, deterministic prompt assembly, validation, orchestration, events, doctor. No UI code.
+- `backends/`: one adapter per CLI. Only `opencode.py` exists today.
 - `profiles/`: self-contained subject rules (only `coding.md` exists).
-- Run artifacts go to `out/<lesson-dir>/<timestamp>/` (`meta.json`, prompt, raw response, `blocks.json`, `summary.json`, assets, logs).
+- `samples/`, `tests/fixtures/`: sample lessons, golden output and recorded responses. Keep fixtures outside the ignored `out/`.
+- Planned: `contracts/` (JSON Schemas), `api/` (local HTTP API), `ui/` (React viewer) with `ui/src-tauri/` (Tauri shell).
+- Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
 
-## Constraints
+## Hard limits
 
-- `CLAUDE.md` holds product invariants; `pipeline/run.py` parses its `## Universal content rules (all subjects)` heading to build prompts, so preserve that heading and content contract. Details live in `docs/flow.md`, `input.md`, `schema.md`, `decisions.md`; read before changing their contracts. Open gaps: `docs/BACKLOG.md`.
-- Apply `docs/rules/` (engineering, security, workflow). No UI is implemented yet.
-- Block list is the single source of truth; consumers read only blocks. Provenance (`source`/`ai-inferred`/`ai-generated`) is required, non-source blocks must show a visible marker, code/terminal text must match source verbatim, master prompt must not leak lesson content. Invalid diagrams degrade to captioned placeholders.
-- Default is one AI request (`[flow].review_rounds = 0`); no automatic live retries or model fallback. Raise only on explicit user request.
-- All tunable limits and timeouts live in `config.toml`; docs/code reference it rather than hardcoding numbers. Preserve each lesson's language; code/comments/docs are English.
-- Python: four-space indentation, snake_case. Stages exchange plain data (files/JSON) and stay testable without the OpenCode CLI. Prefer the smallest change across existing seams; add backend/profile behavior only at those seams.
-- `docs/DEVELOPMENT.md` holds setup, commands, tests, layout and developer details; `config.toml`, `backends/`, `TASKS.md` and `docs/CHECKPOINT.md` remain authoritative for current runtime and status.
-
-## Conventions
-
-- Use concise imperative commit subjects. PRs explain the change and why, link relevant issues, list commands and outcomes, and show runtime screenshots for visible changes.
-- Verify pipeline changes with the sample CLI or recorded-response processing, not only unit tests. Use saved-response revalidation when live AI requests are not authorized.
-- Follow [README updates](docs/rules/workflow.md#readme-updates).
-- Update `TASKS.md` and `docs/CHECKPOINT.md` after verified functional work; update `README.md` when the README rule applies; record deferred items in `docs/BACKLOG.md`.
+- Never push, rewrite history or run a live (paid) provider request without the user’s explicit approval in this session.
+- Never weaken a test, skip a check or report an unrun check as passed.
+- Keep secrets, personal lessons, caches, build output and `out/` out of commits.

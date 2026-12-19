@@ -10,8 +10,8 @@ max_image_pixels     = 20000000
 context_use_fraction = 0.6   # split a lesson if est. tokens exceed this fraction of the active backend's context
 
 [backend]
-# Single AI runtime: OpenCode CLI with the configured paid model. No automatic
-# fallback to Claude or any other model (verify the id with `opencode models`).
+# Default CLI adapter and model. The user may choose another detected CLI/model
+# in the app; there is never an automatic fallback (verify ids with `opencode models`).
 provider = "opencode"
 model    = "opencode-go/deepseek-v4.1-flash"
 
