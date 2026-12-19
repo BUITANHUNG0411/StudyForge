@@ -62,6 +62,25 @@ def errors(value: Any, name: str, definition: str | None = None) -> list[str]:
             for error in validator.iter_errors(value)]
 
 
+def scene_errors(scene: Any, index: int = 0) -> list[str]:
+    """Every schema error for one scene item, with its path under scenes[index]."""
+    contract = load('scene.v1.schema.json')
+    definition = 'placeholder' if isinstance(scene, dict) and scene.get('kind') == 'placeholder' else 'scene'
+    validator = Draft202012Validator(
+        {'$ref': contract['$id'] + '#/$defs/' + definition}, registry=registry())
+    found = []
+    for error in validator.iter_errors(scene):
+        path = f'scenes[{index}]'
+        for part in error.absolute_path:
+            path += f'[{part}]' if isinstance(part, int) else f'.{part}'
+        message = error.message
+        rendered = repr(error.instance)
+        if len(rendered) > 2 and rendered in message:
+            message = message.replace(rendered, '<invalid value>')
+        found.append(f'{message} at {path}')
+    return found
+
+
 def version(document: Any) -> int:
     if not isinstance(document, dict):
         raise ValueError('top level must be an object')

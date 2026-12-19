@@ -86,9 +86,7 @@ def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) ->
     seen, out, warnings = set(), [], []
     drawable_count = 0
     for index, item in enumerate(items):
-        errors = contracts.errors(item, 'scene.v1.schema.json')
-        if errors:
-            errors = ['scene schema rejected']
+        errors = contracts.scene_errors(item, index)
         if not errors:
             if item['id'] in seen:
                 errors = ['duplicate scene ID']
@@ -108,7 +106,6 @@ def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) ->
         out.append({'schema_version': 1, 'id': stable_id('scene-placeholder', index, used),
                     'kind': 'placeholder', 'caption': fallback_caption(md_text),
                     'block_ids': refs, 'provenance': 'ai-generated'})
-        # Schema errors can contain the rejected payload: never echo it in warnings.
         detail = '; '.join(errors)
         warnings.append(f'scene[{index}] dropped: {detail}; captioned placeholder inserted')
     return out, warnings

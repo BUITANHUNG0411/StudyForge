@@ -54,6 +54,14 @@ def restore(blocks: list, md_text: str) -> tuple[list, list[str]]:
         return blocks, []  # mandatory order validation reports the error; never reorder
     used = {b['id'] for b in blocks if isinstance(b, dict) and isinstance(b.get('id'), str)}
     represented, out, warnings = set(), [], []
+    last_bound_index = -1
+
+    def is_chapter_summary(block, node):
+        return (isinstance(block, dict) and block.get('type') == 'note'
+                and block.get('role') == 'summary'
+                and block.get('title') == node['title']
+                and ('level' not in block or block.get('level') == node['level']))
+
     for index, block in enumerate(blocks):
         node_index = bindings.get(index)
         if node_index is not None:
@@ -62,14 +70,28 @@ def restore(blocks: list, md_text: str) -> tuple[list, list[str]]:
             while parent is not None:
                 ancestors.append(parent)
                 parent = outline[parent]['parent']
-            for parent in reversed(ancestors):
-                if parent in represented:
-                    continue
-                node = outline[parent]
-                out.append({'id': stable_id('heading', parent, used), 'type': 'heading',
-                            'title': node['title'], 'level': node['level'], 'provenance': 'source'})
-                represented.add(parent)
-                warnings.append(f'source heading {node["key"]} restored from source (missing parent)')
+            missing = [parent for parent in reversed(ancestors) if parent not in represented]
+            if missing:
+                anchor = None
+                for parent in missing:
+                    node = outline[parent]
+                    for j in range(index - 1, last_bound_index, -1):
+                        if is_chapter_summary(blocks[j], node):
+                            anchor = j if anchor is None else min(anchor, j)
+                            break
+                headings = []
+                for parent in missing:
+                    node = outline[parent]
+                    headings.append({'id': stable_id('heading', parent, used), 'type': 'heading',
+                                     'title': node['title'], 'level': node['level'], 'provenance': 'source'})
+                    represented.add(parent)
+                    warnings.append(f'source heading {node["key"]} restored from source (missing parent)')
+                if anchor is not None:
+                    position = next((pos for pos, item in enumerate(out) if item is blocks[anchor]), len(out))
+                    out[position:position] = headings
+                else:
+                    out.extend(headings)
             represented.add(node_index)
+            last_bound_index = index
         out.append(block)
     return out, warnings

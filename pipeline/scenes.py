@@ -15,7 +15,7 @@ def _command_words(profile_rules):
         for key in ("command_words", "scene_command_words"):
             values = profile_rules.get(key, [])
             if isinstance(values, list):
-                words.update(value for value in values if isinstance(value, str) and value)
+                words.update(value.casefold() for value in values if isinstance(value, str) and value)
     return words
 
 
@@ -37,7 +37,7 @@ def appears(value: str, sources: tuple[str, ...]) -> bool:
 def _is_technical_token(token: str, command_words=()) -> bool:
     """Technical tokens anywhere in a scene must come from the lesson source;
     ordinary prose words in the lesson language may be explanations."""
-    if not token:
+    if not token or token in {"-", "+"}:
         return False
     if any(ch.isdigit() for ch in token):
         return True
@@ -45,7 +45,7 @@ def _is_technical_token(token: str, command_words=()) -> bool:
         return True
     if re.search(r'[a-z][A-Z]|[A-Z][A-Z]', token):
         return True
-    return token in command_words
+    return token.casefold() in command_words
 
 
 def missing_technical_tokens(text: str, sources: tuple[str, ...], command_words=()) -> list[str]:
@@ -67,9 +67,10 @@ def caption_errors(text: str, provenance: str, sources: tuple[str, ...], command
         return []
     errors = [f'caption token absent from source: {token}'
               for token in missing_technical_tokens(text, sources, command_words)]
-    # Commands belong in source-exact labels/values. Do not allow a newly composed
-    # command in prose even when its individual tokens occur elsewhere in source.
-    if any(word in command_words or word.startswith('-') or '/' in word
+    # Command-like captions are profile-defined: only a command word from the
+    # selected profile's list triggers the verbatim requirement; standalone
+    # punctuation such as a minus sign in a maths expression is not a flag.
+    if any(word.rstrip('.:').casefold() in command_words
            for word in TOKEN.findall(normalized(text))):
         errors.append('command-like caption must be verbatim from source')
     return errors
@@ -78,8 +79,9 @@ def caption_errors(text: str, provenance: str, sources: tuple[str, ...], command
 def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurrence: int = 0,
              profile: dict | None = None, profile_rules: dict | None = None) -> list[str]:
     """Return rejection reasons; callers drop failures, never repair scene meaning."""
-    if contracts.errors(scene, 'scene.v1.schema.json'):
-        return ['scene schema rejected']
+    schema_errors = contracts.scene_errors(scene)
+    if schema_errors:
+        return schema_errors
     if scene['kind'] == 'placeholder':
         # Only our deterministic fallback text is exempt from source fidelity.
         allowed = {'Illustration unavailable.', 'Không thể hiển thị hình minh họa.'}

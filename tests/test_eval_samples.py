@@ -37,6 +37,7 @@ class EvalSamples(unittest.TestCase):
         self.assertTrue(any("scene expected" in line for line in self.notes.values()))
         self.assertIn("expected-error", self.notes["03-git-linux.md"])
         self.assertIn("known_empty", self.notes["03-git-linux.md"])
+        self.assertIn("scene optional", self.notes["03-git-linux.md"])
 
     def test_each_eval_lesson_passes_master_prompt_leak_check(self):
         cfg = stages.effective_config({})

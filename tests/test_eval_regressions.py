@@ -1,0 +1,120 @@
+"""Recorded eval-run regressions for schema errors, headings, command captions and prompt contract."""
+import copy
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from pipeline import contracts, scenes, schema, stages
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures" / "eval_v16_live"
+PROFILES = ROOT / "tests" / "fixtures" / "profiles"
+SCENE_SOURCE = (ROOT / "tests" / "fixtures" / "scenes" / "lesson.md").read_text(encoding="utf-8")
+CODING_RULES = stages.load_profile_rules("coding")
+
+
+def recorded(name):
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+class RecordedEvalRegressions(unittest.TestCase):
+    def validate_recorded(self, raw, lesson_name):
+        lesson_dir = ROOT / "samples" / "eval"
+        md = (lesson_dir / lesson_name).read_text(encoding="utf-8")
+        out = {}
+        blocks, errors, warnings, facts = stages.validate_response(
+            raw, md, lesson_dir, {"lesson.md": md}, {}, document_out=out,
+            scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
+        self.assertEqual(errors, [])
+        return out, warnings, blocks
+
+    def test_recorded_04_math_scene_validates_and_is_kept(self):
+        out, warnings, _blocks = self.validate_recorded(
+            recorded("04-maths-formulas.attempt0.raw.txt"), "04-maths-formulas.md")
+        self.assertEqual(out["scenes"][0]["kind"], "scene")
+        self.assertEqual(out["scenes"][0]["id"], "scene_quadratic")
+        self.assertEqual(out["scenes"][0]["provenance"], "ai-inferred")
+        self.assertFalse(any("scene[0] dropped" in warning for warning in warnings))
+
+    def test_recorded_03_schema_errors_log_every_error_with_path(self):
+        raw = recorded("03-git-linux.attempt0.raw.txt")
+        out, warnings, blocks = self.validate_recorded(raw, "03-git-linux.md")
+        self.assertEqual(out["scenes"][0]["kind"], "placeholder")
+        self.assertTrue(any("'kind' is a required property at scenes[0]" in warning
+                            for warning in warnings))
+        cp = next(b for b in blocks if b.get("id") == "t-cp-missing")
+        self.assertEqual(cp["output"], "cp: cannot stat 'missing.txt': No such file or directory")
+        self.assertNotIn("output_state", cp)
+        doc = schema.parse_document(raw)
+        scene = doc["scenes"][0]
+        scene.pop("kind", None)
+        scene.pop("caption", None)
+        broken = "<<<BLOCKS" + json.dumps(doc, ensure_ascii=False) + "BLOCKS>>>"
+        _out, warnings, _blocks = self.validate_recorded(broken, "03-git-linux.md")
+        warning = next(w for w in warnings if "scene[0] dropped" in w)
+        self.assertIn("'kind' is a required property at scenes[0]", warning)
+        self.assertIn("'caption' is a required property at scenes[0]", warning)
+
+    def test_recorded_06_restored_chapter_heading_precedes_summary(self):
+        out, warnings, _blocks = self.validate_recorded(
+            recorded("06-long-lab.attempt0.raw.txt"), "06-long-lab.md")
+        self.assertTrue(any("source heading h2 restored from source (missing parent)" in warning
+                            for warning in warnings))
+        blocks = out["blocks"]
+        summary_index = next(i for i, b in enumerate(blocks)
+                             if b.get("type") == "note" and b.get("role") == "summary"
+                             and b.get("title") == "Procedure")
+        heading = blocks[summary_index - 1]
+        self.assertEqual(heading.get("type"), "heading")
+        self.assertEqual(heading.get("title"), "Procedure")
+        self.assertEqual(heading.get("level"), 2)
+        self.assertEqual(out["scenes"][0]["kind"], "scene")
+        self.assertEqual(out["scenes"][0]["id"], "scene-procedure")
+
+
+class CaptionAndContractRegressions(unittest.TestCase):
+    def test_coding_caption_with_absent_command_and_flags_is_dropped(self):
+        scene = json.loads((ROOT / "tests" / "fixtures" / "scenes" / "vocabulary.json").read_text())
+        scene["steps"][0]["caption"] = "Run gcc --bogus-flag now."
+        scene["steps"][0]["provenance"] = "ai-inferred"
+        scene["provenance"] = "ai-inferred"
+        errors = scenes.validate(scene, {"lesson.md": SCENE_SOURCE},
+                                 stages.effective_config({})["scene"],
+                                 profile=stages.load_scene_profile("coding"),
+                                 profile_rules=CODING_RULES)
+        self.assertTrue(any("command-like caption must be verbatim from source" in e for e in errors))
+
+    def test_science_profile_is_unaffected_by_coding_command_words(self):
+        scene = {
+            "schema_version": 1, "id": "science-scene", "kind": "scene",
+            "caption": "gcc reads main.c", "block_ids": ["b"],
+            "provenance": "ai-inferred",
+            "entities": [{"id": "e", "kind": "item", "label": "main.c", "provenance": "source"}],
+            "relations": [],
+            "steps": [{"caption": "gcc reads main.c", "provenance": "ai-inferred",
+                       "actions": [{"action": "introduce", "target": "e"}]}],
+        }
+        with patch.object(stages, "PROFILES_DIR", PROFILES):
+            science_rules = stages.load_profile_rules("science")
+            science_profile = stages.load_scene_profile("science")
+        limits = stages.effective_config({})["scene"]
+        self.assertEqual(scenes.validate(scene, {"lesson.md": SCENE_SOURCE}, limits,
+                                         profile=science_profile, profile_rules=science_rules), [])
+        coding_errors = scenes.validate(scene, {"lesson.md": SCENE_SOURCE}, limits,
+                                        profile=stages.load_scene_profile("coding"),
+                                        profile_rules=CODING_RULES)
+        self.assertTrue(any("command-like caption must be verbatim from source" in e
+                            for e in coding_errors))
+
+    def test_prompt_scene_contract_and_example_show_all_required_fields(self):
+        prompt = contracts.scene_prompt(stages.effective_config({})["scene"],
+                                        stages.load_scene_profile("coding"))
+        self.assertIn('kind:"scene"', prompt)
+        example = json.loads(contracts.SCENE_EXAMPLE)
+        required = contracts.load("scene.v1.schema.json")["$defs"]["scene"]["required"]
+        for field in required:
+            self.assertIn(field, example)
+        self.assertEqual(example["kind"], "scene")
+        self.assertEqual(contracts.scene_errors(example), [])
+        self.assertEqual(stages.PROMPT_VERSION, "16")
