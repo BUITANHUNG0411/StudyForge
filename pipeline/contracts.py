@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1] / 'contracts'
 @lru_cache(maxsize=None)
 def load(name: str) -> dict:
     """Load a bundled contract, never a model-selected file or URL."""
-    if name not in {'blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene.v2.schema.json', 'scene-vocabulary.v1.schema.json'}:
+    if name not in {'blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene.v2.schema.json', 'scene-vocabulary.v1.schema.json', 'api.v1.schema.json'}:
         raise ValueError('unknown contract')
     return json.loads((ROOT / name).read_text(encoding='utf-8'))
 
@@ -34,7 +34,7 @@ def _no_remote(uri: str) -> Resource:
 @lru_cache(maxsize=1)
 def registry() -> Registry:
     result = Registry(retrieve=_no_remote)
-    for name in ('blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene.v2.schema.json', 'scene-vocabulary.v1.schema.json'):
+    for name in ('blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene.v2.schema.json', 'scene-vocabulary.v1.schema.json', 'api.v1.schema.json'):
         contract = load(name)
         Draft202012Validator.check_schema(contract)
         result = result.with_resource(contract['$id'], Resource.from_contents(contract))

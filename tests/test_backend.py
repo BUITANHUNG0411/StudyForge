@@ -1,10 +1,12 @@
 """Provider lifecycle tests without provider credentials or network access."""
 import json
 import subprocess
+import threading
 import unittest
 from unittest import mock
 
 from backends import opencode
+from pipeline import cancellation
 
 
 class ProviderCleanup(unittest.TestCase):
@@ -27,6 +29,21 @@ class ProviderCleanup(unittest.TestCase):
                 opencode.run('fixture', model='opencode-go/deepseek-v4.1-flash', timeout=1)
         kill.assert_called_once()
         self.assertEqual(process.communicate.call_count, 2)
+
+    def test_thread_cancellation_reaps_process_tree(self):
+        process = mock.Mock(pid=123)
+        process.communicate.return_value = ("", "")
+        event = threading.Event()
+        event.set()
+        cancellation.install(event)
+        try:
+            with mock.patch.object(opencode.subprocess, "Popen", return_value=process), \
+                    mock.patch.object(opencode.os, "killpg") as kill:
+                with self.assertRaisesRegex(RuntimeError, "Run cancelled"):
+                    opencode.run("fixture", model="opencode-go/deepseek-v4.1-flash", timeout=1)
+            kill.assert_called_once_with(123, opencode.signal.SIGKILL)
+        finally:
+            cancellation.install(None)
 
 
 class TextExtraction(unittest.TestCase):

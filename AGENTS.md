@@ -47,7 +47,7 @@ Prerequisites: Python 3.11+, the packages in `requirements.txt`, and one support
 Use the existing `.venv` (`--system-site-packages`); offline tests use recorded responses:
 ```sh
 .venv/bin/python -m pipeline.doctor
-.venv/bin/python -m compileall -q pipeline backends
+.venv/bin/python -m compileall -q pipeline backends api
 .venv/bin/python -m unittest tests.test_validation -v   # focused
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md   # live; approval only
@@ -62,7 +62,7 @@ Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`. Front
 - `contracts/`: versioned block/scene JSON Schemas; Python validation derives from them.
 - `samples/`, `tests/fixtures/`: sample lessons, golden output, recorded responses; fixtures stay outside ignored `out/`.
 - `spikes/<name>/`: throwaway experiments with `REPORT.md`; product code never imports from `spikes/`.
-- Planned: `api/` local HTTP API; `ui/` React viewer with `ui/src-tauri/` shell. Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
+- `api/`: local HTTP/SSE API over `pipeline/` (contracts in `contracts/api.v1.schema.json`). Planned: `ui/` React viewer with `ui/src-tauri/` shell. Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
 - `config.toml`/`opencode.json`: runtime configuration; `README.md` for non-technical users; developer details in `docs/DEVELOPMENT.md`.
 
 ## Rule map

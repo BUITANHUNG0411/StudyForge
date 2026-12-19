@@ -24,6 +24,8 @@
   additional profiles beyond `coding`, large-lesson splitting, caching and
   diagram verification refinements.
 
+- **Next prompt version bump — stale universal-rules wording:** `profiles/coding.md` still says `universal rules (CLAUDE.md)` because prompt v17 must remain byte-identical after the universal rules moved to `profiles/universal.md`. Update this wording when the next prompt version is cut; see the explicit exception in `docs/DEVELOPMENT.md`.
+
 ## Features to rebuild in the new UI/API
 
 - Bounded multi-lesson job queue (`max_parallel_generate`), enqueue while jobs run, skip duplicates with a notice, cancel one job or all.

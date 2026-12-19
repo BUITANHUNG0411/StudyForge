@@ -1,12 +1,14 @@
 """Offline checks for agent-entry docs and generation instruction isolation."""
 import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
 import unittest
 from unittest import mock
 
 from backends import opencode
-from pipeline import run, stages
+from pipeline import doctor, run, stages
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -85,6 +87,30 @@ class AgentInstructions(unittest.TestCase):
         self.assertEqual(captured["env"].get("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"), "1")
         self.assertEqual(captured["env"].get("OPENCODE_DISABLE_CLAUDE_CODE"), "1")
         self.assertIn("--standalone", captured["cmd"])
+
+    def test_doctor_warns_when_opencode_global_instructions_or_config_exists(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / ".config" / "opencode"
+            base.mkdir(parents=True)
+            (base / "AGENTS.md").write_text("global instructions", encoding="utf-8")
+            (base / "opencode.json").write_text("{}", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"HOME": directory}), \
+                    mock.patch.object(opencode, "detect", return_value={
+                        "installed": True, "version": "1", "logged_in": True,
+                        "executable": "/fake/opencode", "error": None}):
+                rows = {row.label: row for row in doctor.checks()}
+            warning = rows["OpenCode global instructions/config"]
+            self.assertFalse(warning.ok)
+            self.assertFalse(warning.required)
+            self.assertIn("AGENTS.md", warning.detail)
+            self.assertIn("opencode.json", warning.detail)
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.dict(os.environ, {"HOME": directory}), \
+                mock.patch.object(opencode, "detect", return_value={
+                    "installed": True, "version": "1", "logged_in": True,
+                    "executable": "/fake/opencode", "error": None}):
+            rows = {row.label: row for row in doctor.checks()}
+        self.assertTrue(rows["OpenCode global instructions/config"].ok)
 
 
 if __name__ == "__main__":

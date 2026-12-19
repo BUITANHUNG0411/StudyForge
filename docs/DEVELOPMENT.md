@@ -1,7 +1,8 @@
 # Development
 
-StudyForge is a headless Python lesson-processing backend. Its final deliverable
-is a validated `blocks.json`. A web viewer and local API are future work.
+StudyForge is a Python lesson-processing backend. Its final deliverable is a
+validated `blocks.json`; a local HTTP/SSE API now sits over `pipeline/` and a
+web viewer is future work.
 
 ## Setup
 
@@ -24,18 +25,58 @@ login, model configuration and a sample lesson:
 .venv/bin/python -m pipeline.doctor
 ```
 
+## Local API
+
+The thin standard-library HTTP/SSE API lives in `api/`. It binds only
+`127.0.0.1`, requires `Authorization: Bearer <token>` on every request, and
+sends no wildcard CORS headers. Start it from source with `--development`
+(required for typed local lesson paths; packaged builds must use a
+shell-mediated picker path, which is not built yet):
+
+```sh
+.venv/bin/python -m api --development \
+  --input-root /path/to/lessons \
+  --allowed-origin http://127.0.0.1:5173
+```
+
+It prints one JSON line to stdout, `{"url": "http://127.0.0.1:<port>",
+"token": "<random>"}`. `--port 0` (default) picks an ephemeral port; omit
+`--token` to generate a fresh random token per launch (or pass one for a
+shell); `--input-root` is repeatable (default repository root); `--output-root`
+overrides `out/`; `--allowed-origin` takes one exact origin and rejects `*`.
+Without `--development` the API rejects typed local paths, and `--development`
+itself is refused when not running from source.
+
+Endpoints (all requests, including `/health`, require the bearer token):
+
+- `GET /health`
+- `GET /adapters` — registry detection status and models per adapter
+- `POST /runs` — body `{"schema_version": 1, "path": "...", "adapter": "...", "model": "..."}`; validates the explicit adapter/model selection before queuing
+- `GET /runs`, `GET /runs/<run_id>` — recent runs in creation order
+- `POST /runs/<run_id>/cancel` — cancels a queued run or requests cancellation of the active run
+- `GET /runs/<run_id>/events` — SSE stream with stable kinds `queued`, `started`, `stage`, `master_prompt`, `review_round`, `step`, `warning`, `done`, `error`, `cancelled`; each `data:` JSON has `schema_version`, `run_id`, `seq`, `kind`, `timestamp` and sanitized measured payload fields
+- `GET /runs/<run_id>/result` — the validated `blocks.json` document and warnings
+
+Requests, responses, errors and SSE events are versioned in
+`contracts/api.v1.schema.json`. Runs execute in one FIFO background worker, one
+at a time, with start requests queued; cancellation sets the worker cancellation
+event so the adapter reaps its CLI process tree. API responses and events never
+include run directory, log paths, secrets or tokens. If a run is queued or
+running, `/result` returns `409 run_not_ready`.
+
 ## Commands and verification
 
 ```sh
-.venv/bin/python -m compileall -q pipeline backends
+.venv/bin/python -m compileall -q pipeline backends api
 .venv/bin/python -m unittest tests.test_validation -v
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The test modules cover backend isolation and usage, pipeline
-events, input loading and safety, integration, saved-response revalidation,
-recorded-response replay and validation. Tests are offline/mocked-provider;
-they do not send live AI requests. The full suite currently contains 154 tests.
+The test modules cover backend isolation and usage, pipeline events, input
+loading and safety, integration, saved-response revalidation, recorded-response
+replay, validation, agent instructions and the local API. Tests are
+offline/mocked-provider; they do not send live AI requests. The full suite
+currently contains 165 tests.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -70,6 +111,8 @@ for fixtures and source-change refusal checks.
 
 - `pipeline/`: input loading, deterministic prompt assembly, validation,
   orchestration, cancellation, events and doctor. Keep UI code out.
+- `api/`: thin local HTTP/SSE layer (`server.py`), background run queue
+  (`runs.py`) and contract validation helpers (`contracts.py`). No UI code.
 - `backends/base.py`: shared adapter protocol and context floor.
 - `backends/__init__.py`: adapter registry, `detect_adapters()` and explicit
   `select_adapter()` validation for `[backend].adapter`/`.model`.
@@ -79,6 +122,7 @@ for fixtures and source-change refusal checks.
   provider fallback. Claude Code and Codex CLI feasibility findings are in
   `docs/adapters.md`.
 - `profiles/coding.md`: the existing subject profile.
+- `contracts/api.v1.schema.json`: versioned local API requests, responses and events.
 - `samples/`: sample lesson and golden block list.
 - `tests/fixtures/`: committed recorded responses and lesson inputs.
 - `docs/`: contracts, engineering rules, decisions and current status.
@@ -122,9 +166,11 @@ for failed or cancelled runs. Unreported usage remains unknown.
 ## Limits and documentation
 
 The local loader uses Linux no-follow file access. Public-repository fetching,
-large-lesson splitting, caching, additional profiles, a local API and the new
-UI remain future work. Lessons exceeding the estimated context budget stop
-before generation. No UI or packaging is provided by this checkout.
+large-lesson splitting, caching, additional profiles, packaged native file
+picker integration and the new UI remain future work. Lessons exceeding the
+estimated context budget stop before generation. No UI or packaging is provided
+by this checkout; the API currently accepts typed local paths only in
+`--development` mode from source.
 
 - [AGENTS.md](../AGENTS.md): single coding-agent entry point (product invariants, commands, layout, rule map).
 - [profiles/universal.md](../profiles/universal.md): runtime universal content rules parsed into the master prompt.

@@ -1,0 +1,359 @@
+"""Offline tests for the local HTTP/SSE API around the pipeline."""
+import http.client
+import json
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import backends
+from api.server import ApiError, ApiServer
+from pipeline import cancellation, contracts
+
+ROOT = Path(__file__).resolve().parents[1]
+V8 = ROOT / "tests" / "fixtures" / "vi_gpio_v8_live"
+
+
+def make_response(raw):
+    summary = json.loads((V8 / "summary.json").read_text(encoding="utf-8"))
+    return {
+            "text": raw, "session_id": "recorded-api-stage2",
+            "context_window": summary["context_window"],
+            "model": summary["requested_model"],
+            "requested_model": summary["requested_model"],
+            "actual_model": None, "provider": None, "models_seen": [],
+            "tokens": summary["tokens"], "cost": summary["reported_cost"],
+            "usage_reported": summary["tokens_reported"],
+            "cost_reported": summary["cost_reported"],
+            "auxiliary_requests": None, "elapsed_s": 0.1,
+    }
+
+
+def fixture_response():
+    return make_response((V8 / "attempt0.raw.txt").read_text(encoding="utf-8"))
+
+
+simple_raw = '<<<BLOCKS\n{"blocks":[{"id":"b","type":"theory","provenance":"source","text":"Source text."}]}\nBLOCKS>>>'
+
+
+class FakeAdapter:
+    NAME = "fake"
+    EXECUTABLE = "fake-cli"
+    DISPLAY_NAME = "Fake"
+    CONTEXT_FLOOR = 10000
+
+    def __init__(self, *, release=None, started=None):
+        self.release = release
+        self.started = started
+        self.calls = []
+        self.response = make_response(simple_raw)
+
+    def detect(self):
+        return {"installed": True, "version": "9.9.9", "logged_in": True,
+                "executable": "/fake/opencode", "error": None}
+
+    def list_models(self):
+        return ["model-x"]
+
+    def context_window(self, model, log=print):
+        return 10000
+
+    def run(self, prompt, lesson_files=None, cancel=None, *, model, tools="",
+            timeout, log=print, on_start=None):
+        self.calls.append(model)
+        if self.started is not None:
+            self.started.set()
+        if on_start is not None:
+            on_start()
+        if self.release is not None:
+            while not self.release.wait(0.01):
+                cancellation.check()
+        cancellation.check()
+        return dict(self.response)
+
+
+class ApiTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.inputs = self.root / "inputs"
+        self.inputs.mkdir()
+        self.lesson = self.inputs / "lesson.md"
+        self.lesson.write_text("# Lesson\nSource text.\n", encoding="utf-8")
+        self.outputs = self.root / "runs"
+        self.fake = FakeAdapter()
+        self.registry = mock.patch.dict(backends.ADAPTERS, {"fake": self.fake}, clear=True)
+        self.registry.start()
+        self.addCleanup(self.registry.stop)
+        self.api = ApiServer(token="test-token", input_roots=[self.inputs], development=True,
+                             output_root=self.outputs)
+        self.httpd = self.api.make_server(port=0)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+        def stop():
+            self.httpd.shutdown()
+            self.httpd.server_close()
+            self.api.manager.close()
+        self.addCleanup(stop)
+
+    def request(self, method, path, *, token="test-token", body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        headers = {}
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
+        payload = None
+        if body is not None:
+            payload = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        conn.request(method, path, payload, headers)
+        response = conn.getresponse()
+        data = response.read()
+        status = response.status
+        response_headers = dict(response.getheaders())
+        conn.close()
+        parsed = json.loads(data.decode("utf-8")) if data else None
+        return status, parsed, response_headers
+
+    def assert_contract(self, value, definition):
+        if definition == "blocks.v2.schema.json":
+            self.assertEqual(contracts.document_errors(value), [])
+        else:
+            self.assertEqual(contracts.errors(value, "api.v1.schema.json", definition), [])
+
+    def read_events(self, run_id):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", f"/runs/{run_id}/events",
+                     headers={"Authorization": "Bearer test-token"})
+        response = conn.getresponse()
+        self.assertEqual(response.status, 200)
+        self.assertTrue(response.getheader("Content-Type").startswith("text/event-stream"))
+        events = []
+        raw = response.read().decode("utf-8")
+        conn.close()
+        for block in raw.strip().split("\n\n"):
+            fields = {}
+            for line in block.splitlines():
+                if line.startswith("data: "):
+                    fields["data"] = json.loads(line[6:])
+                elif line.startswith("event: "):
+                    fields["event"] = line[7:]
+                elif line.startswith("id: "):
+                    fields["id"] = int(line[4:])
+            if "data" in fields:
+                self.assertEqual(fields["event"], fields["data"]["kind"])
+                self.assertEqual(fields["id"], fields["data"]["seq"])
+                self.assertEqual(fields["data"], json.loads(block.split("data: ", 1)[1]))
+                self.assert_contract(fields["data"], "event")
+                events.append(fields["data"])
+        return events
+
+    def wait_run(self, run_id, terminal=True):
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            status, body, _ = self.request("GET", f"/runs/{run_id}")
+            self.assertEqual(status, 200)
+            run = body["run"]
+            if not terminal or run["status"] in ("succeeded", "failed", "cancelled"):
+                return run
+            time.sleep(0.01)
+        self.fail("run did not finish")
+
+    def test_health_requires_token_and_returns_contract(self):
+        status, body, _ = self.request("GET", "/health", token=None)
+        self.assertEqual(status, 401)
+        self.assert_contract(body, "error")
+        status, body, _ = self.request("GET", "/health", token="wrong")
+        self.assertEqual(status, 401)
+        self.assert_contract(body, "error")
+        status, body, headers = self.request("GET", "/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"schema_version": 1, "status": "ok"})
+        self.assert_contract(body, "health")
+        self.assertNotIn("Access-Control-Allow-Origin", headers)
+
+    def test_non_local_bind_is_refused(self):
+        other = ApiServer(token="t", input_roots=[self.inputs], development=True,
+                          output_root=self.outputs)
+        try:
+            for host in ("0.0.0.0", "localhost", "::", "192.168.1.5"):
+                with self.subTest(host=host), self.assertRaisesRegex(ValueError, "127.0.0.1"):
+                    other.make_server(host=host)
+        finally:
+            other.manager.close()
+
+    def test_path_outside_allowed_inputs_and_disabled_local_paths_rejected(self):
+        outside = self.root / "outside.md"
+        outside.write_text("# Outside\n", encoding="utf-8")
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(outside),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 403)
+        self.assert_contract(body, "error")
+        self.assertEqual(body["error"]["code"], "path_not_allowed")
+        self.assertEqual(self.api.manager.runs(), [])
+
+        disabled = ApiServer(token="test-token", input_roots=[self.inputs], development=False,
+                             output_root=self.outputs)
+        try:
+            with self.assertRaisesRegex(ApiError, "local lesson paths"):
+                disabled.start_run({"schema_version": 1, "path": str(self.lesson),
+                                    "adapter": "fake", "model": "model-x"})
+        finally:
+            disabled.manager.close()
+
+    def test_adapters_endpoint_lists_registry_models(self):
+        status, body, _ = self.request("GET", "/adapters")
+        self.assertEqual(status, 200)
+        self.assert_contract(body, "adapters")
+        self.assertEqual(body["adapters"], [{
+            "adapter": "fake", "installed": True, "version": "9.9.9",
+            "logged_in": True, "models": ["model-x"], "error": None,
+        }])
+
+    def test_start_events_result_and_real_blocks_json(self):
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        self.assert_contract(body, "run_response")
+        run_id = body["run"]["run_id"]
+        self.assertEqual(body["run"]["lesson"], "lesson.md")
+        self.assertFalse(body["run"]["result_available"])
+        events = self.read_events(run_id)
+        kinds = [event["kind"] for event in events]
+        self.assertEqual(kinds[0], "queued")
+        self.assertIn("started", kinds)
+        self.assertEqual(kinds[-1], "done")
+        self.assertEqual(kinds.count("done"), 1)
+        self.assertIn("step", kinds)
+        self.assertTrue(all(event["run_id"] == run_id for event in events))
+        self.assertEqual([event["seq"] for event in events], list(range(len(events))))
+
+        run = self.wait_run(run_id)
+        self.assertEqual(run["status"], "succeeded")
+        self.assertTrue(run["result_available"])
+        self.assertEqual(run["warnings"], [])
+        status, listed, _ = self.request("GET", "/runs")
+        self.assertEqual(status, 200)
+        self.assert_contract(listed, "runs_response")
+        self.assertEqual([item["run_id"] for item in listed["runs"]], [run_id])
+        status, result, _ = self.request("GET", f"/runs/{run_id}/result")
+        self.assertEqual(status, 200)
+        self.assert_contract(result, "run_result")
+        self.assert_contract(result["blocks"], "blocks.v2.schema.json")
+        self.assertEqual(result["warnings"], [])
+        files = list(self.outputs.rglob("blocks.json"))
+        self.assertEqual(len(files), 1)
+        self.assertEqual(json.loads(files[0].read_text(encoding="utf-8")), result["blocks"])
+        status, again, _ = self.request("POST", f"/runs/{run_id}/cancel")
+        self.assertEqual(status, 202)
+        self.assert_contract(again, "run_response")
+        self.assertEqual(again["run"]["status"], "succeeded")
+
+    def test_recorded_response_produces_validated_blocks_json(self):
+        self.fake.response = fixture_response()
+        recorded_lesson = self.inputs / "recorded"
+        shutil.copytree(V8 / "lesson", recorded_lesson)
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(recorded_lesson / "lesson.md"),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        run_id = body["run"]["run_id"]
+        events = self.read_events(run_id)
+        self.assertEqual(events[-1]["kind"], "done")
+        status, result, _ = self.request("GET", f"/runs/{run_id}/result")
+        self.assertEqual(status, 200)
+        self.assert_contract(result, "run_result")
+        self.assert_contract(result["blocks"], "blocks.v2.schema.json")
+        self.assertTrue(result["blocks"]["blocks"])
+        self.assertTrue(any("missing or unusable asset" in warning for warning in result["warnings"]))
+        files = list(self.outputs.rglob("blocks.json"))
+        self.assertEqual(len(files), 1)
+        self.assertEqual(json.loads(files[0].read_text(encoding="utf-8")), result["blocks"])
+
+    def test_cancel_mid_run_and_queue_one_at_a_time(self):
+        release = threading.Event()
+        started = threading.Event()
+        self.fake.release = release
+        self.fake.started = started
+        status, first, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        first_id = first["run"]["run_id"]
+        self.assertTrue(started.wait(5))
+        status, second, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        second_id = second["run"]["run_id"]
+        self.assertEqual(self.wait_run(second_id, terminal=False)["status"], "queued")
+
+        status, cancel_body, _ = self.request("POST", f"/runs/{first_id}/cancel")
+        self.assertEqual(status, 202)
+        self.assert_contract(cancel_body, "run_response")
+        events = self.read_events(first_id)
+        self.assertEqual(events[-1]["kind"], "cancelled")
+        self.assertEqual(events[-1]["message"], "Run cancelled")
+        first_run = self.wait_run(first_id)
+        self.assertEqual(first_run["status"], "cancelled")
+        status, error, _ = self.request("GET", f"/runs/{first_id}/result")
+        self.assertEqual(status, 409)
+        self.assert_contract(error, "error")
+        release.set()
+        second_events = self.read_events(second_id)
+        self.assertEqual(second_events[-1]["kind"], "done")
+        self.assertEqual(self.wait_run(second_id)["status"], "succeeded")
+
+    def test_development_flag_source_check_cors_and_origin_validation(self):
+        with mock.patch("api.server.running_from_source", return_value=False):
+            with self.assertRaisesRegex(ValueError, "started from source"):
+                ApiServer(token="t", input_roots=[self.inputs], development=True,
+                          output_root=self.outputs)
+        with self.assertRaisesRegex(ValueError, "never '\\*'"):
+            ApiServer(token="t", input_roots=[self.inputs], development=True,
+                      allowed_origin="*", output_root=self.outputs)
+        api = ApiServer(token="cors-token", input_roots=[self.inputs], development=True,
+                        allowed_origin="http://127.0.0.1:4173", output_root=self.outputs)
+        httpd = api.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        port = httpd.server_address[1]
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("GET", "/health", headers={
+                "Authorization": "Bearer cors-token", "Origin": "http://127.0.0.1:4173"})
+            response = conn.getresponse()
+            response.read()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.getheader("Access-Control-Allow-Origin"),
+                             "http://127.0.0.1:4173")
+            conn.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            api.manager.close()
+
+    def test_unknown_run_and_unknown_endpoint_return_error_contracts(self):
+        run_id = "run-0123456789abcdef"
+        for method, path, expected in (
+            ("GET", f"/runs/{run_id}", 404),
+            ("POST", f"/runs/{run_id}/cancel", 404),
+            ("GET", f"/runs/{run_id}/result", 404),
+            ("GET", f"/runs/{run_id}/events", 404),
+            ("GET", "/missing", 404),
+        ):
+            with self.subTest(path=path):
+                status, body, _ = self.request(method, path)
+                self.assertEqual(status, expected)
+                self.assert_contract(body, "error")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -41,4 +41,20 @@ Iterate `pipeline.doctor.checks()` to obtain rows with label, ok, required and d
 
 Call `pipeline.run.main(md_path, on_event=None, *, output_root=None, adapter=None, model=None)`. It returns the `blocks.json` Path for one file, or ordered `blocks.json` paths for a folder. Folder inputs are validated before generation. A failure raises the original exception and stops the batch. At run start `meta.json` keeps existing `mode`/`lessons`/`lesson` keys and records absolute `source_path` plus `source_sha256` of the lesson (for folder input a mapping of every source file relative to `source_root`; file input with sibling code also records `source_files_sha256`). A callback receives synchronous dictionaries with kind, stage, output_dir and log_path (paths can be absent during setup failure). Event kinds are stage, master_prompt (text), review_round (zero-based attempt), step (structured timeline events), warning/error (message) and done (blocks_path). `step` events use `step` (`read`, `prompt`, `generate`, `validate`), `status` (`running`, `done`, `failed`, `cancelled`), `started_at`, `ended_at`, `duration_s` and only measured facts: read (title, heading/image/code counts, missing-asset warnings), prompt (version, characters, layers), generate (request sent, receiving phase, provider-reported tokens when reported), validate (block count, warnings, summaries kept/dropped, terminal output states). Failure/cancellation finalizes the active step with a short `message`. Running updates are live only; finalized step records are persisted in `summary.json` as `events`. Error events also include concrete `validation_errors` and partial `summary` metadata; `summary.json` is written for failed and cancelled runs as well as successful ones. The terminal event is error or done. Callbacks should return promptly without raising.
 
+## Local API
+
+`api/` is a thin standard-library HTTP/SSE layer over `pipeline/`: bind
+`127.0.0.1` only, require the per-launch bearer token on every request, no
+wildcard CORS, and reject typed local lesson paths unless started from source
+with the explicit development flag. Requests, responses, errors and SSE events
+are defined by `contracts/api.v1.schema.json`. `GET /adapters` reports registry
+detection and models; `POST /runs` validates an explicit adapter/model and
+queues the job; `GET /runs/<id>/events` streams stable event kinds; `POST
+/runs/<id>/cancel` requests cancellation; `GET /runs/<id>/result` returns the
+validated `blocks.json` document and warnings. Runs execute one at a time in a
+FIFO background worker with additional requests queued; cancellation installs a
+worker cancellation event so the adapter kills its CLI process tree. API events
+and responses strip local paths and never include tokens. Start instructions
+and the endpoint list are in `docs/DEVELOPMENT.md`.
+
 `pipeline.run.revalidate(run_dir, output_root, on_event=None, source_path=None)` re-checks the latest saved `attempt*.raw.txt` with zero AI requests into a NEW timestamped run directory (old evidence untouched): it verifies `meta.json` `source_path`/`source_sha256` and refuses with a clear Vietnamese message if the source changed; old runs without metadata may pass a known source path and proceed only if the file exists, warning that the source could not be verified as unchanged. It reads the scene profile recorded in the original prompt step's `scene_vocabulary:<name>` layer; older runs without a recorded scene profile fall back to coding with a logged warning. It copies the raw response as `attempt0.raw.txt`, runs `stages.validate_response` → write `blocks.json` like a normal run, writes `summary.json` with `pipeline_requests: 0`, `ai_requests: 0`, `revalidated_from`, the original `prompt_version` and `source_verified`, and emits the same four step events with `generate` marked `reused`/`skipped` (`request_sent: false`, no tokens).

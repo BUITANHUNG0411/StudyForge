@@ -19,7 +19,7 @@ model    = "opencode-go/deepseek-v4.1-flash"
 leak_ngram_words = 15        # reject master prompt if >= this many consecutive source words appear verbatim
 stage2_timeout_s = 600
 review_rounds    = 0         # automatic AI correction rounds. 0 = one request, no live retries; raise only on an explicit user request.
-max_parallel_generate = 2    # reserved for the future job queue
+max_parallel_generate = 2    # API runs one background worker at a time and queues requests; reserved for parallel generation
 summary_min_source_words = 150  # keep a chapter summary only when its top-level chapter has >= this many source words or >= 2 subsections
 summary_copy_overlap = 0.70     # drop a summary bullet when token Jaccard overlap with one source sentence is >= this
 
@@ -32,3 +32,6 @@ max_relations_per_scene = 64
 max_actions_per_step = 96
 max_caption_length = 480
 max_value_length = 240
+
+[api]
+max_body_bytes = 1_000_000  # local API request body cap

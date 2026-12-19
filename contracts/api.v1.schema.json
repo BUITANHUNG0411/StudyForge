@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studyforge.local/contracts/api.v1.schema.json",
+  "description": "Version 1 local HTTP API request, response and SSE event contracts.",
+  "$defs": {
+    "error": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+            "message": {"type": "string", "minLength": 1}
+          },
+          "required": ["code", "message"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["schema_version", "error"],
+      "additionalProperties": false
+    },
+    "health": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "status": {"const": "ok"}
+      },
+      "required": ["schema_version", "status"],
+      "additionalProperties": false
+    },
+    "adapter": {
+      "type": "object",
+      "properties": {
+        "adapter": {"type": "string", "minLength": 1},
+        "installed": {"type": "boolean"},
+        "version": {"type": ["string", "null"]},
+        "logged_in": {"type": ["boolean", "null"]},
+        "models": {
+          "type": ["array", "null"],
+          "items": {"type": "string", "minLength": 1}
+        },
+        "error": {"type": ["string", "null"]}
+      },
+      "required": ["adapter", "installed", "version", "logged_in", "models", "error"],
+      "additionalProperties": false
+    },
+    "adapters": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "adapters": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/adapter"}
+        }
+      },
+      "required": ["schema_version", "adapters"],
+      "additionalProperties": false
+    },
+    "run_request": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "path": {"type": "string", "minLength": 1},
+        "adapter": {"type": "string", "minLength": 1},
+        "model": {"type": "string", "minLength": 1}
+      },
+      "required": ["schema_version", "path", "adapter", "model"],
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "run_id": {"type": "string", "pattern": "^run-[0-9a-f]{8,32}$"},
+        "lesson": {"type": "string", "minLength": 1},
+        "status": {
+          "enum": ["queued", "running", "succeeded", "failed", "cancelled"]
+        },
+        "adapter": {"type": "string", "minLength": 1},
+        "model": {"type": "string", "minLength": 1},
+        "created_at": {"type": "number"},
+        "started_at": {"type": ["number", "null"]},
+        "ended_at": {"type": ["number", "null"]},
+        "error": {"type": ["string", "null"]},
+        "warnings": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "result_available": {"type": "boolean"}
+      },
+      "required": [
+        "run_id", "lesson", "status", "adapter", "model", "created_at",
+        "started_at", "ended_at", "error", "warnings", "result_available"
+      ],
+      "additionalProperties": false
+    },
+    "run_response": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "run": {"$ref": "#/$defs/run"}
+      },
+      "required": ["schema_version", "run"],
+      "additionalProperties": false
+    },
+    "runs_response": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "runs": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/run"}
+        }
+      },
+      "required": ["schema_version", "runs"],
+      "additionalProperties": false
+    },
+    "run_result": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "run_id": {"type": "string", "pattern": "^run-[0-9a-f]{8,32}$"},
+        "blocks": {"$ref": "https://studyforge.local/contracts/blocks.v2.schema.json"},
+        "warnings": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      },
+      "required": ["schema_version", "run_id", "blocks", "warnings"],
+      "additionalProperties": false
+    },
+    "tokens": {
+      "type": ["object", "null"],
+      "properties": {
+        "input": {"type": ["number", "null"]},
+        "output": {"type": ["number", "null"]},
+        "reasoning": {"type": ["number", "null"]},
+        "cache_read": {"type": ["number", "null"]},
+        "cache_write": {"type": ["number", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "output_states": {
+      "type": "object",
+      "properties": {
+        "known_empty": {"type": "integer", "minimum": 0},
+        "unknown": {"type": "integer", "minimum": 0}
+      },
+      "required": ["known_empty", "unknown"],
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "run_id": {"type": "string", "pattern": "^run-[0-9a-f]{8,32}$"},
+        "seq": {"type": "integer", "minimum": 0},
+        "kind": {
+          "enum": [
+            "queued", "started", "stage", "master_prompt", "review_round",
+            "step", "warning", "done", "error", "cancelled"
+          ]
+        },
+        "timestamp": {"type": "number"},
+        "stage": {"type": "string", "minLength": 1},
+        "text": {"type": "string"},
+        "attempt": {"type": "integer", "minimum": 0},
+        "step": {"enum": ["read", "prompt", "generate", "validate"]},
+        "status": {"enum": ["running", "done", "failed", "cancelled"]},
+        "started_at": {"type": ["number", "null"]},
+        "ended_at": {"type": ["number", "null"]},
+        "duration_s": {"type": ["number", "null"]},
+        "title": {"type": "string"},
+        "heading_count": {"type": "integer", "minimum": 0},
+        "image_count": {"type": "integer", "minimum": 0},
+        "code_file_count": {"type": "integer", "minimum": 0},
+        "prompt_version": {"type": "string"},
+        "chars": {"type": "integer", "minimum": 0},
+        "layers": {"type": "array", "items": {"type": "string"}},
+        "phase": {"type": "string"},
+        "request_sent": {"type": "boolean"},
+        "tokens": {"$ref": "#/$defs/tokens"},
+        "tokens_reported": {"type": "boolean"},
+        "block_count": {"type": "integer", "minimum": 0},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "summaries_kept": {"type": "integer", "minimum": 0},
+        "summaries_dropped": {"type": "integer", "minimum": 0},
+        "output_states": {"$ref": "#/$defs/output_states"},
+        "message": {"type": "string"},
+        "validation_errors": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["schema_version", "run_id", "seq", "kind", "timestamp"],
+      "additionalProperties": false
+    }
+  }
+}

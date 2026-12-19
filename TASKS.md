@@ -14,7 +14,7 @@
 | WebKitGTK/Tauri scene spike: three recorded scenes in SVG/CSS transforms, Tauri v2 + system WebKitGTK/WebKitWebDriver + Playwright Chromium measurements (3 runs each), 20 screenshots, report and proposed decision | DONE — independent review PASS at `2fc0d5d` |
 | CLI adapter interface and detection (OpenCode first) | DONE — independent review PASS at `80db4fb` (`7da63eb` implementation, `80db4fb` review fixes) |
 | Agent instructions consolidation: move universal content rules byte-for-byte to profiles/universal.md with byte-identical prompt test, make AGENTS.md the <=80-line single entry (invariants, tiers, autonomous, commands, layout, rule map), shorten CLAUDE.md to a pointer, stop opencode.json loading CLAUDE.md/docs/rules, and isolate OpenCode generation instructions/global config per docs | DONE — independent review PASS at `b61ca88` (`ca9ef65` implementation, `b61ca88` review fixes) |
-| Local API around the pipeline | TODO |
+| Local API around the pipeline (HTTP/SSE endpoints with versioned contracts, token/bind/path guards, background worker queue/cancellation, offline tests), plus OpenCode XDG_CONFIG_HOME follow-up/doctor warning/backlog note | IN REVIEW — implemented and offline-tested; awaiting independent review |
 | React viewer in a Tauri shell | TODO |
 
 ## Done

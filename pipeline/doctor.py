@@ -25,6 +25,16 @@ def probe(action):
         return None, f"check unavailable ({type(error).__name__})"
 
 
+def _opencode_global_entries():
+    base = Path.home() / ".config" / "opencode"
+    found = []
+    for name in ("AGENTS.md", "opencode.json", "opencode.jsonc"):
+        candidate = base / name
+        if candidate.exists() or candidate.is_symlink():
+            found.append(f"~/.config/opencode/{name}")
+    return found
+
+
 def checks():
     """Yield preflight results in display order without printing or exiting."""
     cfg = tomllib.loads((ROOT / "config.toml").read_text())
@@ -48,6 +58,13 @@ def checks():
         logged_in = status.get("logged_in")
         login_detail = status.get("error") or ("" if logged_in else f"run `{executable} auth login`")
         yield Check(label, bool(logged_in), True, detail or login_detail)
+        if adapter_name == "opencode":
+            global_entries = _opencode_global_entries()
+            yield Check(
+                "OpenCode global instructions/config", not global_entries, False,
+                "none found" if not global_entries else
+                "found " + ", ".join(global_entries) + "; generation may load them",
+            )
     model = backend_cfg.get("model", "")
     yield Check("backend model configured", bool(model), True, model or "set [backend].model in config.toml")
     sample = next((ROOT / "samples").glob("**/*.md"), None)

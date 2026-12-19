@@ -91,6 +91,22 @@ What cannot be disabled with documented OpenCode settings (recorded risk):
   the neutral temporary directory remains the sandbox config for the run but
   cannot remove non-conflicting global values.
 
+### XDG_CONFIG_HOME follow-up (December 2026)
+
+Checked against current OpenCode documentation only (no probing beyond
+`opencode --help`; no live requests). The docs document `XDG_CONFIG_HOME` for
+the terminal client's `$XDG_CONFIG_HOME/opencode/cli.json`, while the Config
+and Migrate from V1 pages document the server global config at
+`~/.config/opencode/opencode.json(c)` and global instructions at
+`~/.config/opencode/AGENTS.md` without stating that `XDG_CONFIG_HOME` relocates
+those server inputs. The Providers/Troubleshooting pages place V2 credentials
+in the SQLite database under the data directory (`~/.local/share/opencode/opencode.db`,
+configurable with `XDG_DATA_HOME`/`OPENCODE_DB`), separate from config, but the
+docs do not confirm that pointing `XDG_CONFIG_HOME` at an empty temporary
+directory hides global AGENTS/config while keeping auth working. The generation
+environment is therefore left unchanged, and `pipeline.doctor` now warns when
+`~/.config/opencode/AGENTS.md`, `opencode.json` or `opencode.jsonc` exists.
+
 ### Claude Code — supported with limits
 
 Installed help and the official CLI/headless docs confirm a single
