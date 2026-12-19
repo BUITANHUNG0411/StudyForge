@@ -93,6 +93,40 @@ Recorded GPIO revalidation produced 16 schema-valid blocks with zero AI requests
 existing vocabulary fixture was intentionally unchanged. No live provider request or
 push was performed.
 
+### Explicit profile selection and revalidation (`27794e7`)
+
+Baseline on `94a9c58` was 112 passing offline tests. Compilation and the
+focused modules (`test_profiles`, `test_scenes`, `test_revalidate`,
+`test_validation`, `test_events`, `test_replay`, `test_contracts`,
+`test_visuals`, `test_headings`) passed 87 tests; the full offline suite then
+passed 117 tests (`Ran 117 tests ... OK`). Prompt version is 13 because the
+coding relation parent remapping (`writes`→`flows_to`, `invokes`→`uses`,
+`maps_to`→`flows_to`) changes the scene vocabulary text in the assembled prompt
+(`contracts.scene_prompt` coding section 2,319 chars).
+
+The implementation adds `stages.select_profile(lesson)` (coding only),
+`stages.load_profile`, explicit profile arguments in `master_prompt`, `stage1`,
+`stage2_and_gate` and `validate_response`, and dynamic `profile:<name>` /
+`scene_vocabulary:<name>` layers. Revalidation reads the recorded
+`scene_vocabulary:<name>` prompt layer and logs
+`old run has no recorded scene profile; using coding` only when an older run
+has none. Test-only fixtures `tests/fixtures/profiles/science.md` and
+`tests/fixtures/profiles/science.scenes.v1.json` prove a second profile is
+selected for the prompt and scene vocabulary, accepts its own kinds, rejects an
+unselected coding kind through the gate, and is preserved by revalidation.
+Existing vocabulary/response fixtures are unchanged.
+
+Recorded-response revalidation of the `samples/vi-gpio` lesson through
+`tests/fixtures/vi_gpio_v8_live` with the provider patched to fail produced 16
+blocks, all seven source headings in order, verbatim Python code, provenance
+`source` except the legacy diagram placeholder (`ai-generated`), zero
+`pipeline_requests`/`ai_requests`, the fallback coding-profile warning logged,
+and a passing review gate. A fresh independent review returned PASS on exact
+commit `27794e72d368fa911b8f7df361f7ffc6776014ac`, independently reproducing
+compilation, 87 focused tests, 117 full tests, explicit-profile/no-fallback
+grep checks, mapping and v13 checks, fake-second-profile enforcement, and
+zero-request revalidation. No live provider request or push was performed.
+
 ## Remaining acceptance
 
 Offline checks verify deterministic contracts, source matching and failure

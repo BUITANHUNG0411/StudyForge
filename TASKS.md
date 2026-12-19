@@ -2,6 +2,7 @@
 
 | Task | Status |
 |---|---|
+| Explicit subject profile selection, recorded-profile revalidation, coding parent remapping and prompt v13 | DONE — independent review PASS at `27794e7` |
 | Contracts: block and scene JSON Schemas in `contracts/`, prompt update, and implementation of the required visual failure policy: drop an invalid diagram or scene with a warning and a captioned placeholder instead of failing the run; preserve input/process security failures and mandatory checks on the remaining block list | DONE — independent review PASS at `de107dd` |
 | WebKitGTK spike: one sample scene stepping in Tauri on the reference machine | TODO |
 | CLI adapter interface and detection (OpenCode first) | TODO |
@@ -10,6 +11,7 @@
 
 ## Done
 
+- Explicit profile selection for Markdown and scene vocabulary, recorded-profile revalidation with legacy coding fallback warning, coding parent remapping and prompt v13 — `27794e7`; independent review PASS on `27794e7`, 117 offline tests.
 - Core plus profile scene vocabulary split and prompt v12 — `8aced05`, boundary/gate fixes `20ec23d`; independent review PASS on `20ec23d`, 112 offline tests.
 - Versioned block/scene contracts, v1 compatibility, visual degradation, source heading restoration and prompt v11 — `1e387ee` through `de107dd`; independent review PASS, 111 offline tests.
 - Add MIT license (2026, BUITANHUNG0411) and README license link — T0.
