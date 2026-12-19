@@ -39,9 +39,14 @@
   - `05-very-short-note.md`: 2 source blocks, tokens 17,216/139/306/768, no scenes/summaries/warnings — matches.
   - `06-long-lab.md`: 9 blocks (8 source + 1 summary) plus kept 6-step `scene-procedure`, tokens 18,384/1,494/5,953/0, summaries kept 1/dropped 0; warning restored missing parent heading `Procedure` (`sf-heading-2`) after the chapter summary note, so summary precedes its heading. Scene/summary outcomes match; heading restoration ordering needs attention.
 
+## Fixes after the eval pass
+
+- `613de5b` and `26bc1ad` fixed the three observed validator issues: profile command-word-only caption detection (maths minus isn't a flag), path-bearing safe schema errors logging every error without payload/property-key echo, and restored chapter headings inserted before matching summary notes. Prompt contract/example already show every required scene field including `kind`; `PROMPT_VERSION` stays 16. Recorded 03/04/06 fixtures and 7 eval-regression tests added; `samples/eval/NOTES.txt` marks 03 scene optional.
+- Compilation and all 139 offline tests pass (132 before); independent review PASS on `26bc1ad` after payload-echo fix.
+
 ## Next task / open blockers
 
-- Prompt/validator findings from the eval pass remain unfixed by scope: math minus sign misclassified as command-like caption flag; scene schema rejection warning hides specific missing field; restored parent heading can land after the chapter summary note.
-- Accepted limitation: expected-error terminal prose is no longer inferred (`docs/BACKLOG.md`); the expected-error `cp` in `03-git-linux.md` was correctly kept as source error output, not `known_empty`.
+- No remaining implementation blocker. Three live reruns (`03-git-linux.md`, `04-maths-formulas.md`, `06-long-lab.md`; expected 3 requests total) are proposed for explicit user approval; none has been run.
+- Accepted limitation: expected-error terminal prose is no longer inferred (`docs/BACKLOG.md`).
 - Broader multi-subject live quality and provider billing acceptance remain unverified.
 - WebKitGTK spike, API and viewer work remain separate tasks.

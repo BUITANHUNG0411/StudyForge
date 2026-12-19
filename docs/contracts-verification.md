@@ -276,6 +276,40 @@ evaluation coverage/leak checks, and the risk record. Follow-up comments fixed
 the stale `sanitize_blocks` docstring and the `validate_response` signature
 wording in `docs/flow.md`. No live provider request or push was performed.
 
+### Evaluation-run fixes (`613de5b`, `26bc1ad`)
+
+Baseline on `61467d9` was 132 passing offline tests. Compilation and the full
+offline suite passed 139 tests (`Ran 139 tests ... OK`). Changes are in
+`pipeline/scenes.py` (command-like captions now only trigger on case-normalized
+command words from the selected profile's rules; standalone `-`/`+` are not
+technical flags; science rules remain unaffected), `pipeline/contracts.py` and
+`pipeline/visuals.py` (new `scene_errors` reports every schema error with a
+`scenes[index]` path while scrubbing payload values and unexpected property
+keys; warnings join all errors), and `pipeline/headings.py` (a restored parent
+heading is inserted immediately before a matching chapter summary note).
+
+Prompt checks confirmed the scene contract row and `SCENE_EXAMPLE` already show
+every required field including top-level `kind:"scene"`, the example validates,
+and `PROMPT_VERSION` stays 16 with no prompt-text change. `samples/eval/NOTES.txt`
+now marks `03-git-linux.md` as scene optional. Raw responses from the earlier
+live evaluation runs were copied to `tests/fixtures/eval_v16_live/` (03, 04,
+06 only; hashes match `out/`). `tests/test_eval_regressions.py` covers the
+recorded 04 math scene being kept, coding absent-command-with-flags caption
+rejection, fake science rules independence, every schema error path and
+payload-key scrubbing, recorded 03 expected-error `cp` output, and recorded 06
+restored heading immediately before its Procedure summary.
+
+An independent review of `613de5b` returned FAIL for one in-scope payload-echo
+finding: unexpected scene property keys could appear in `additionalProperties`
+schema error messages. `26bc1ad` emits safe messages for
+`additionalProperties`/`propertyNames`, dedupes errors, and adds a regression
+test asserting a markup/Windows-path key is absent from the warning. The same
+reviewer returned PASS on exact commit
+`26bc1ad2075f63dc30bef3582fffc8da1d16854c`, reproducing 7 eval-regression tests,
+all 139 offline tests, clean worktree, safe schema errors, caption behavior,
+heading ordering and fixture checks. No live provider request or push was
+performed during the fixes.
+
 ## Remaining acceptance
 
 Offline checks verify deterministic contracts, source matching and failure
