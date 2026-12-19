@@ -304,6 +304,22 @@ class RecordedV14GpioScene(unittest.TestCase):
         self.assertEqual(out['scenes'][0]['kind'], 'scene')
         self.assertFalse(any('scene[0] dropped' in warning for warning in warnings))
 
+    def test_changed_relation_label_allows_plain_words_but_checks_technical_tokens(self):
+        doc = copy.deepcopy(self.raw_doc)
+        step = doc['scenes'][0]['steps'][1]
+        step['actions'].append({'action': 'change', 'target': 'r-call-setup',
+                                'label': 'khởi động chương trình'})
+        out, warnings = self.validate_doc(doc)
+        self.assertEqual(out['scenes'][0]['kind'], 'scene')
+        self.assertFalse(any('scene[0] dropped' in warning for warning in warnings))
+        bad = copy.deepcopy(doc)
+        bad['scenes'][0]['steps'][1]['actions'][-1]['label'] = 'khởi động GPIO99'
+        out, warnings = self.validate_doc(bad)
+        self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
+        self.assertTrue(any('scene[0] dropped' in w and
+                            'relation label token absent from source: GPIO99' in w
+                            for w in warnings))
+
     def test_technical_token_absent_in_relation_label_or_step_caption_drops_scene(self):
         for token in ('GPIO99', '0x1FF', 'missing_ident'):
             for where in ('relation', 'step'):

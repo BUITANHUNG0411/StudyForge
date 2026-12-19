@@ -159,7 +159,14 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
                     if key in action:
                         if len(action[key]) > limits['max_label_length' if key == 'label' else 'max_value_length']:
                             errors.append(f'{key} length limit exceeded')
-                        if not visuals.plain_text(action[key]) or not appears(action[key], sources):
+                        if target in relations:
+                            if key == 'value':
+                                continue
+                            if not visuals.plain_text(action[key]):
+                                errors.append('relation label markup/control characters rejected')
+                            errors.extend(f'relation label token absent from source: {token}'
+                                          for token in missing_technical_tokens(action[key], sources))
+                        elif not visuals.plain_text(action[key]) or not appears(action[key], sources):
                             errors.append(f'changed {key} absent from source or contains markup')
     generated |= any(item['provenance'] == 'ai-generated' for item in scene['entities'] + scene['relations'])
     if generated and scene['provenance'] != 'ai-generated':

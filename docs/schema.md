@@ -152,13 +152,14 @@ endpoints. Removed declarations can be introduced again. Duplicate declaration
 IDs, unknown vocabulary, unknown illustrated block IDs and dangling references
 are rejected. Referenced blocks are checked after normalization.
 
-Labels, values and changes must be literal source substrings with token
-boundaries (NFC and newline normalization only), never computed expressions.
-Commands placed in labels/values are matched in full. Entity labels and values
-must appear verbatim in the source; every technical token anywhere in a scene
-(number, hex value, register, file name, command, code identifier) must appear
-in the source. Relation labels are optional; ordinary words in captions and
-relation labels need not appear in the source. Captions must be plain text:
+Entity labels and values, and label/value changes to entities, must be literal
+source substrings with token boundaries (NFC and newline normalization only),
+never computed expressions. Commands placed in labels/values are matched in
+full. Every technical token anywhere in a scene (number, hex value, register,
+file name, command, code identifier) must appear in the source. Relation labels
+are optional, including changed relation labels; ordinary words in captions and
+relation labels need not appear in the source, while technical tokens inside
+them must appear in the source. Captions must be plain text:
 only an exact source sentence may use provenance `source`; a caption that
 restates or combines source prose is `ai-inferred`; new wording requires
 `ai-generated`. The same caption provenance rule applies to diagram captions.
