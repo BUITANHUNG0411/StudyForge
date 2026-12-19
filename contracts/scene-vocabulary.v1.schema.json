@@ -36,7 +36,23 @@
         "entity_kinds": {
           "type": "object",
           "propertyNames": {
-            "pattern": "^[a-z][a-z0-9_]*$"
+            "allOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/core_entity"
+                    },
+                    {
+                      "$ref": "#/$defs/core_relation"
+                    }
+                  ]
+                }
+              }
+            ]
           },
           "additionalProperties": {
             "$ref": "#/$defs/core_entity"
@@ -45,7 +61,23 @@
         "relation_kinds": {
           "type": "object",
           "propertyNames": {
-            "pattern": "^[a-z][a-z0-9_]*$"
+            "allOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/core_entity"
+                    },
+                    {
+                      "$ref": "#/$defs/core_relation"
+                    }
+                  ]
+                }
+              }
+            ]
           },
           "additionalProperties": {
             "$ref": "#/$defs/core_relation"

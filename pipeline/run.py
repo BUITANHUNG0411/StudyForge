@@ -395,8 +395,10 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     lesson_dir = _stage_assets(lesson, out)
     for warning in warnings:
         log("WARNING: " + warning)
+    scene_profile = stages.load_scene_profile("coding")
     docs = {"universal": section((ROOT / "CLAUDE.md").read_text(), "Universal content rules (all subjects)"),
-            "profile": (ROOT / "profiles" / "coding.md").read_text()}
+            "profile": (ROOT / "profiles" / "coding.md").read_text(),
+            "scene_vocabulary": scene_profile}
     change_stage("stage1")
     steps.start("prompt")
     master, s1 = stages.stage1(md_text, lesson_dir, sources, cfg, docs, log)
@@ -418,7 +420,7 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     blocks, rounds, _last = stages.stage2_and_gate(
         master, md_text, "\n".join(manifest), lesson_dir, sources, cfg, s1["session_id"], out, log,
         rounds=cfg["flow"].get("review_rounds", 0), on_round=lambda n: emit("review_round", attempt=n),
-        state=state, on_step=steps)
+        state=state, on_step=steps, scene_profile=scene_profile)
     if state.get("fix_rounds") is None:
         state["fix_rounds"] = rounds
     blocks_path = _write_validated_blocks(out, log, blocks, document=state["document"])

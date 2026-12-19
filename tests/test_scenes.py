@@ -18,10 +18,11 @@ class SceneValidation(unittest.TestCase):
         return scenes.validate(scene or self.scene, {'lesson.md': SOURCE}, limits or self.limits,
                                profile=stages.load_scene_profile('coding'))
 
-    def gate(self, scene, cfg=None):
+    def gate(self, scene, cfg=None, scene_profile=None):
         doc = {'schema_version': 2, 'blocks': [{'id': 'b', 'type': 'theory', 'text': SOURCE, 'provenance': 'source'}], 'scenes': [scene]}
         out = {}
-        result = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>', SOURCE, '.', {'lesson.md': SOURCE}, cfg or {}, document_out=out)
+        result = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>', SOURCE, '.', {'lesson.md': SOURCE}, cfg or {}, document_out=out,
+                                          scene_profile=scene_profile)
         self.assertEqual(result[1], [])
         return out, result[2]
 
@@ -173,15 +174,37 @@ class SceneValidation(unittest.TestCase):
         self.assertIn('file:item', prompt)
         self.assertNotIn('gene:', prompt)
         invalid = copy.deepcopy(profile); invalid['entity_kinds']['register'] = 'bogus'
+        self.assertTrue(contracts.errors(invalid, 'scene-vocabulary.v1.schema.json', 'profile_vocabulary'))
         with self.assertRaises(ValueError):
             contracts.profile_vocabulary(invalid)
-        invalid = copy.deepcopy(profile); invalid['entity_kinds']['item'] = 'data'
-        with self.assertRaises(ValueError):
-            contracts.profile_vocabulary(invalid)
+        for collection, key, parent in (('entity_kinds', 'item', 'data'),
+                                        ('entity_kinds', 'produces', 'item'),
+                                        ('relation_kinds', 'item', 'uses')):
+            with self.subTest(collection=collection, key=key):
+                invalid = copy.deepcopy(profile); invalid[collection][key] = parent
+                self.assertTrue(contracts.errors(invalid, 'scene-vocabulary.v1.schema.json', 'profile_vocabulary'))
+                with self.assertRaises(ValueError):
+                    contracts.profile_vocabulary(invalid)
+        invalid = copy.deepcopy(profile); invalid['entity_kinds']['Bad-Key'] = 'item'
+        self.assertTrue(contracts.errors(invalid, 'scene-vocabulary.v1.schema.json', 'profile_vocabulary'))
+        invalid = copy.deepcopy(profile); invalid.pop('profile')
+        self.assertTrue(contracts.errors(invalid, 'scene-vocabulary.v1.schema.json', 'profile_vocabulary'))
+        generic = {'schema_version': 1, 'profile': 'generic', 'entity_kinds': {}, 'relation_kinds': {}}
+        self.assertEqual(scenes.validate(core_scene, {'lesson.md': SOURCE}, self.limits, profile=generic), [])
+        out, warnings = self.gate(core_scene, scene_profile=generic)
+        self.assertEqual(out['scenes'][0], core_scene)
+        self.assertEqual(warnings, [])
+        out, warnings = self.gate(self.scene, scene_profile=generic)
+        self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
+        self.assertTrue(any('kind is not available to the selected profile' in w for w in warnings))
+        cfg = stages.effective_config({}); cfg['backend']['model'] = None
+        docs = {'universal': 'U', 'profile': 'P', 'scene_vocabulary': generic}
+        master, facts = stages.stage1('lesson', Path('.'), {'lesson.md': 'lesson'}, cfg, docs, lambda *_: None)
+        self.assertEqual(facts['layers'][-1], 'scene_vocabulary:generic')
+        self.assertNotIn('file:item', master)
         register_scene = copy.deepcopy(self.scene)
         self.assertEqual(self.errors(register_scene), [])
-        self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile={
-            'schema_version': 1, 'profile': 'generic', 'entity_kinds': {}, 'relation_kinds': {}}))
+        self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic))
 
     def test_prompt_v12_contract_is_compact_and_deterministic(self):
         self.assertEqual(stages.PROMPT_VERSION, '12')

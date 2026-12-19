@@ -11,7 +11,11 @@ ROOT_DOCS = None  # set by run.py
 # Versioned so a prompt change is traceable. Bump on any wording change below.
 PROMPT_VERSION = "12"
 # Fixed layers composed by master_prompt(), reported in pipeline step events.
-PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding")
+PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile:coding", "contract")
+
+
+def prompt_layers(scene_profile):
+    return list(PROMPT_LAYERS) + [f"scene_vocabulary:{scene_profile['profile']}"]
 
 # Layer 0 framing. Instructions only; carries no lesson content. The teaching
 # objective, the untrusted-data rule, and the anti-fabrication rule live here; the
@@ -161,7 +165,7 @@ def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     log(f"Stage 1 ok (deterministic v{PROMPT_VERSION}): master prompt {len(master)} chars; context window {window}")
     return master, {"context_window": window, "session_id": None,
                     "prompt_version": PROMPT_VERSION, "prompt_chars": len(master),
-                    "layers": list(PROMPT_LAYERS)}
+                    "layers": prompt_layers(scene_profile)}
 
 def stage2_message(master, md_text, manifest, extra=""):
     return f"""{master}
@@ -224,9 +228,10 @@ def effective_config(overrides: dict) -> dict:
     return cfg
 
 
-def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_out=None):
+def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_out=None, scene_profile=None):
     """Shared deterministic post-response work: parse, sanitize, normalize and
     validate one model response. Returns (blocks, errors, warnings, facts)."""
+    scene_profile = scene_profile or load_scene_profile("coding")
     warnings = []
     before_summaries = 0
     try:
@@ -246,7 +251,7 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
             clean_scenes, scene_warnings = visuals.degrade_scenes(
                 document["scenes"], blocks, md_text,
                 validate=lambda scene, index: scenes.validate(scene, source_texts, effective_cfg["scene"], occurrence=index,
-                                                              profile=load_scene_profile("coding")))
+                                                              profile=scene_profile))
             document = dict(document, scenes=clean_scenes)
             warnings += scene_warnings
         language_warnings = []
@@ -278,7 +283,7 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
     return blocks, errors, warnings, facts
 
 
-def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None, on_step=None):
+def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None, on_step=None, scene_profile=None):
     """One generation request by default (rounds=0). Fix rounds are live-provider
     retries and run only when explicitly requested (config `flow.review_rounds`).
     When `state` is provided, request results and validation errors are recorded
@@ -314,7 +319,8 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
             on_step.start("validate")
         document = {}
         blocks, errs, warnings, validate_facts = validate_response(
-            r["text"], md_text, lesson_dir, source_texts, cfg, document_out=document)
+            r["text"], md_text, lesson_dir, source_texts, cfg, document_out=document,
+            scene_profile=scene_profile)
         for warning in warnings:
             log("WARNING: " + warning)
         if state is not None:

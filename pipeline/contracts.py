@@ -9,8 +9,6 @@ from referencing import Registry, Resource
 from referencing.exceptions import NoSuchResource
 
 ROOT = Path(__file__).resolve().parents[1] / 'contracts'
-CORE_ENTITY_KINDS = frozenset({'item', 'container', 'actor', 'data', 'location', 'event'})
-CORE_RELATION_KINDS = frozenset({'produces', 'transforms', 'contains', 'flows_to', 'uses', 'depends_on', 'configures'})
 
 
 @lru_cache(maxsize=None)
@@ -19,6 +17,14 @@ def load(name: str) -> dict:
     if name not in {'blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene-vocabulary.v1.schema.json'}:
         raise ValueError('unknown contract')
     return json.loads((ROOT / name).read_text(encoding='utf-8'))
+
+
+def _core_kinds(definition: str) -> frozenset[str]:
+    return frozenset(load('scene-vocabulary.v1.schema.json')['$defs'][definition]['enum'])
+
+
+CORE_ENTITY_KINDS = _core_kinds('core_entity')
+CORE_RELATION_KINDS = _core_kinds('core_relation')
 
 
 def _no_remote(uri: str) -> Resource:
@@ -42,7 +48,7 @@ def profile_vocabulary(profile: dict) -> tuple[dict[str, str], dict[str, str]]:
     if found:
         raise ValueError('invalid profile vocabulary: ' + '; '.join(error.message for error in found))
     entities, relations = profile['entity_kinds'], profile['relation_kinds']
-    if set(entities) & CORE_ENTITY_KINDS or set(relations) & CORE_RELATION_KINDS:
+    if (set(entities) | set(relations)) & (CORE_ENTITY_KINDS | CORE_RELATION_KINDS):
         raise ValueError('profile kinds cannot redefine core kinds')
     return entities, relations
 
