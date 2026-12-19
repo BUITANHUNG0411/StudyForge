@@ -7,7 +7,7 @@ from pipeline import schema
 ROOT_DOCS = None  # set by run.py
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "9"
+PROMPT_VERSION = "10"
 # Fixed layers composed by master_prompt(), reported in pipeline step events.
 PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile:coding", "contract")
 

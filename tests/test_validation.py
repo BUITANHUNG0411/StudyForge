@@ -71,8 +71,29 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual([h["parent"] for h in outline], [None, 0, 1, 0, 3])
         self.assertEqual([h["index"] for h in outline], [0, 1, 2, 3, 4])
 
-    def test_v9_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "9")
+    def test_legacy_diagram_normalization_preserves_mandatory_checks(self):
+        original = {"id": "legacy", "type": "diagram", "kind": "tikz",
+                    "caption": "Text-described diagram", "provenance": "ai-generated",
+                    "tikz": "obsolete drawing", "asset_path": "obsolete-image"}
+        clean, warnings = schema.normalize_lesson_blocks([original], "")
+        self.assertEqual(clean, [{"id": "legacy", "type": "diagram", "kind": "reference",
+                                 "caption": original["caption"], "provenance": "ai-generated"}])
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(original["kind"], "tikz")
+        self.assertEqual(schema.validate(clean, ".", {}), [])
+        self.assertTrue(any("invalid diagram kind" in e for e in schema.validate([original], ".", {})))
+        for field, value in (("caption", ""), ("provenance", "bogus"), ("id", "")):
+            with self.subTest(field=field):
+                malformed, _ = schema.normalize_lesson_blocks([dict(original, **{field: value})], "")
+                self.assertTrue(schema.validate(malformed, ".", {}))
+        again, warnings = schema.normalize_lesson_blocks(clean, "")
+        self.assertEqual(again, clean)
+        self.assertEqual(warnings, [])
+
+    def test_v10_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "10")
+        self.assertEqual(schema.KINDS, {"embedded", "reference"})
+        self.assertNotIn("tikz", schema.SCHEMA_TEXT.lower())
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
         self.assertIn("Never fabricate a missing terminal result", stages.TEACHING_PREAMBLE)
         self.assertIn("placeholder-only", stages.TEACHING_PREAMBLE)

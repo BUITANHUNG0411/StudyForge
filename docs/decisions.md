@@ -6,7 +6,7 @@ The repository contains a headless Python backend whose final output is the vali
 
 ## Automation vs human review (finding 39)
 
-The pipeline is fully automated. AI-generated content (terminal output, TikZ, inferred text) carries a clear "AI-generated, unverified" marker. Human verification is an OPTIONAL post-run step, never a blocking stage.
+The pipeline is fully automated. AI-generated content (terminal output, inferred text) carries a clear "AI-generated, unverified" marker. Human verification is an OPTIONAL post-run step, never a blocking stage.
 
 ## Samples and golden output (finding 36)
 

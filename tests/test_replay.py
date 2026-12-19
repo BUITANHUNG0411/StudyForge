@@ -28,7 +28,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "9")
+        self.assertEqual(stages.PROMPT_VERSION, "10")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
@@ -155,8 +155,12 @@ class ReplayV8ViGpioFixture(unittest.TestCase):
             summary_copy_overlap=flow["summary_copy_overlap"])
         self.assertEqual([b["id"] for b in blocks if b.get("role") == "summary"], [])
         self.assertEqual(len(blocks), 16)
-        self.assertEqual(len(warnings), 6)
-        self.assertTrue(all("summary block" in w and "dropped" in w for w in warnings))
+        self.assertEqual(len(warnings), 7)
+        self.assertIn("diagram block 'tikz-sodotrinhtu': legacy tikz converted to reference placeholder",
+                      warnings)
+        summary_warnings = [w for w in warnings if "summary block" in w]
+        self.assertEqual(len(summary_warnings), 6)
+        self.assertTrue(all("dropped" in w for w in summary_warnings))
         self.assertTrue(any("sum-chaychuongtrinh" in w and "3-5 bullets" in w for w in warnings))
         self.assertTrue(any("sum-khainiem" in w and "source words" in w for w in warnings))
         self.assertEqual(schema.validate(blocks, self.fixture / "lesson", self.lesson.sources), [])

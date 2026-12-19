@@ -64,10 +64,8 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 ### diagram
 - Default: embed the lesson's existing SVG/image file (kind: embedded, with
   asset_path).
-- Recreate as TikZ (kind: tikz) ONLY when the lesson describes the diagram in
-  text and there is no usable source image; a TikZ recreation is ai-generated
-  content and is marked as such. Typical text-described cases: connection
-  diagrams, memory maps, sequence diagrams, error trees.
+- For a diagram described only in text with no usable source image, emit
+  kind: reference with a caption (a captioned placeholder).
 - Embed usable source photographs with captions. Use a captioned placeholder for a missing or unusable image. Never recreate a photograph.
 
 ### Supplementary explanation, never fabrication
@@ -79,7 +77,7 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
   values/addresses, pin numbers, versions, timings, or source references, and
   never attribute added content to the source.
 - The other permitted non-source content: a genuinely omitted terminal output
-  (case a above) and a TikZ recreation of a text-described diagram, each badged.
+  (case a above), badged as unverified.
 
 ### theory / note
 - Keep lab-style lessons nearly complete: teach clearly, no redundant
@@ -109,5 +107,5 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 
 Every block carries source vs ai-generated / ai-inferred (docs/schema.md). In
 this profile the common ai-generated cases are chapter summary notes, generated
-terminal output and TikZ recreations; all render with the unverified marker in
+terminal output; all render with the unverified marker in
 future consumers.

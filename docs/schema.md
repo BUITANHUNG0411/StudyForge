@@ -18,10 +18,8 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 ## Diagram (findings 1, 2, 3)
 
 - `kind: embedded`: requires `asset_path` and `caption`. Default.
-- `kind: tikz`: requires `tikz` source; `provenance` MUST be `ai-generated`. This kind remains in the schema; no consumer renders it yet.
-- Real photos (PNG/JPG) are `embedded` too, with a caption note. Reference-only (no embed, caption note) applies only when the file is missing or unusable, and is represented as `kind: reference` (caption only, no `asset_path`).
+- Real photos (PNG/JPG) are `embedded` too, with a caption note. Reference-only (no embed, caption note) applies when the file is missing/unusable or a diagram is described only in text without a usable source image, and is represented as `kind: reference` (caption only, no `asset_path`).
 - "Usable image": file exists, decodes, and is SVG, PNG, or JPG. Anything else is unusable.
-- TikZ is allowed only when the lesson describes the diagram in text and no usable image exists.
 
 ## Provenance (finding 15)
 
@@ -36,7 +34,7 @@ Every `code` block must be an exact substring (or hash match after newline norma
 Structural:
 - Valid `type`; required fields present and non-empty.
 - `terminal` has both `input` and an `output` string (empty allowed when the command prints nothing).
-- `provenance` is in the enum; `tikz` diagrams are `ai-generated`.
+- `provenance` is in the enum.
 - Every `asset_path` exists; block ids unique.
 
 Semantic:
@@ -75,7 +73,7 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
-## Strict JSON envelope (prompt v9)
+## Strict JSON envelope (prompt v10)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,

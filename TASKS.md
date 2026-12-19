@@ -6,4 +6,11 @@
 | Local API around the pipeline | TODO |
 | Web UI (React + shadcn/ui) packaged as a desktop app | TODO |
 | Final documentation and asset cleanup (Part A) | DONE |
-| Legacy diagram compatibility and prompt v10 (Part B) | TODO |
+| Legacy diagram compatibility and prompt v10 (Part B) | DONE |
+
+Verification: Part A (`7b7e61d`) passed compilation, 36 focused tests and all
+86 tests, including the post-commit run. Part B passed independent source review
+and regression on tree `8d5c8d9b4f9e6232eb535be5619564c32492e57c`: 58 focused
+integration/validation tests and all 88 tests. Doctor passed five checks;
+copied-fixture revalidation produced 16 blocks with zero AI requests. See
+`docs/CHECKPOINT.md` for sessions, commands, baseline and grep-gate limitation.

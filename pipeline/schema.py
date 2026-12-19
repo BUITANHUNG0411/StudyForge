@@ -5,7 +5,7 @@ from pathlib import Path
 
 TYPES = {"theory", "code", "terminal", "diagram", "table", "note", "heading"}
 PROVENANCE = {"source", "ai-inferred", "ai-generated"}
-KINDS = {"embedded", "tikz", "reference"}
+KINDS = {"embedded", "reference"}
 OUTPUT_STATES = {"known_empty", "unknown"}
 NOTE_ROLES = {"summary"}
 
@@ -23,8 +23,8 @@ Types and extra fields:
 - terminal: "shell", "input" (command, verbatim), "output" (string), optional "output_state" ("known_empty" | "unknown", only with empty output). Never fabricate a missing result: if the source supplies a real output, keep it; if the source states the command is silent on success (e.g. mkdir, cp, gcc -E/-S/-c, ld, objcopy) and the surrounding context expects success (not a expected-failure/error/warning negative test), use "output": "", "output_state": "known_empty", provenance "source" (rendered as no output). If the command is a negative test or the source does not provide output, use "output": "", "output_state": "unknown", provenance "source": never claim the command produces no output and never emit placeholder-only output or <...> template tokens such as "<kích thước>" or "<ngày giờ>"; unknown output renders a neutral "run the command to see its output" line, never "no output". When the source itself describes a genuinely needed concrete result, a clearly illustrative non-placeholder output with provenance "ai-generated" is allowed (rendered with the unverified marker, with no invented versions, absolute paths, timings or device IDs). Mixed-OS tie-break: if the source has both a Linux variant and a Windows/MSYS/PowerShell/cmd variant, emit only the Linux variant and keep the surrounding explanation consistent (do not refer to a dropped variant as if present); if only a non-Linux variant exists, keep it verbatim (rendered with the needs-verification label) and never invent a Linux translation or parallel non-Linux variant.
 - table: "header" (list of strings), "rows" (list of lists of strings). Every row must be written as a nested JSON array of literal strings; never use pipes, ".map()", or JavaScript to split rows. Concise valid table block example:
   {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
-- diagram: "kind" + "caption". kind "embedded": "asset_path" (an asset that exists, relative to the lesson). kind "tikz": "tikz" (a complete tikzpicture, no preamble) and provenance MUST be "ai-generated". kind "reference": for an image that is missing or unusable: caption only, no asset_path.
-Provenance: "source" for content copied or faithfully condensed from the lesson; "ai-generated" for content you write; "ai-inferred" for trivial restructuring wording. Supplementary explanation channel: a "theory" or "note" block with provenance "ai-generated" that clarifies or connects concepts the lesson already raises. It renders with a visible unverified marker, so keep it clearly separate from source material. It must NEVER introduce facts, specifications, measurements, register values, versions, or source references absent from the lesson, and must never be attributed to the source. The other allowed non-source content is an explicitly illustrative terminal output and a TikZ recreation of a text-described diagram. Give a supplementary block its own short "title" (not a source heading); keep source blocks under their source headings in source order."""
+- diagram: "kind" + "caption". kind "embedded": "asset_path" (an asset that exists, relative to the lesson). kind "reference": for a missing/unusable image or a text-described diagram without a usable source image: caption only, no asset_path.
+Provenance: "source" for content copied or faithfully condensed from the lesson; "ai-generated" for content you write; "ai-inferred" for trivial restructuring wording. Supplementary explanation channel: a "theory" or "note" block with provenance "ai-generated" that clarifies or connects concepts the lesson already raises. It renders with a visible unverified marker, so keep it clearly separate from source material. It must NEVER introduce facts, specifications, measurements, register values, versions, or source references absent from the lesson, and must never be attributed to the source. The other allowed non-source content is an explicitly illustrative terminal output. Give a supplementary block its own short "title" (not a source heading); keep source blocks under their source headings in source order."""
 
 
 def parse_blocks(text):
@@ -719,14 +719,24 @@ def restore_whitespace_code_blocks(blocks, source_texts=None):
 
 def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
                             min_summary_words=150, summary_copy_overlap=0.70):
-    """Apply deterministic code-whitespace, summary and source-reference
+    """Apply deterministic legacy-diagram, code-whitespace, summary and source-reference
     normalization, returning (blocks, warnings)."""
-    blocks, code_warnings = restore_whitespace_code_blocks(blocks, source_texts)
+    diagram_warnings = []
+    normalized = []
+    for block in blocks:
+        if isinstance(block, dict) and block.get("type") == "diagram" and block.get("kind") == "tikz":
+            block = dict(block, kind="reference")
+            block.pop("tikz", None)
+            block.pop("asset_path", None)
+            diagram_warnings.append(
+                f"diagram block {block.get('id')!r}: legacy tikz converted to reference placeholder")
+        normalized.append(block)
+    blocks, code_warnings = restore_whitespace_code_blocks(normalized, source_texts)
     blocks, summary_warnings = sanitize_summaries(
         blocks, md_text, source_texts, min_source_words=min_summary_words,
         copy_overlap=summary_copy_overlap)
     blocks, url_warnings = ensure_source_urls(blocks, md_text, source_texts)
-    return blocks, code_warnings + summary_warnings + url_warnings
+    return blocks, diagram_warnings + code_warnings + summary_warnings + url_warnings
 
 
 def validate(blocks, lesson_dir, source_texts, warnings=None):
@@ -836,9 +846,6 @@ def validate(blocks, lesson_dir, source_texts, warnings=None):
                 elif not isinstance(ap, str) or Path(ap).is_absolute() or ".." in Path(ap).parts or "\\" in ap:
                     errs.append(f"{w}: invalid asset path")
                 elif not (Path(lesson_dir) / ap).is_file(): errs.append(f"{w}: asset_path {ap!r} does not exist")
-            elif k == "tikz":
-                if not b.get("tikz"): errs.append(f"{w}: tikz diagram needs tikz source")
-                if b.get("provenance") != "ai-generated": errs.append(f"{w}: tikz diagram must be ai-generated")
     return errs
 
 def check_heading_order(blocks, md_text):

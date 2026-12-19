@@ -32,5 +32,4 @@
 - Safe deletion of one run or a whole lesson to the system Trash, with the path guard.
 - Quality panel: count of AI-generated sections, heading/outline match, “needs attention” versus “info” classification, jump to the next AI section; rebuild from `blocks.json`.
 - Mascot states from `assets/mascot/mascot.json`.
-- The universal content rules still describe TikZ diagram recreation; replace with the new diagram/scene format when the web viewer contract exists.
-
+- A new diagram/scene format will come with the web viewer contract; current text-described diagrams use captioned reference placeholders.

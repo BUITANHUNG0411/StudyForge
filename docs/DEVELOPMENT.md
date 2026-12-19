@@ -32,7 +32,7 @@ checks Python, the CLI on PATH, login, model configuration and a sample lesson:
 The seven retained test modules cover backend isolation and usage, pipeline
 events, input loading and safety, integration, saved-response revalidation,
 recorded-response replay and validation. Tests are offline/mocked-provider;
-they do not send live AI requests. The full suite contains 86 tests.
+they do not send live AI requests. The full suite contains 88 tests.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -79,7 +79,7 @@ for fixtures and source-change refusal checks.
 ## Runtime and artifacts
 
 Stage 1 assembles the versioned master prompt deterministically from fixed
-layers, including the unchanged universal content rules in `CLAUDE.md`.
+layers, including the universal content rules in `CLAUDE.md`.
 The leak check prevents lesson content from entering that prompt. Stage 2
 uses the configured model in a fresh, tool-free OpenCode session. The default
 is one generation request with no automatic retries or model fallback.
@@ -90,7 +90,9 @@ heading order, language fidelity, verbatim code and terminal-input integrity.
 It preserves terminal output states, filters invalid summaries, restores
 whitespace-only code drift from the source, appends missing source references
 and records advisory warnings. Input loading retains unsafe-SVG rejection.
-No schema or input contract changed during the headless cleanup.
+Prompt v10 permits embedded images and captioned reference placeholders.
+Saved legacy diagrams normalize to reference placeholders with warnings through
+the shared validation gate; raw schema validation accepts only current kinds.
 
 A successful run writes `out/<lesson-dir>/<timestamp>/blocks.json` using
 `{"blocks": [...]}`, preserving order, provenance and content. Runs also keep

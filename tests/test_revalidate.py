@@ -172,6 +172,46 @@ class RevalidateTests(unittest.TestCase):
             new_meta = json.loads((blocks_path.parent / "meta.json").read_text(encoding="utf-8"))
             self.assertEqual(new_meta["source_path"], str(source_md.resolve()))
 
+    def test_legacy_diagram_fixture_validates_and_revalidates_as_reference(self):
+        fixture = ROOT / "tests" / "fixtures" / "vi_gpio_v8_live"
+        before = snapshot(fixture)
+        cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        lesson, = inputs.load(fixture / "lesson" / "lesson.md", cfg["input"])
+        raw = (fixture / "attempt0.raw.txt").read_text(encoding="utf-8")
+        original = next(b for b in schema.parse_blocks(raw) if b.get("kind") == "tikz")
+        expected = {k: v for k, v in original.items() if k != "tikz"}
+        expected["kind"] = "reference"
+        warning = f"diagram block {original['id']!r}: legacy tikz converted to reference placeholder"
+        blocks, errors, warnings, facts = stages.validate_response(
+            raw, lesson.sources["lesson.md"], fixture / "lesson", lesson.sources, cfg)
+        self.assertEqual(errors, [])
+        self.assertEqual(next(b for b in blocks if b["id"] == original["id"]), expected)
+        self.assertIn(warning, warnings)
+        self.assertIn(warning, facts["warnings"])
+        self.assertEqual(len(blocks), 16)
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            old = base / "recorded"
+            shutil.copytree(fixture, old)
+            events = []
+            with patch("pipeline.stages.backend.run", side_effect=AssertionError("AI called")) as provider, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                path = run.revalidate(old, base / "runs", events.append,
+                                      source_path=old / "lesson" / "lesson.md")
+            provider.assert_not_called()
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["blocks"], blocks)
+            summary = json.loads((path.parent / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["status"], "done")
+            self.assertEqual(summary["ai_requests"], 0)
+            self.assertEqual(summary["pipeline_requests"], 0)
+            self.assertIn(warning, summary["warnings"])
+            self.assertIn("WARNING: " + warning,
+                          (path.parent / "logs" / "run.log").read_text(encoding="utf-8"))
+            self.assertTrue(any(e["kind"] == "warning" and e["message"] == warning for e in events))
+            self.assertEqual(schema.validate(blocks, path.parent / "assets", lesson.sources), [])
+            self.assertEqual(snapshot(old), before)
+        self.assertEqual(snapshot(fixture), before)
+
     def test_revalidate_startup_fixture_writes_validated_blocks(self):
         with tempfile.TemporaryDirectory() as directory:
             before = snapshot(FIXTURE)
