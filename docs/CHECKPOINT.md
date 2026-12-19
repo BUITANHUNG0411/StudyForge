@@ -2,23 +2,24 @@
 
 ## Current state
 
-- Headless backend writes version 2 `blocks.json`; version 1 remains readable. Prompt v17 and scene contract v2 (entity-only provenance, legacy v1 accepted) remain in place with deterministic validation, placeholder degradation and recorded offline fixtures.
-- CLI adapter interface and detection are in place (`backends/base.py`, `backends/__init__.py`, `backends/opencode.py`): registry detection, validated explicit adapter/model selection with no fallback, doctor integration and `docs/adapters.md` feasibility findings (Claude Code supported with limits; Codex CLI not supported). Backend full suite is 150 offline tests.
-- Accepted Tauri/WebKitGTK SVG scene spike and recorded viewer memory (~430 MiB RSS) remain in `docs/decisions.md`/`docs/BACKLOG.md`; historical verification record archived at `docs/archive/contracts-verification-2026-12.md`.
+- Headless backend writes version 2 `blocks.json`; version 1 remains readable. Prompt v17 and scene contract v2 (entity-only provenance, legacy v1 accepted) remain in place with deterministic validation, placeholder degradation and recorded offline fixtures. Backend full suite is 154 offline tests.
+- Agent instructions are consolidated: `AGENTS.md` is the single 77-line coding-agent entry (invariants, tiers, autonomous, prerequisites/commands, layout, rule map), `CLAUDE.md` is a short pointer, `opencode.json` loads neither CLAUDE.md nor `docs/rules/`, and runtime universal content rules live byte-for-byte in `profiles/universal.md` with byte-identical prompt output.
+- CLI adapter interface/detection and `docs/adapters.md` remain in place. OpenCode generation isolation sets the documented CLAUDE.md disabling env vars and uses `--standalone`; unavoidable global `~/.config/opencode/AGENTS.md` and global/system config loading is recorded as a risk.
+- Accepted Tauri/WebKitGTK SVG scene spike, accepted decisions and backlog notes remain in `docs/decisions.md`/`docs/BACKLOG.md`; historical verification record archived at `docs/archive/contracts-verification-2026-12.md`.
 
 ## Last verified commit and result
 
-- `80db4fb` (with `7da63eb`) — independent T2 review PASS (round 1 FAIL fixed in `80db4fb`, round 2 PASS): compileall, 150 offline tests (`tests.test_adapters` adds 10 tests for interface conformance, fake-executable detection found/missing/version failure, unknown adapter/model and no fallback), `pipeline.doctor`, and clean staged diffs; no live provider requests.
-- Prior final isometric spike round `0c4c140` (with `d207d21`, `a57975b`) and rules update `3c4f2c3` remain verified.
+- `b61ca88` (with `ca9ef65`) — independent T2 review PASS (round 1 FAIL fixed in `b61ca88`, round 2 PASS): compileall, 154 offline tests including 4 agent-instruction tests, byte-for-byte universal rules and 26,214-byte/`330de2c0…` v17 master prompt identity, `AGENTS.md` 77 lines, clean diffs; no live provider requests.
+- Prior adapter task `80db4fb` (with `7da63eb`) and isometric spike round `0c4c140` remain verified.
 
 ## Open blockers
 
-- No implementation blockers. Product follow-ups: choose a Fedora-compatible WebKit CI path, bundle a Vietnamese-capable font, set a viewer memory budget, and generalize spike spacing/plane fitting and label/arrow polish in the real viewer.
+- No implementation blockers. Isolation risk: OpenCode still merges global `~/.config/opencode/AGENTS.md` and global/system config because no documented setting disables them. Product follow-ups: Fedora-compatible WebKit CI path, bundled Vietnamese-capable font, viewer memory budget, and real-viewer layout/arrow/label polish.
 
 ## Decisions taken without the maintainer
 
-- Renamed the default config key from `[backend].provider` to `[backend].adapter` to match the adapter terminology; legacy `provider` is still read as a fallback. Undo by restoring the old key in `config.toml` and the readers.
+- Kept the historical `universal rules (CLAUDE.md)` parenthetical in `profiles/coding.md` so the v17 master prompt stays byte-identical as required; documented as an explicit exception in `docs/DEVELOPMENT.md`. Undo only with an explicit prompt version bump and prompt update.
 
 ## Next task
 
-- Move `## Universal content rules (all subjects)` byte-for-byte from `CLAUDE.md` to `profiles/universal.md`, read it from there with a byte-identical master-prompt test (PROMPT_VERSION stays 17), make `AGENTS.md` the single coding-agent entry file (<=~80 lines), shorten `CLAUDE.md` to a pointer, stop loading it in `opencode.json`, and audit generation isolation for global instructions/config per the queued T2 task.
+- Start the local API + React/Tauri viewer build using the accepted Tauri/SVG direction, carrying over spike layout, routing, projection, shapes and tokens and rewriting them under product rules.
