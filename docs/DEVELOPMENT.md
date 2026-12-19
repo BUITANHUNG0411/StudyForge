@@ -32,7 +32,7 @@ checks Python, the CLI on PATH, login, model configuration and a sample lesson:
 The test modules cover backend isolation and usage, pipeline
 events, input loading and safety, integration, saved-response revalidation,
 recorded-response replay and validation. Tests are offline/mocked-provider;
-they do not send live AI requests. The full suite currently contains 110 tests.
+they do not send live AI requests. The full suite currently contains 111 tests.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:

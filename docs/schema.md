@@ -118,7 +118,8 @@ C-to-ELF malformed response, its separate offline recovery artifact
 
 ## Visual rejection and placeholders
 
-The shared gate drops the entire rejected payload and inserts a localized
+Visual degradation runs before heading restoration so rejected visual metadata
+cannot suppress source ancestor insertion. The shared gate drops the entire rejected payload and inserts a localized
 captioned placeholder with `ai-generated` provenance. Scene placeholders use
 `kind: "placeholder"`, `schema_version: 1`, an ID, caption, provenance and only
 valid surviving block references. Diagram placeholders use `kind: "reference"`.

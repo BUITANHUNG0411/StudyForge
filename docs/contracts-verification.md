@@ -42,7 +42,13 @@ warning, validate the actual emitted document, and preserve only independently
 matched source headings in visual placeholders. Added regression assertions,
 including whitespace-only visual IDs and placeholder exclusion from drawable
 scene limits. Follow-up verification: compilation, 22 focused and 110 full
-unit tests passed; independent re-check pending.
+unit tests passed; the same independent session re-checked `e3d1dbd` and
+returned PASS with both reproductions fixed and 110 full tests passing.
+A final combined-case check then found invalid diagram heading metadata could
+prevent ancestor restoration because normalization ran in the wrong order.
+Visual degradation now precedes heading restoration. Its regression passes;
+compilation, 23 focused and 111 full tests pass before the ordering-fix commit.
+Final independent re-check pending.
 
 ## Prompt size
 

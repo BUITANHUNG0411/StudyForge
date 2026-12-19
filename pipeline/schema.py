@@ -713,7 +713,8 @@ def restore_whitespace_code_blocks(blocks, source_texts=None):
 
 
 def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
-                            min_summary_words=150, summary_copy_overlap=0.70):
+                            min_summary_words=150, summary_copy_overlap=0.70,
+                            lesson_dir=None, cfg=None):
     """Apply deterministic legacy-diagram, code-whitespace, summary and source-reference
     normalization, returning (blocks, warnings)."""
     diagram_warnings = []
@@ -726,6 +727,11 @@ def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
             diagram_warnings.append(
                 f"diagram block {block.get('id')!r}: legacy tikz converted to reference placeholder")
         normalized.append(block)
+    if cfg is not None:
+        from pipeline import visuals
+        normalized, rejected_warnings = visuals.degrade_diagrams(
+            normalized, md_text, lesson_dir, source_texts or {}, cfg)
+        diagram_warnings += rejected_warnings
     blocks, heading_warnings = headings.restore(normalized, md_text)
     blocks, code_warnings = restore_whitespace_code_blocks(blocks, source_texts)
     blocks, summary_warnings = sanitize_summaries(

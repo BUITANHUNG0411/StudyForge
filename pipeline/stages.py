@@ -227,15 +227,13 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
         blocks = schema.sanitize_blocks(blocks, source_texts)
         before_summaries = sum(1 for b in blocks if isinstance(b, dict)
                                and b.get("type") == "note" and b.get("role") == "summary")
-        flow_cfg = cfg.get("flow", {})
+        effective_cfg = effective_config(cfg)
+        flow_cfg = effective_cfg["flow"]
         blocks, warnings = schema.normalize_lesson_blocks(
             blocks, md_text, source_texts,
-            min_summary_words=flow_cfg.get("summary_min_source_words", 150),
-            summary_copy_overlap=flow_cfg.get("summary_copy_overlap", 0.70))
-        effective_cfg = effective_config(cfg)
-        blocks, visual_warnings = visuals.degrade_diagrams(
-            blocks, md_text, lesson_dir, source_texts, effective_cfg)
-        warnings += visual_warnings
+            min_summary_words=flow_cfg["summary_min_source_words"],
+            summary_copy_overlap=flow_cfg["summary_copy_overlap"],
+            lesson_dir=lesson_dir, cfg=effective_cfg)
         if "scenes" in document:
             clean_scenes, scene_warnings = visuals.degrade_scenes(
                 document["scenes"], blocks, md_text,

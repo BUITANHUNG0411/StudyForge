@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from backends import opencode
-from pipeline import headings, run, schema
+from pipeline import headings, run, schema, stages
 
 
 class HeadingRestoration(unittest.TestCase):
@@ -46,6 +46,19 @@ class HeadingRestoration(unittest.TestCase):
             self.assertTrue(schema.check_heading_order(blocks, md))
         out, _ = headings.restore([self.block('B', 2)], md)
         self.assertEqual([b['title'] for b in out], ['Doc', 'B'])  # no invented missing leaf content
+
+    def test_rejected_visual_does_not_block_parent_restoration(self):
+        md = '# Doc\n## Parent\n### Child\nsource text\n'
+        doc = {'blocks': [self.block('Child', 3),
+                          {'id': 'd', 'type': 'diagram', 'kind': 'reference', 'title': 'absent',
+                           'caption': 'source text', 'provenance': 'source'}]}
+        raw = '<<<BLOCKS' + json.dumps(doc) + 'BLOCKS>>>'
+        blocks, errors, warnings, _ = stages.validate_response(raw, md, '.', {'lesson.md': md}, {})
+        self.assertEqual(errors, [])
+        self.assertEqual([b.get('title') for b in blocks], ['Doc', 'Parent', 'Child', None])
+        self.assertEqual(sum('missing parent' in w for w in warnings), 2)
+        self.assertTrue(any('diagram[1] dropped' in w for w in warnings))
+        self.assertEqual(stages.validate_response(raw, md, '.', {'lesson.md': md}, {})[0], blocks)
 
     def test_new_run_and_revalidation_stable_ids(self):
         with tempfile.TemporaryDirectory() as directory:
