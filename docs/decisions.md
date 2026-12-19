@@ -1,8 +1,8 @@
 # Decisions
 
-## UI: PySide6 + QML desktop app, Plan A
+## Headless backend and planned UI
 
-The UI is a local single-user PySide6 + QML desktop app that runs the pipeline in-process on a `QThread` and displays the generated PDF in-app (QtPdf). The PDF is the primary reading deliverable. Retain structured blocks, prompts, logs and manifests for reproducibility and debugging; there is no HTML/web renderer. This supersedes the earlier FastAPI + vanilla JS + `/status` polling choice (and the `dvisvgm` TikZ->SVG web path). Details: `ui.md`.
+The repository contains a headless Python backend whose final output is the validated `blocks.json`. Retain structured blocks, prompts, logs and source metadata for reproducibility and debugging. A React + shadcn/ui web UI, packaged as a desktop app, is planned for a later task; no UI or local API is implemented here.
 
 ## Automation vs human review (finding 39)
 
@@ -18,8 +18,8 @@ Cache `blocks.json` keyed by a hash of (input files, profile, master prompt, bac
 
 ## Source attribution (finding 38)
 
-Record source URL and commit in `meta`, and show them in the PDF footer. Fetched repos keep their own licenses; the output is a derived summary.
+Record source URL and commit in `meta`, for consumers to display. Fetched repos keep their own licenses; the output is a derived summary.
 
 ## Chrome-string localization (finding 40)
 
-Fixed UI/PDF strings (e.g. "AI-generated, unverified", labels) live in one strings file. Vietnamese output carries fully localized Vietnamese provenance labels (`Do AI tạo, chưa kiểm chứng`). Lesson content is never translated.
+Future consumers should keep fixed UI strings (e.g. "AI-generated, unverified", labels) in one strings file. Vietnamese output carries fully localized Vietnamese provenance labels (`Do AI tạo, chưa kiểm chứng`). Lesson content is never translated.

@@ -1,31 +1,31 @@
 # Block schema
 
-Single source of truth. Define the schema ONCE in code (e.g. JSON Schema); the review gate, prompts, and the renderer derive from it. Field names below are the contract; keep them in one file.
+Single source of truth. Define the schema ONCE in code (e.g. JSON Schema); the review gate, prompts, and consumers derive from it. Field names below are the contract; keep them in one file.
 
 ## Block
 
-Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Older recorded blocks without `level`/heading metadata remain valid: the renderer reconciles titles against the canonical Markdown outline supplied by the pipeline and restores omitted parent headings deterministically. Content is stored in flat per-type fields as listed below.
+Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Older recorded blocks without `level`/heading metadata remain valid; validation checks their source heading order without mutating them to add omitted parent headings. Content is stored in flat per-type fields as listed below.
 
 | type | extra fields |
 |---|---|
 | `heading` | `title` (exact source heading, provenance `source` only; no body) |
-| `theory`, `note` | text (inline Markdown subset: `code`, bold/italic, `[label](url)` links, and lists kept one item per line, see `render.md`). A `note` may set optional `role: "summary"` for the per-chapter quick summary; summary notes require provenance `ai-generated`, 3–5 bullet lines and no source-absent numbers/hex/registers/file names/code identifiers. Summaries are kept only when the top-level chapter has at least `[flow].summary_min_source_words` source words or two subsections; meta bullets about the lesson/document/figures/images are dropped, near-copy bullets (token Jaccard ≥ `[flow].summary_copy_overlap` to a source sentence) are dropped, and fewer than 3 remaining bullets drops the summary. Invalid, duplicate, meta/near-copy-trimmed-to-fewer-than-3 or low-content summaries are dropped with a warning (no retry); summary block titles never render as headings (`render.md`). |
+| `theory`, `note` | text (inline Markdown subset: `code`, bold/italic, `[label](url)` links, and lists kept one item per line). A `note` may set optional `role: "summary"` for the per-chapter quick summary; summary notes require provenance `ai-generated`, 3–5 bullet lines and no source-absent numbers/hex/registers/file names/code identifiers. Summaries are kept only when the top-level chapter has at least `[flow].summary_min_source_words` source words or two subsections; meta bullets about the lesson/document/figures/images are dropped, near-copy bullets (token Jaccard ≥ `[flow].summary_copy_overlap` to a source sentence) are dropped, and fewer than 3 remaining bullets drops the summary. Invalid, duplicate, meta/near-copy-trimmed-to-fewer-than-3 or low-content summaries are dropped with a warning (no retry); summary block titles must not be treated as source headings by consumers. |
 | `code` | `lang`, `source_file`, `text` |
-| `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; the renderer shows the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success (mkdir, cp, gcc -E/-S/-c, ld, objcopy) AND the surrounding source/block prose expects success (not a negative test expecting an error/warning), rendering "(no output)"; `unknown` means the source did not provide output or the command is a negative test (e.g. linker missing object/overflow exercise) and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source. If the source gives expected error text, keep it as source output |
+| `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; consumers must show the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success (mkdir, cp, gcc -E/-S/-c, ld, objcopy) AND the surrounding source/block prose expects success (not a negative test expecting an error/warning), rendering "(no output)"; `unknown` means the source did not provide output or the command is a negative test (e.g. linker missing object/overflow exercise) and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source. If the source gives expected error text, keep it as source output |
 | `table` | header + rows |
 | `diagram` | `kind`, non-empty `caption`, see below |
 
 ## Diagram (findings 1, 2, 3)
 
 - `kind: embedded`: requires `asset_path` and `caption`. Default.
-- `kind: tikz`: requires `tikz` source; `provenance` MUST be `ai-generated`.
+- `kind: tikz`: requires `tikz` source; `provenance` MUST be `ai-generated`. This kind remains in the schema; no consumer renders it yet.
 - Real photos (PNG/JPG) are `embedded` too, with a caption note. Reference-only (no embed, caption note) applies only when the file is missing or unusable, and is represented as `kind: reference` (caption only, no `asset_path`).
 - "Usable image": file exists, decodes, and is SVG, PNG, or JPG. Anything else is unusable.
 - TikZ is allowed only when the lesson describes the diagram in text and no usable image exists.
 
 ## Provenance (finding 15)
 
-Required enum: `source` | `ai-inferred` | `ai-generated`. The renderer reads marker styling from one shared table (`render.latex.LABELS`) and shows one localized marker string per lesson language: "AI-generated, unverified" (English) / "Do AI tạo, chưa kiểm chứng" (Vietnamese); mixed-language badges are forbidden. A test fails if any non-`source` block renders without its marker in the PDF. Terminal provenance is split by construction: `input` is always verbatim source (validated independently of block provenance), block `provenance` describes the output, and the renderer places the marker on the output label (`Ví dụ minh họa, chưa chạy · <marker>`) rather than the terminal header, so a verbatim source command is not badged because its illustrative output is AI-generated. Empty terminal output must carry no source claim unless explicitly `known_empty`; `unknown` output is neither labelled source nor rendered as "(no output)". Unverified content stays unmistakable.
+Required enum: `source` | `ai-inferred` | `ai-generated`. Consumers must show one localized marker string per lesson language: "AI-generated, unverified" (English) / "Do AI tạo, chưa kiểm chứng" (Vietnamese); mixed-language badges are forbidden. Consumer tests must fail if any non-`source` block is displayed without its marker. Terminal provenance is split by construction: `input` is always verbatim source (validated independently of block provenance), block `provenance` describes the output, and consumers must place the marker on the output label (`Ví dụ minh họa, chưa chạy · <marker>`) rather than the terminal header, so a verbatim source command is not badged because its illustrative output is AI-generated. Empty terminal output must carry no source claim unless explicitly `known_empty`; `unknown` output is neither labelled source nor rendered as "(no output)". Unverified content stays unmistakable.
 
 ## Verbatim code check (finding 16)
 
@@ -73,7 +73,7 @@ Semantic:
   `ví dụ` not directly followed by their introduced code/terminal/table/list
   block (or containing multiple lead-in clauses) without rewriting prose. A
   dangling-prose phrase referring to a dropped sibling OS variant is a
-  live-acceptance check because the renderer does not rewrite prose.
+  live-acceptance check because the pipeline does not rewrite prose.
 
 ## Strict JSON envelope (prompt v9)
 

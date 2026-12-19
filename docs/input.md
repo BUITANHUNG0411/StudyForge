@@ -9,14 +9,14 @@
 ## Asset paths (finding 5)
 
 - Resolve image/code references relative to the `.md` file.
-- Dropped files keep their relative folder structure; the app must preserve it.
+- Input files keep their relative folder structure; consumers must preserve it.
 - Copy referenced assets into the run's asset directory and rewrite references to it.
-- Absolute URLs and anchors are left alone (URLs are not fetched). Missing files become warnings in the progress panel and a missing-image placeholder, not failures.
+- Absolute URLs and anchors are left alone (URLs are not fetched). Missing files become warnings in the run events and logs and a missing-image placeholder, not failures.
 
 ## Repo fetch (finding 6)
 
 - Public repos only. `git clone --depth 1` (or tarball); accept branch/subpath in the URL.
-- Private repo, bad URL, or rate limit: fail early with a clear UI error. No credential prompts.
+- Private repo, bad URL, or rate limit: fail early with a clear error. No credential prompts.
 - Record source URL and commit in `meta`.
 
 ## Context-size splitting (finding 7)
@@ -32,7 +32,7 @@
 
 - Caps on per-Markdown size, total size, and file count (`max_markdown_bytes`, `max_total_bytes`, `max_file_count` in `config.toml`); reject above them with a clear message.
 - Ignore symlinks and paths escaping the input root.
-- Embedded SVG goes through `rsvg-convert`/Inkscape to PDF; reject SVGs with external references or scripts rather than rendering them.
+- Reject SVGs with external references or scripts during input loading, before any UI displays them.
 - Prompt-injection defense for lesson text: see `flow.md`.
 
 

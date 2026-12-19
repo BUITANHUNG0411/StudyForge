@@ -77,3 +77,15 @@
   `Controller.tr` bridges QML; add a locale property/table when a second locale
   is requested (no second locale implemented now).
 - **Phase C:** still deferred; the Run timeline (Phase B) is implemented.
+
+## Features removed with the Qt desktop app, to rebuild in the new UI/API
+
+- Bounded multi-lesson job queue (`max_parallel_generate`), enqueue while jobs run, skip duplicates with a notice, cancel one job or all.
+- Run history scanned from `out/` (recent, library, reading).
+- Re-check a failed run from the saved response without an AI request, including the source-changed guard. The backend `revalidate()` remains available; rebuild its UI/API entry point.
+- Safe deletion of one run or a whole lesson to the system Trash, with the path guard.
+- Quality panel: count of AI-generated sections, heading/outline match, “needs attention” versus “info” classification, jump to the next AI section; rebuild from `blocks.json`, not from a PDF.
+- Mascot states from `assets/mascot/mascot.json`.
+- The universal content rules still describe TikZ diagram recreation; replace with the new diagram/scene format when the web viewer contract exists.
+
+Earlier sections above are historical notes about the removed app, not current backend capabilities or requirements.
