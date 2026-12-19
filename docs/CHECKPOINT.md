@@ -3,16 +3,16 @@
 ## Current state
 
 - Headless backend writes version 2 `blocks.json`; version 1 remains readable.
-- Versioned block/scene schemas and fixed vocabulary live in `contracts/`.
-- Prompt v12 requests optional source-grounded semantic scenes. Universal content rules are unchanged.
+- Versioned block/scene schemas and the core scene vocabulary schema live in `contracts/`; the coding parent map lives in `profiles/coding.scenes.v1.json`.
+- Prompt v12 requests optional source-grounded semantic scenes using core kinds plus the selected profile's extensions. Universal content rules are unchanged.
 - Invalid visuals become captioned placeholders; missing source ancestors are restored with stable IDs and warnings, in generation and saved-response revalidation.
 - No API, viewer, drawing/layout or shell implementation in this task.
 
 ## Last verified implementation
 
-- `de107dd` — Reject visual metadata before restoring source headings.
-- Compilation, 23 focused tests and all 111 offline tests passed; full suite also passed after every implementation commit.
-- One independent review session: final PASS on `de107dd`, with reproduced fixes and the same checks.
+- `8aced05` — Split scene vocabulary into core and coding profile.
+- Compilation, 19 focused tests and all 112 offline tests passed.
+- One independent review session: PASS on `8aced05`, with reproduced checks.
 - Recorded GPIO end-to-end revalidation passed schema/order/code/provenance checks with zero AI requests.
 - Details, prompt sizes and review evidence: `docs/contracts-verification.md`.
 

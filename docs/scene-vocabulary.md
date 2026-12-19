@@ -1,4 +1,4 @@
-# Scene vocabulary v2: core and coding profile
+# Scene vocabulary: core and coding profile
 
 The viewer contract has a small subject-agnostic core. Profiles may extend it
 without changing the core; each added kind declares exactly one core parent.

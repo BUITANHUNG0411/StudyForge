@@ -68,10 +68,22 @@ these are rough estimates, not provider usage or model-specific tokenization.
 | v10 at `54fed65` | 21,338 | 5,335 |
 | v11 | 23,406 | 5,852 |
 | v11 scene section only | 1,943 | 486 |
+| v12 | 23,792 | 5,948 |
+| v12 scene section only | 2,329 | 583 |
 
 The scene section derives field shapes and enums from the schema and includes
 configured limits. It uses compact notation instead of embedding full JSON
-Schemas. Universal content rules were not modified.
+Schemas. Prompt v12 emits the core vocabulary plus only the selected profile's
+extensions and their core parents. Universal content rules were not modified.
+
+### Scene vocabulary split (`8aced05`)
+
+Offline checks passed for compilation, 19 focused scene/event/contract tests and
+all 112 tests. A fresh independent review session returned PASS on `8aced05`,
+reproducing core/profile contract validation, unselected-kind rejection, prompt
+v12 determinism and size, and the full suite. Recorded GPIO revalidation produced
+16 schema-valid blocks with zero AI requests. The existing vocabulary fixture
+was intentionally unchanged. No live provider request or push was performed.
 
 ## Remaining acceptance
 
