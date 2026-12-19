@@ -1,0 +1,339 @@
+<<<BLOCKS
+{
+  "schema_version": 2,
+  "blocks": [
+    {
+      "id": "h1",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Bài 1: Điều khiển LED bằng GPIO",
+      "level": 1
+    },
+    {
+      "id": "h2_khainiem",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Khái niệm",
+      "level": 2
+    },
+    {
+      "id": "b_khainiem",
+      "type": "theory",
+      "provenance": "source",
+      "text": "GPIO (General Purpose Input/Output) là chân vào/ra đa dụng của vi điều khiển. Mỗi chân có thể được cấu hình làm đầu vào hoặc đầu ra. Khi đặt mức cao (1), chân cấp điện áp 3,3 V; khi đặt mức thấp (0), chân về 0 V."
+    },
+    {
+      "id": "h2_sodomach",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Sơ đồ mạch",
+      "level": 2
+    },
+    {
+      "id": "d_led",
+      "type": "diagram",
+      "provenance": "source",
+      "kind": "embedded",
+      "asset_path": "assets/led-circuit.svg",
+      "caption": "Mạch LED"
+    },
+    {
+      "id": "d_board",
+      "type": "diagram",
+      "provenance": "source",
+      "kind": "reference",
+      "caption": "Ảnh bảng mạch thực tế"
+    },
+    {
+      "id": "b_sodomach_text",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Chân GPIO17 nối qua điện trở 330 Ω tới LED, đầu còn lại của LED nối đất."
+    },
+    {
+      "id": "h2_mannguon",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Mã nguồn",
+      "level": 2
+    },
+    {
+      "id": "b_code",
+      "type": "code",
+      "provenance": "source",
+      "lang": "python",
+      "source_file": "lesson.md",
+      "text": "import RPi.GPIO as GPIO\n\n# Cấu hình chân 17 làm đầu ra\nGPIO.setmode(GPIO.BCM)\nGPIO.setup(17, GPIO.OUT)\nGPIO.output(17, GPIO.HIGH)  # bật đèn LED"
+    },
+    {
+      "id": "h2_chay",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Chạy chương trình",
+      "level": 2
+    },
+    {
+      "id": "b_terminal",
+      "type": "terminal",
+      "provenance": "source",
+      "shell": "bash",
+      "input": "python3 led.py",
+      "output": "",
+      "output_state": "unknown"
+    },
+    {
+      "id": "h2_thanhghi",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Thanh ghi",
+      "level": 2
+    },
+    {
+      "id": "b_table",
+      "type": "table",
+      "provenance": "source",
+      "header": [
+        "Thanh ghi",
+        "Địa chỉ",
+        "Chức năng"
+      ],
+      "rows": [
+        [
+          "GPFSEL1",
+          "0x04",
+          "Chọn chức năng chân 10–19"
+        ],
+        [
+          "GPSET0",
+          "0x1C",
+          "Đặt chân lên mức cao"
+        ],
+        [
+          "GPCLR0",
+          "0x28",
+          "Đưa chân về mức thấp"
+        ]
+      ]
+    },
+    {
+      "id": "h2_trinhlu",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Sơ đồ trình tự",
+      "level": 2
+    },
+    {
+      "id": "b_trinhlu",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Chương trình gọi `setup`, thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra, sau đó `output` ghi vào GPSET0 để chân lên mức cao và đèn sáng. Không có hình minh họa cho quy trình này."
+    }
+  ],
+  "scenes": [
+    {
+      "schema_version": 1,
+      "id": "scene_gpio_sequence",
+      "kind": "scene",
+      "caption": "Chương trình gọi setup, thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra, sau đó output ghi vào GPSET0 để chân lên mức cao và đèn sáng.",
+      "block_ids": [
+        "b_trinhlu"
+      ],
+      "provenance": "ai-inferred",
+      "entities": [
+        {
+          "id": "e_prog",
+          "provenance": "source",
+          "kind": "process",
+          "label": "Chương trình"
+        },
+        {
+          "id": "e_setup",
+          "provenance": "source",
+          "kind": "symbol",
+          "label": "setup"
+        },
+        {
+          "id": "e_lib",
+          "provenance": "source",
+          "kind": "tool",
+          "label": "thư viện"
+        },
+        {
+          "id": "e_gpfsel1",
+          "provenance": "source",
+          "kind": "register",
+          "label": "GPFSEL1"
+        },
+        {
+          "id": "e_pin17",
+          "provenance": "source",
+          "kind": "device",
+          "label": "chân 17"
+        },
+        {
+          "id": "e_output",
+          "provenance": "source",
+          "kind": "symbol",
+          "label": "output"
+        },
+        {
+          "id": "e_gpset0",
+          "provenance": "source",
+          "kind": "register",
+          "label": "GPSET0"
+        },
+        {
+          "id": "e_led",
+          "provenance": "source",
+          "kind": "device",
+          "label": "đèn"
+        }
+      ],
+      "relations": [
+        {
+          "id": "r_call_setup",
+          "provenance": "ai-inferred",
+          "kind": "invokes",
+          "from": "e_prog",
+          "to": "e_setup",
+          "label": "gọi"
+        },
+        {
+          "id": "r_lib_write",
+          "provenance": "ai-inferred",
+          "kind": "writes",
+          "from": "e_lib",
+          "to": "e_gpfsel1",
+          "label": "ghi vào"
+        },
+        {
+          "id": "r_config_pin",
+          "provenance": "ai-inferred",
+          "kind": "configures",
+          "from": "e_gpfsel1",
+          "to": "e_pin17",
+          "label": "đặt chân 17 làm đầu ra"
+        },
+        {
+          "id": "r_call_output",
+          "provenance": "ai-inferred",
+          "kind": "invokes",
+          "from": "e_prog",
+          "to": "e_output",
+          "label": "gọi"
+        },
+        {
+          "id": "r_output_write",
+          "provenance": "ai-inferred",
+          "kind": "writes",
+          "from": "e_output",
+          "to": "e_gpset0",
+          "label": "ghi vào"
+        },
+        {
+          "id": "r_set_high",
+          "provenance": "ai-inferred",
+          "kind": "configures",
+          "from": "e_gpset0",
+          "to": "e_pin17",
+          "label": "chân lên mức cao"
+        },
+        {
+          "id": "r_led_on",
+          "provenance": "ai-inferred",
+          "kind": "flows_to",
+          "from": "e_pin17",
+          "to": "e_led",
+          "label": "đèn sáng"
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Chương trình gọi setup.",
+          "provenance": "ai-inferred",
+          "actions": [
+            {
+              "action": "introduce",
+              "target": "e_prog"
+            },
+            {
+              "action": "introduce",
+              "target": "e_setup"
+            },
+            {
+              "action": "introduce",
+              "target": "r_call_setup"
+            }
+          ]
+        },
+        {
+          "caption": "Thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra.",
+          "provenance": "ai-inferred",
+          "actions": [
+            {
+              "action": "introduce",
+              "target": "e_lib"
+            },
+            {
+              "action": "introduce",
+              "target": "e_gpfsel1"
+            },
+            {
+              "action": "introduce",
+              "target": "e_pin17"
+            },
+            {
+              "action": "introduce",
+              "target": "r_lib_write"
+            },
+            {
+              "action": "introduce",
+              "target": "r_config_pin"
+            }
+          ]
+        },
+        {
+          "caption": "Sau đó output ghi vào GPSET0.",
+          "provenance": "ai-inferred",
+          "actions": [
+            {
+              "action": "introduce",
+              "target": "e_output"
+            },
+            {
+              "action": "introduce",
+              "target": "e_gpset0"
+            },
+            {
+              "action": "introduce",
+              "target": "r_call_output"
+            },
+            {
+              "action": "introduce",
+              "target": "r_output_write"
+            }
+          ]
+        },
+        {
+          "caption": "Chân 17 lên mức cao và đèn sáng.",
+          "provenance": "ai-inferred",
+          "actions": [
+            {
+              "action": "introduce",
+              "target": "e_led"
+            },
+            {
+              "action": "introduce",
+              "target": "r_set_high"
+            },
+            {
+              "action": "introduce",
+              "target": "r_led_on"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+BLOCKS>>>

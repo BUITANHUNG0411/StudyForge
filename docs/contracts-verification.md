@@ -208,6 +208,20 @@ reviewer returned PASS on exact commit
 compilation, 107 focused tests, 126 full tests, clean worktree, both fixes and
 the recorded-scene behaviors. No live provider request or push was performed.
 
+### Live prompt-v15 GPIO check
+
+One approved live run on `samples/vi-gpio/lesson.md` completed in
+`out/vi-gpio/20261219-231753-_hnsdqp8/` with one request, zero fix rounds, no
+validation errors, and 15 source blocks plus two diagrams (embedded SVG kept,
+missing board photo reference). Reported tokens: input 17,677 / output 2,483 /
+reasoning 8,398 / cache read 768 / cache write 0; reported cost 0.0. The model
+produced `scene_gpio_sequence` (4 ordered steps, 8 entities, 7 relations,
+provenance `ai-inferred`), which validated and was kept with no scene drop
+warnings; only the existing missing `assets/board-photo.png` warning remained.
+The raw response is committed as `tests/fixtures/vi_gpio_v15_live/attempt0.raw.txt`
+with a regression test verifying validation keeps the scene. Full offline suite
+passed 127 tests.
+
 ## Remaining acceptance
 
 Offline checks verify deterministic contracts, source matching and failure

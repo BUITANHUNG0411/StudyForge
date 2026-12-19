@@ -363,3 +363,19 @@ class RecordedV14GpioScene(unittest.TestCase):
         warning = next(w for w in warnings if 'scene[0] dropped' in w)
         self.assertIn('relation label token absent from source: GPIO99', warning)
         self.assertIn('caption token absent from source: 0x1FF', warning)
+
+class RecordedV15GpioScene(unittest.TestCase):
+    def test_live_v15_recorded_scene_validates_and_is_kept(self):
+        root = Path(__file__).resolve().parents[1]
+        lesson_dir = root / 'samples' / 'vi-gpio'
+        md = (lesson_dir / 'lesson.md').read_text(encoding='utf-8')
+        raw = (root / 'tests' / 'fixtures' / 'vi_gpio_v15_live' / 'attempt0.raw.txt').read_text(encoding='utf-8')
+        out = {}
+        blocks, errors, warnings, facts = stages.validate_response(
+            raw, md, lesson_dir, {'lesson.md': md}, {}, document_out=out,
+            scene_profile=stages.load_scene_profile('coding'))
+        self.assertEqual(errors, [])
+        self.assertEqual([s['kind'] for s in out['scenes']], ['scene'])
+        self.assertEqual(out['scenes'][0]['id'], 'scene_gpio_sequence')
+        self.assertEqual(out['scenes'][0]['block_ids'], ['b_trinhlu'])
+        self.assertFalse(any('scene[0] dropped' in warning for warning in warnings))
