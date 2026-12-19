@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from pipeline import contracts, inputs, schema
+from pipeline import contracts, inputs, schema, headings
 
 
 MARKUP = re.compile(r'<\s*/?\s*[A-Za-z!]|```|`|\[[^\]]*\]\([^)]*\)|(?:^|\n)\s*(?:#{1,6}\s|[-*]\s)|\*\*|__')
@@ -29,10 +29,12 @@ def fallback_caption(md_text: str) -> str:
     return 'Không thể hiển thị hình minh họa.' if schema._VI.search(md_text) else 'Illustration unavailable.'
 
 
-def diagram_errors(block: dict, lesson_dir: Path, source_texts: dict, cfg: dict, version: int) -> list[str]:
-    errors = contracts.block_errors(block, version)
+def diagram_errors(block: dict, lesson_dir: Path, source_texts: dict, cfg: dict, md_text: str) -> list[str]:
+    errors = contracts.block_errors(block, 2)
     if errors:
         return ['diagram schema rejected']
+    if schema.check_heading_order([block], md_text):
+        return ['diagram heading metadata does not match source']
     if not plain_text(block['caption']):
         return ['diagram caption is not plain text']
     if block['kind'] == 'embedded':
@@ -49,25 +51,30 @@ def diagram_errors(block: dict, lesson_dir: Path, source_texts: dict, cfg: dict,
 
 
 def degrade_diagrams(blocks: list, md_text: str, lesson_dir: Path, source_texts: dict,
-                     cfg: dict, version: int) -> tuple[list, list[str]]:
+                     cfg: dict) -> tuple[list, list[str]]:
     used = {b['id'] for b in blocks if isinstance(b, dict) and isinstance(b.get('id'), str)}
     out, warnings = [], []
     for index, block in enumerate(blocks):
         if not isinstance(block, dict) or block.get('type') != 'diagram':
             out.append(block)
             continue
-        errors = diagram_errors(block, lesson_dir, source_texts, cfg, version)
+        errors = diagram_errors(block, lesson_dir, source_texts, cfg, md_text)
         if not errors:
             out.append(block)
             continue
-        replacement = {'id': block.get('id') if isinstance(block.get('id'), str) and block['id'] else
+        replacement = {'id': block.get('id') if isinstance(block.get('id'), str) and block['id'].strip() else
                        stable_id('diagram-placeholder', index, used),
                        'type': 'diagram', 'kind': 'reference', 'provenance': 'ai-generated',
                        'caption': fallback_caption(md_text)}
-        # Heading identity is independently checked by the mandatory block gate.
-        for key in ('title', 'level'):
-            if key in block:
-                replacement[key] = block[key]
+        # Copy only independently matched source heading metadata, not bad fields.
+        title = block.get('title')
+        match = next((node for node in headings.source_outline(md_text)
+                      if node['title'] == title and ('level' not in block or
+                         type(block['level']) is int and node['level'] == block['level'])), None)
+        if match is not None:
+            replacement['title'] = match['title']
+            if 'level' in block:
+                replacement['level'] = match['level']
         out.append(replacement)
         warnings.append(f'diagram[{index}] dropped: {errors[0]}; captioned placeholder inserted')
     return out, warnings
@@ -77,6 +84,7 @@ def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) ->
     block_ids = {b['id'] for b in blocks if isinstance(b, dict) and isinstance(b.get('id'), str)}
     used = {s['id'] for s in items if isinstance(s, dict) and isinstance(s.get('id'), str)}
     seen, out, warnings = set(), [], []
+    drawable_count = 0
     for index, item in enumerate(items):
         errors = contracts.errors(item, 'scene.v1.schema.json')
         if errors:
@@ -90,8 +98,9 @@ def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) ->
             if not plain_text(item['caption']):
                 errors.append('caption is not plain text')
         if not errors and validate is not None:
-            errors = validate(item, index)
+            errors = validate(item, drawable_count)
         if not errors:
+            drawable_count += item["kind"] == "scene"
             out.append(item)
             continue
         refs = item.get('block_ids', []) if isinstance(item, dict) else []

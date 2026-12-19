@@ -123,7 +123,14 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual([s['kind'] for s in out['scenes']], ['scene', 'placeholder'])
         self.assertTrue(any('scenes per lesson limit exceeded' in w for w in warnings))
-        fake = dict(out['scenes'][1], caption='Invented 99999')
+        # An earlier invalid scene/placeholder must not consume the drawable cap.
+        doc['scenes'][0] = {'id': 'invalid'}
+        out = {}
+        _, errors, _, _ = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>',
+            SOURCE, '.', {'lesson.md': SOURCE}, {'scene': {'max_scenes_per_lesson': 1}}, document_out=out)
+        self.assertEqual(errors, [])
+        self.assertEqual([s['kind'] for s in out['scenes']], ['placeholder', 'scene'])
+        fake = dict(out['scenes'][0], caption='Invented 99999')
         self.assertEqual(self.gate(fake)[0]['scenes'][0]['caption'], 'Illustration unavailable.')
 
     def test_source_matching_is_token_bounded_and_normalizes_only_encoding(self):

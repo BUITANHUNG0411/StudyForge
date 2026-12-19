@@ -14,7 +14,7 @@ Static checks: `.venv/bin/python -m compileall -q pipeline backends` and
 | A, `1e387ee` | 42 (`test_contracts`, `test_validation`) | 93 / 93 |
 | B, `7b8c749` | 46 (plus `test_visuals`) | 97 / 97 |
 | C, `d889aeb` | 58 (`test_headings`, `test_validation`, `test_replay`, `test_revalidate`) | 101 / 101 |
-| D | 21 (`test_scenes`, `test_visuals`, `test_headings`, `test_contracts`) | 109 / pending commit |
+| D, `323b607` | 21 (`test_scenes`, `test_visuals`, `test_headings`, `test_contracts`) | 109 / 109 |
 
 All counts above are unittest totals, including recorded-response and mocked
 integration tests; none are live-provider tests. Historical raw fixtures remain
@@ -33,7 +33,16 @@ Artifacts are under ignored `out/contracts-e2e/`, not committed.
 
 UI/layout/screenshot tests: not run; the viewer does not exist and drawing is
 out of scope. Each vocabulary kind has a fixture in `tests/fixtures/scenes/`.
-Independent review: pending after commit D.
+Independent review of `323b607`: FAIL, with two reproduced boundary findings:
+legacy extension fields could survive an unchecked v2 upgrade, and invalid
+diagram title/level metadata could survive degradation. Compilation, 21 focused
+and 109 full tests plus recorded GPIO revalidation passed in that session.
+Follow-up fixes project validated v1 extensions onto known v2 fields with a
+warning, validate the actual emitted document, and preserve only independently
+matched source headings in visual placeholders. Added regression assertions,
+including whitespace-only visual IDs and placeholder exclusion from drawable
+scene limits. Follow-up verification: compilation, 22 focused and 110 full
+unit tests passed; independent re-check pending.
 
 ## Prompt size
 

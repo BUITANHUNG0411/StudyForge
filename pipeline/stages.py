@@ -204,7 +204,7 @@ def _output_states(blocks):
     return counts
 
 
-def effective_config(overrides):
+def effective_config(overrides: dict) -> dict:
     """Use config.toml as the single default source, including partial API configs."""
     import tomllib
     cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config.toml").read_text(encoding="utf-8"))
@@ -234,7 +234,7 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
             summary_copy_overlap=flow_cfg.get("summary_copy_overlap", 0.70))
         effective_cfg = effective_config(cfg)
         blocks, visual_warnings = visuals.degrade_diagrams(
-            blocks, md_text, lesson_dir, source_texts, effective_cfg, contracts.version(document))
+            blocks, md_text, lesson_dir, source_texts, effective_cfg)
         warnings += visual_warnings
         if "scenes" in document:
             clean_scenes, scene_warnings = visuals.degrade_scenes(
@@ -247,10 +247,13 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
             + schema.check_heading_order(blocks, md_text)
         document = dict(document, blocks=blocks)
         errors += contracts.document_errors(document)
-        if document_out is not None and not errors:
-            document_out.update(schema_version=2, blocks=blocks)
-            if document.get("scenes"):
-                document_out["scenes"] = document["scenes"]
+        if not errors:
+            document, migration_warnings = contracts.upgrade(document)
+            blocks = document["blocks"]
+            warnings += migration_warnings
+            errors += contracts.document_errors(document)
+            if document_out is not None and not errors:
+                document_out.update(document)
         warnings = warnings + language_warnings
     except Exception as exc:
         blocks, errors, warnings = None, [f"parse error: {exc}"], []

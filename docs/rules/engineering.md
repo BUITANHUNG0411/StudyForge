@@ -9,7 +9,7 @@ React viewer (ui/)  ──HTTP + SSE, 127.0.0.1, per-launch token──▶  Pyth
 Tauri shell (ui/src-tauri/) ──▶ Python sidecar process            pipeline/ ──▶ backends/<cli>.py ──▶ user’s CLI
 ```
 
-- `pipeline/` turns lessons into validated `blocks.json` (and, once the scene contract exists, validated scenes). It has no UI, HTTP or Tauri code.
+- `pipeline/` turns lessons into validated `blocks.json` (and optional validated scenes). It has no UI, HTTP or Tauri code.
 - `backends/` holds one adapter per CLI. Adapters know nothing about the UI.
 - `api/` (planned) is a thin local HTTP layer over `pipeline/`: start, cancel and list runs, stream events, list detected CLIs, serve validated run output. No business logic beyond request handling.
 - `ui/` (planned) is the React viewer. It reads only the API and the contracts. It never parses lesson files, model text or logs.
@@ -18,7 +18,7 @@ Tauri shell (ui/src-tauri/) ──▶ Python sidecar process            pipeline
 
 ## Contracts
 
-- `contracts/` (planned) is the single source of truth for every structure that crosses a boundary: block schema, scene schema, API requests, responses and events. Write them as versioned JSON Schema.
+- `contracts/` is the single source of truth for every structure that crosses a boundary: block schema, scene schema, API requests, responses and events. Write them as versioned JSON Schema.
 - Python validation and TypeScript types are derived from `contracts/`. Never hand-write a parallel TS type for a contract structure.
 - Every contract defined in `contracts/` carries a `schema_version`. Documents written before `contracts/` existed (current `blocks.json` and run artifacts) have no such field; readers treat a missing field as the first version and accept it. Readers accept versions they know, or fail with a clear message; they never guess.
 - Changing a contract is a T2 task (see `workflow.md`). Update the schema, both consumers, fixtures and `docs/schema.md` in the same commit.

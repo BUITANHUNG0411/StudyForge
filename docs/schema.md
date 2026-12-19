@@ -5,7 +5,10 @@
 (as version 1) and explicit version 1. `blocks.v2.schema.json` requires
 `schema_version: 2`; new output uses this envelope with `blocks` and optional
 `scenes`. Unknown versions fail clearly. V1 retains historical extra-field
-compatibility; v2 rejects unknown fields. Existing source-aware semantic checks
+compatibility; v2 rejects unknown fields. When a validated v1 response is
+written as v2, accepted legacy extension fields are omitted with a warning;
+all known fields and mandatory semantic checks are retained. The actual
+emitted v2 envelope is validated again before writing. Existing source-aware semantic checks
 remain mandatory in Python. Schema references resolve only from bundled files.
 
 `scene.v1.schema.json` defines version 1 scenes and captioned placeholders.

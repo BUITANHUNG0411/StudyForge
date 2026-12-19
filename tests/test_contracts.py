@@ -46,6 +46,20 @@ class Contracts(unittest.TestCase):
             invalid = copy.deepcopy(scene); invalid[field] = value
             self.assertTrue(contracts.errors(invalid, 'scene.v1.schema.json'))
 
+    def test_legacy_extensions_are_read_then_migrated_to_valid_v2(self):
+        doc = {'blocks': [{'id': 'b', 'type': 'theory', 'provenance': 'source', 'text': 'source', 'legacy_note': 'extra'}]}
+        raw = '<<<BLOCKS' + json.dumps(doc) + 'BLOCKS>>>'
+        self.assertEqual(schema.parse_document(raw), doc)
+        self.assertEqual(contracts.document_errors(doc), [])
+        out = {}
+        blocks, errors, warnings, _ = stages.validate_response(raw, 'source', '.', {'lesson.md': 'source'}, {}, document_out=out)
+        self.assertEqual(errors, [])
+        self.assertEqual(contracts.document_errors(out), [])
+        self.assertNotIn('legacy_note', blocks[0])
+        self.assertEqual(blocks[0]['text'], 'source')
+        self.assertTrue(any('legacy extension fields omitted' in w for w in warnings))
+        self.assertEqual(out['schema_version'], 2)
+
     def test_registry_refuses_remote_lookup(self):
         with self.assertRaises(Exception):
             contracts.registry().get_or_retrieve('https://example.invalid/schema')

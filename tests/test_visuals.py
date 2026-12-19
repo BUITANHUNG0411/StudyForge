@@ -30,7 +30,7 @@ class VisualFailures(unittest.TestCase):
     def test_diagram_rejections_and_block_failures(self):
         base = {'id': 'd', 'type': 'diagram', 'kind': 'reference', 'caption': 'Source text', 'provenance': 'source'}
         for fields in ({'kind': 'unknown'}, {'provenance': None}, {'caption': '<svg>inert</svg>'},
-                       {'kind': 'embedded', 'asset_path': '../outside.svg'}, {'x': 42}, {'caption': ''}):
+                       {'kind': 'embedded', 'asset_path': '../outside.svg'}, {'x': 42}, {'caption': ''}, {'title': 4}, {'title': 'absent'}, {'level': 'bad'}, {'id': ' '}):
             with self.subTest(fields=fields):
                 doc = self.document(); doc['blocks'].append(dict(base, **fields))
                 out, (_, errors, warnings, _) = self.gate(doc)

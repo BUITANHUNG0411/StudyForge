@@ -32,7 +32,8 @@ Run static checks, the focused module, then the full suite. Tests are offline an
 - `backends/`: one adapter per CLI. Only `opencode.py` exists today.
 - `profiles/`: self-contained subject rules (only `coding.md` exists).
 - `samples/`, `tests/fixtures/`: sample lessons, golden output and recorded responses. Keep fixtures outside the ignored `out/`.
-- Planned: `contracts/` (JSON Schemas), `api/` (local HTTP API), `ui/` (React viewer) with `ui/src-tauri/` (Tauri shell).
+- `contracts/`: versioned block and scene JSON Schemas; Python structural validation derives from them.
+- Planned: `api/` (local HTTP API), `ui/` (React viewer) with `ui/src-tauri/` (Tauri shell).
 - Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
 
 ## Hard limits

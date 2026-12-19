@@ -13,10 +13,11 @@
 - A `1e387ee`: schemas and v1 compatibility; post-commit full suite 93 passed.
 - B `7b8c749`: visual degradation; post-commit full suite 97 passed.
 - C `d889aeb`: heading restoration; post-commit full suite 101 passed.
-- D ready: compilation, 21 focused tests and 109 full offline tests passed.
+- D `323b607`: compilation, 21 focused and 109 full tests passed before/after commit.
+- Independent review found two boundary errors; fixes verified with compilation, 22 focused and 110 full tests. Re-check pending.
 - Recorded GPIO revalidation: version 2, 16 blocks, schema/order/code/provenance checks passed, zero AI requests.
 
 ## Next task / blockers
 
-- Commit D, run the full suite again, then one fresh independent review.
+- Commit boundary fixes and repeat the suite; same independent session re-checks the exact fixed commit.
 - Live prompt-v11 quality and billing acceptance remain unverified; propose one startup run for separate approval, never run it automatically.

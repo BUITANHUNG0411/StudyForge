@@ -79,6 +79,23 @@ def block_errors(block: Any, version: int = 1) -> list[str]:
     return found
 
 
+def upgrade(document: dict) -> tuple[dict, list[str]]:
+    """Project valid legacy extensions onto the v2 fields; retain every known field."""
+    warnings = []
+    blocks = document['blocks']
+    if version(document) == 1:
+        blocks = []
+        for index, block in enumerate(document['blocks']):
+            definition = load('blocks.v1.schema.json')['$defs'][block['type']]
+            known = definition['properties']
+            extras = set(block) - set(known)
+            if extras:
+                warnings.append(f'block[{index}] legacy extension fields omitted during v2 migration')
+            blocks.append({key: value for key, value in block.items() if key in known})
+    result = dict(document, schema_version=2, blocks=blocks)
+    return result, warnings
+
+
 def enum(definition: str, field: str, *, scene: bool = False) -> set[str]:
     name = 'scene.v1.schema.json' if scene else 'blocks.v2.schema.json'
     return set(load(name)['$defs'][definition]['properties'][field]['enum'])
