@@ -21,45 +21,6 @@ excerpt_max_chars = 4000     # bound on Stage 1 hints
 stage1_timeout_s = 120
 stage2_timeout_s = 600
 review_rounds    = 0         # automatic AI correction rounds. 0 = one request, no live retries; raise only on an explicit user request.
-max_parallel_generate = 2    # concurrent lesson jobs allowed in the AI generation step
-max_parallel_render   = 1    # concurrent lesson jobs allowed in diagram/render (XeLaTeX) steps
+max_parallel_generate = 2    # reserved for the future job queue
 summary_min_source_words = 150  # keep a chapter summary only when its top-level chapter has >= this many source words or >= 2 subsections
 summary_copy_overlap = 0.70     # drop a summary bullet when token Jaccard overlap with one source sentence is >= this
-
-[render]
-latex_build_timeout_s = 120
-child_file_bytes = 67108864
-child_memory_bytes = 2147483648
-child_cpu_seconds = 120
-child_log_bytes = 2000000
-
-[render.colors]
-# StudyForge PDF Design System V4 — balanced engineering handbook (docs/rules/pdf-design.md).
-paper = "#FFFFFF"
-heading = "#1E293B"
-text = "#1E293B"
-muted = "#64748B"
-blue = "#2563EB"
-teal = "#0F766E"
-amber = "#92400E"
-amber_light = "#FBBF24"
-red = "#DC2626"
-border = "#CBD5E1"
-code_bg = "#E8EEF6"
-code_header = "#D5DFEC"
-terminal_bg = "#17212E"
-terminal_header = "#253244"
-terminal_cmd = "#F1F5F9"
-terminal_out = "#CBD5E1"
-concept_bg = "#E7F2F0"
-table_border = "#94A3B8"
-light = "#F1F5F9"
-
-[fonts]
-# Defaults: Noto for text and code, DejaVu as fallback. `doctor` must verify a
-# Vietnamese-capable text font and a mono font are installed.
-text      = "Noto Serif"
-sans      = "Noto Sans"
-mono      = "Noto Sans Mono"
-fallback_text = "DejaVu Serif"
-fallback_mono = "DejaVu Sans Mono"

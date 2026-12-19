@@ -29,41 +29,13 @@ class DoctorTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
 
     def test_timeout_and_missing_login(self):
-        with patch.object(opencode, "logged_in", return_value=False), \
-             patch.object(doctor, "trial_compile", side_effect=subprocess.TimeoutExpired("xelatex", 1)), \
-             patch.object(doctor, "font_ok", return_value=True), \
-             patch.object(doctor.F, "static", return_value=True):
+        with patch.object(opencode, "logged_in", return_value=False):
             rows = {row.label: row for row in doctor.checks()}
         self.assertFalse(rows["OpenCode login"].ok)
-        self.assertEqual(rows["xelatex trial"].detail, "check timed out")
-        self.assertFalse(rows["xelatex trial"].ok)
-
-    def test_missing_render_packages_are_required_failure(self):
-        with patch.object(doctor, "missing_packages", return_value=["tcolorbox.sty"]), \
-             patch.object(doctor, "font_ok", return_value=True), \
-             patch.object(doctor.F, "static", return_value=True), \
-             patch.object(opencode, "logged_in", return_value=True), \
-             patch.object(doctor, "trial_compile", return_value=(True, "")):
+        with patch.object(opencode, "logged_in", side_effect=subprocess.TimeoutExpired("opencode", 1)):
             rows = {row.label: row for row in doctor.checks()}
-        row = rows["LaTeX renderer packages"]
-        self.assertFalse(row.ok)
-        self.assertTrue(row.required)
-        self.assertIn("tcolorbox.sty", row.detail)
-
-    def test_static_fallback_is_an_advisory(self):
-        with patch.object(doctor.F, "static", side_effect=lambda name: name.startswith("DejaVu")), \
-             patch.object(doctor, "font_ok", return_value=True), \
-             patch.object(opencode, "logged_in", return_value=True), \
-             patch.object(doctor, "trial_compile", return_value=(True, "")):
-            rows = list(doctor.checks())
-        warning = next(row for row in rows if row.label == "text preferred static font")
-        self.assertFalse(warning.ok)
-        self.assertFalse(warning.required)
-        output = io.StringIO()
-        with patch.object(doctor, "checks", return_value=[warning]), contextlib.redirect_stdout(output):
-            self.assertEqual(doctor.main(), 0)
-        for term in ("warn", "Noto Serif", "using fallback", "DejaVu Serif"):
-            self.assertIn(term, output.getvalue())
+        self.assertEqual(rows["OpenCode login"].detail, "check timed out")
+        self.assertFalse(rows["OpenCode login"].ok)
 
     def test_cli_exit_codes(self):
         for ok in (False, True):
@@ -91,7 +63,7 @@ class PipelineTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             return run.main(self.lesson, callback, output_root=self.root / "runs")
 
-    def test_single_generation_render_and_repeat(self):
+    def test_single_generation_blocks_and_repeat(self):
         block = {"id": "a", "type": "theory", "provenance": "source", "text": "Đèn"}
         response = "<<<BLOCKS" + json.dumps({"blocks": [block]}) + "BLOCKS>>>"
 
@@ -101,24 +73,21 @@ class PipelineTests(unittest.TestCase):
                 self.assertIn("master_prompt", [event["kind"] for event in self.events])
             return dict(text=response, session_id="stage2", context_window=10000, model=model)
 
-        def render(renderer, title):
-            renderer.manifest = [dict(id="a", provenance="source", badged=False)]
-            pdf = renderer.out / "lesson.pdf"
-            pdf.touch()
-            return pdf
-
-        with patch.object(opencode, "run", side_effect=answer), patch.object(run.Renderer, "build", render):
-            pdf = self.invoke(self.observe)
+        with patch.object(opencode, "run", side_effect=answer):
+            blocks_path = self.invoke(self.observe)
             repeated = self.invoke(None)
-        self.assertNotEqual(pdf.parent, repeated.parent)
+        self.assertNotEqual(blocks_path.parent, repeated.parent)
         self.assertEqual([e["stage"] for e in self.events if e["kind"] == "stage"],
-                         ["input", "stage1", "stage2", "render"])
+                         ["input", "stage1", "stage2"])
         # One generation request by default: a single review round, no live retries.
         self.assertEqual([e["attempt"] for e in self.events if e["kind"] == "review_round"], [0])
         self.assertEqual([e["kind"] for e in self.events].count("warning"), 1)
         self.assertEqual([e["kind"] for e in self.events if e["kind"] in ("error", "done")], ["done"])
-        self.assertEqual(self.events[-1]["pdf_path"], pdf)
-        self.assertTrue(pdf.is_file())
+        self.assertEqual(self.events[-1]["blocks_path"], blocks_path)
+        self.assertTrue(blocks_path.is_file())
+        self.assertEqual(blocks_path.name, "blocks.json")
+        for path in (blocks_path, repeated):
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"blocks": [block]})
 
     def test_provider_error_is_terminal_and_private(self):
         private = "private-account-diagnostic"
@@ -134,25 +103,6 @@ class PipelineTests(unittest.TestCase):
         self.assertNotIn(private, str(self.events))
         self.assertNotIn(private, error["log_path"].read_text())
         self.assertIn("ERROR [stage2]", error["log_path"].read_text())
-
-    def test_placeholder_warning_survives_build_failure(self):
-        blocks = [dict(id="d", type="diagram", kind="reference", caption="Ảnh", provenance="source")]
-        with patch.object(run.stages, "stage1", return_value=("prompt", dict(context_window=1000, session_id="a"))), \
-             patch.object(run.stages, "stage2_and_gate", return_value=(blocks, 0, {})), \
-             patch("render.latex.fonts.static", return_value=("font.ttf", "")), \
-             patch("render.latex.run", return_value=subprocess.CompletedProcess([], 1, "! build failure", "")):
-            with self.assertRaisesRegex(RuntimeError, "build failure"):
-                self.invoke(self.observe)
-        warning = next(e for e in self.events if e["kind"] == "warning"
-                       and "diagram degraded" in e.get("message", ""))
-        error = self.events[-1]
-        self.assertEqual(warning["kind"], "warning")
-        self.assertIn("diagram degraded", warning["message"])
-        self.assertEqual(error["kind"], "error")
-        self.assertIn(warning["message"], error["log_path"].read_text())
-        render_step = next(e for e in reversed(self.events) if e.get("kind") == "step")
-        self.assertEqual((render_step["step"], render_step["status"]), ("render", "failed"))
-        self.assertIn("build failure", render_step["message"])
 
     def test_failed_run_persists_partial_summary_usage_and_validation_errors(self):
         def answer(prompt, *, model, tools, **kwargs):
@@ -191,7 +141,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(summary["validation_errors"], error["validation_errors"])
         self.assertEqual(summary["warnings"], ["missing or unusable asset: led.png"])
         self.assertEqual(error["summary"], summary)
-        self.assertFalse((error["output_dir"] / "lesson.pdf").exists())
+        self.assertFalse((error["output_dir"] / "blocks.json").exists())
 
     def test_cancelled_run_persists_partial_summary(self):
         with patch.object(opencode, "run", side_effect=RuntimeError("Run cancelled")):

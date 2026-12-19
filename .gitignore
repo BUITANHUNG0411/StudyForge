@@ -18,14 +18,9 @@ htmlcov/
 /local-lessons/
 /tmp/
 
-# Packaging/build output and LaTeX intermediates
+# Packaging/build output
 /build/
 /dist/
-*.aux
-*.fls
-*.fdb_latexmk
-*.xdv
-*.synctex.gz
 
 # OS/editor junk
 .DS_Store

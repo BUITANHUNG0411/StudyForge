@@ -1,11 +1,10 @@
-"""Vertical slice: lesson.md -> master prompt -> blocks.json -> PDF. Usage: python3 -m pipeline.run samples/vi-gpio/lesson.md"""
+"""Vertical slice: lesson.md -> master prompt -> blocks.json. Usage: python3 -m pipeline.run samples/vi-gpio/lesson.md"""
 import hashlib, json, re, shutil, sys, tempfile, time, tomllib
 from datetime import datetime
 from pathlib import Path
-from pipeline import inputs, stages, cancellation, quality
+from pipeline import inputs, stages, cancellation
 from pipeline.stages import redact
 from backends import opencode as backend
-from render.latex import Renderer
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -14,7 +13,7 @@ def section(text, heading):
     return m.group(1).strip()
 
 def main(md_path, on_event=None, *, output_root=None):
-    """Return a PDF path for a file, or ordered PDF paths for a folder."""
+    """Return a blocks.json path for a file, or ordered paths for a folder."""
     path = Path(md_path).absolute()
     output_root = Path(output_root or ROOT / "out").absolute()
     if not path.is_dir():
@@ -268,9 +267,6 @@ def _build_summary(state, status, stage):
         "warnings": list(state.get("warnings", [])),
         "validation_errors": list(state.get("validation_errors", [])),
         "error": state.get("error"),
-        "manifest": list(state.get("manifest", [])),
-        "page_count": state.get("page_count"),
-        "latex_errors": state.get("latex_errors", 0),
         "events": [dict(event) for event in state.get("events", [])],
     }
     for key in ("revalidated_from", "source_verified"):
@@ -293,9 +289,8 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
     out = log_path = None
     state = {"started": time.monotonic(), "results": [], "warnings": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": None,
-             "context_window": 0, "split": False, "manifest": [],
-             "requested_model": None, "error": None, "events": [],
-             "page_count": None, "latex_errors": 0}
+             "context_window": 0, "split": False,
+             "requested_model": None, "error": None, "events": []}
 
     def emit(kind, **payload):
         if on_event is not None:
@@ -343,7 +338,7 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
                     folder_hashes=folder_hashes if batch else None))
                 (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
                 steps.finish("read", **_read_facts(lesson))
-                pdf = _generate(lesson, cfg, out, log, emit, change_stage, state, steps)
+                blocks_path = _generate(lesson, cfg, out, log, emit, change_stage, state, steps)
             except Exception as exc:
                 print(redact(f"ERROR [{stage}]: {exc}"), file=stream, flush=True)
                 raise
@@ -359,8 +354,8 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
         raise
     summary = _build_summary(state, "done", "done")
     _write_summary(out, summary)
-    emit("done", pdf_path=pdf, summary=summary)
-    return pdf
+    emit("done", blocks_path=blocks_path, summary=summary)
+    return blocks_path
 
 
 def _stage_assets(lesson, out):
@@ -373,40 +368,11 @@ def _stage_assets(lesson, out):
     return lesson_dir
 
 
-def _render_validated_blocks(lesson, cfg, out, log, change_stage, state, steps, blocks, lesson_dir):
-    md = lesson.path
-    md_text = lesson.sources[md.name]
-    (out / "blocks.json").write_text(json.dumps({"blocks": blocks}, ensure_ascii=False, indent=1))
-    title = _lesson_title(md_text, md)
-    lang = "vi" if re.search(r"[ăâđêôơưĂÂĐÊÔƠƯ]", md_text) else "en"
-    change_stage("render")
-    outline = stages.source_outline(md_text)
-    rd = Renderer(blocks, lesson_dir, out, cfg, lang, log, source_outline=outline)
-    steps.start("diagrams")
-    diagram_counts = rd.prepare_diagrams()
-    steps.finish("diagrams", **diagram_counts)
-    steps.start("render")
-    pdf = rd.build(title)
-    bad = [m for m in rd.manifest if m["provenance"] != "source" and not m["badged"]]
-    assert [m["id"] for m in rd.manifest] == [b["id"] for b in blocks], "manifest differs from blocks.json"
-    assert not bad, f"non-source blocks without marker: {bad}"
-    state["manifest"] = rd.manifest
-    state["page_count"] = rd.page_count
-    state["latex_errors"] = rd.latex_errors
-    steps.finish("render", page_count=rd.page_count, latex_errors=rd.latex_errors, pdf_path=str(pdf))
-    try:
-        quality.write_quality_report(
-            pdf, source_text=md_text, blocks=blocks,
-            warnings=list(state.get("warnings", [])),
-            latex_errors=rd.latex_errors, lang=lang)
-    except Exception as exc:
-        try:
-            quality.write_quality_report(
-                pdf, report={"available": False, "error": str(exc)[:200]})
-        except Exception:
-            pass
-    log(f"PDF: {pdf}")
-    return pdf
+def _write_validated_blocks(out, log, blocks):
+    blocks_path = out / "blocks.json"
+    blocks_path.write_text(json.dumps({"blocks": blocks}, ensure_ascii=False, indent=1), encoding="utf-8")
+    log(f"BLOCKS: {blocks_path}")
+    return blocks_path
 
 
 def _log_usage(log, cfg, state, model, rounds):
@@ -455,9 +421,9 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
         state=state, on_step=steps)
     if state.get("fix_rounds") is None:
         state["fix_rounds"] = rounds
-    pdf = _render_validated_blocks(lesson, cfg, out, log, change_stage, state, steps, blocks, lesson_dir)
+    blocks_path = _write_validated_blocks(out, log, blocks)
     _log_usage(log, cfg, state, model, rounds)
-    return pdf
+    return blocks_path
 
 
 _UNVERIFIED_SOURCE_WARNING = "source could not be verified as unchanged (old run has no source hash)"
@@ -469,7 +435,7 @@ _RAW_MISSING = "Không tìm thấy phản hồi AI đã lưu (attempt*.raw.txt) 
 
 
 def revalidate(run_dir, output_root, on_event=None, source_path=None):
-    """Re-run deterministic validation/render from the latest saved raw response
+    """Re-run deterministic validation from the latest saved raw response
     in run_dir into a NEW run directory (zero AI requests, old evidence untouched)."""
     old_run = Path(run_dir)
     old_meta = _read_json_mapping(old_run / "meta.json")
@@ -534,8 +500,8 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
     state = {"started": time.monotonic(), "results": [], "warnings": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": 0,
              "context_window": old_summary.get("context_window", 0) or 0,
-             "split": False, "manifest": [], "requested_model": old_model,
-             "error": None, "events": [], "page_count": None, "latex_errors": 0,
+             "split": False, "requested_model": old_model,
+             "error": None, "events": [],
              "revalidated_from": old_run.resolve().name,
              "prompt_version": original_prompt_version,
              "source_verified": source_verified}
@@ -543,12 +509,6 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
     def emit(kind, **payload):
         if on_event is not None:
             on_event(dict(kind=kind, stage=stage, output_dir=out, log_path=log_path, **payload))
-
-    def change_stage(name):
-        nonlocal stage
-        cancellation.check()
-        stage = name
-        emit("stage")
 
     steps = _StepTracker(emit, state)
     try:
@@ -606,8 +566,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 steps.finish("validate", warnings=list(warnings), **{
                     key: value for key, value in validate_facts.items() if key != "warnings"})
                 log("Review gate passed after 0 fix round(s)")
-                pdf = _render_validated_blocks(
-                    lesson, cfg, out, log, change_stage, state, steps, blocks, lesson_dir)
+                blocks_path = _write_validated_blocks(out, log, blocks)
                 _log_usage(log, cfg, state, cfg["backend"]["model"], 0)
             except Exception as exc:
                 print(redact(f"ERROR [{stage}]: {exc}"), file=stream, flush=True)
@@ -623,8 +582,8 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
         raise
     summary = _build_summary(state, "done", "done")
     _write_summary(out, summary)
-    emit("done", pdf_path=pdf, summary=summary)
-    return pdf
+    emit("done", blocks_path=blocks_path, summary=summary)
+    return blocks_path
 
 if __name__ == "__main__":
     main(sys.argv[1])

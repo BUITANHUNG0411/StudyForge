@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pipeline import run
+from pipeline import inputs, run, stages
 
 ROOT = Path(__file__).resolve().parents[1]
 V7 = ROOT / "tests" / "fixtures" / "c_to_elf_v7_live"
@@ -40,38 +40,36 @@ def finalized(events):
 
 
 class FixtureStepEvents(unittest.TestCase):
-    def run_fixture(self, fixture, md_name, *, patch_render=False):
+    def run_fixture(self, fixture, md_name):
         events = []
         out_root = tempfile.TemporaryDirectory()
         self.addCleanup(out_root.cleanup)
         patches = [patch("pipeline.stages.backend.run", side_effect=fixture_reply(fixture))]
-        if patch_render:
-            def fake_build(renderer, title):
-                renderer.manifest = [
-                    {"id": block["id"], "type": block.get("type"),
-                     "provenance": block.get("provenance", "source"), "badged": True}
-                    for block in renderer.blocks
-                ]
-                renderer.page_count = 12
-                renderer.latex_errors = 0
-                pdf = renderer.out / "lesson.pdf"
-                pdf.write_bytes(b"%PDF-1.4\n")
-                return pdf
-            patches.append(patch.object(run.Renderer, "build", fake_build))
         for item in patches:
             item.start()
             self.addCleanup(item.stop)
         with contextlib.redirect_stdout(io.StringIO()):
             try:
-                pdf = run.main(fixture / "lesson" / md_name, events.append, output_root=Path(out_root.name))
+                blocks_path = run.main(fixture / "lesson" / md_name, events.append, output_root=Path(out_root.name))
             except Exception:
-                pdf = None
+                blocks_path = None
         summary = None
         for event in reversed(events):
             if event.get("kind") in ("done", "error") and event.get("summary"):
                 summary = event["summary"]
                 break
-        return events, pdf, summary
+        return events, blocks_path, summary
+
+    def assert_blocks(self, events, blocks_path, fixture, md_name):
+        self.assertEqual(blocks_path.name, "blocks.json")
+        self.assertEqual(events[-1]["blocks_path"], blocks_path)
+        cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        lesson, = inputs.load(fixture / "lesson" / md_name, cfg["input"])
+        expected, errors, _, _ = stages.validate_response(
+            (fixture / "attempt0.raw.txt").read_text(encoding="utf-8"),
+            lesson.sources[md_name], fixture / "lesson", lesson.sources, cfg)
+        self.assertEqual(errors, [])
+        self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"blocks": expected})
 
     def assert_finalized(self, events, summary):
         done = [{
@@ -79,7 +77,7 @@ class FixtureStepEvents(unittest.TestCase):
             if key not in ("stage", "output_dir", "log_path")
         } for event in finalized(events)]
         self.assertEqual([event["step"] for event in done],
-                         ["read", "prompt", "generate", "validate", "diagrams", "render"])
+                         ["read", "prompt", "generate", "validate"])
         self.assertEqual(summary["events"], done)
         for event in summary["events"]:
             self.assertEqual(event["status"], "done")
@@ -89,11 +87,11 @@ class FixtureStepEvents(unittest.TestCase):
             self.assertIsInstance(event["duration_s"], float)
             self.assertGreaterEqual(event["duration_s"], 0.0)
 
-    def test_vi_gpio_v8_recorded_fixture_events_and_real_render_facts(self):
+    def test_vi_gpio_v8_recorded_fixture_events_and_blocks(self):
         fixture_summary = json.loads((V8 / "summary.json").read_text(encoding="utf-8"))
-        events, pdf, summary = self.run_fixture(V8, "lesson.md")
-        self.assertIsNotNone(pdf)
-        self.assertTrue(pdf.is_file())
+        events, blocks_path, summary = self.run_fixture(V8, "lesson.md")
+        self.assertIsNotNone(blocks_path)
+        self.assertTrue(blocks_path.is_file())
         self.assert_finalized(events, summary)
         by_step = {event["step"]: event for event in summary["events"]}
 
@@ -130,48 +128,12 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(validate["summaries_dropped"], 6)
         self.assertEqual(validate["output_states"], {"known_empty": 0, "unknown": 1})
 
-        diagrams = by_step["diagrams"]
-        self.assertEqual((diagrams["embedded"], diagrams["tikz"], diagrams["degraded"]), (1, 1, 1))
-
-        render = by_step["render"]
-        self.assertEqual(render["page_count"], 4)
-        self.assertEqual(render["latex_errors"], 0)
-        self.assertEqual(render["pdf_path"], str(pdf))
-        self.assertEqual(summary["page_count"], 4)
-        self.assertEqual(summary["latex_errors"], 0)
-        quality_path = pdf.with_name("quality.json")
-        self.assertTrue(quality_path.is_file())
-        quality = json.loads(quality_path.read_text(encoding="utf-8"))
-        self.assertTrue(quality["available"])
-        self.assertEqual(quality["pages"], 4)
-        self.assertEqual((quality["toc_entries"], quality["toc_expected"],
-                          quality["toc_match"]), (7, 7, True))
-        self.assertEqual(quality["toc_basis"], "source")
-        self.assertEqual(quality["latex_errors"], 0)
-        self.assertEqual((quality["ai_parts"], quality["ai_pages"]), (1, [4]))
-        self.assertEqual(len(quality["warnings"]), len(summary["warnings"]))
-        self.assertIsInstance(quality["prose_ratio"], (int, float))
-        self.assertTrue(quality["prose_ratio_report_only"])
-        self.assertEqual([item["code"] for item in quality["attention"]],
-                         ["asset_missing", "diagram_placeholder"])
-        self.assertEqual(quality["attention"][0]["path"], "assets/board-photo.png")
-        self.assertEqual(quality["attention"][1]["caption"], "Ảnh bảng mạch thực tế")
-        self.assertEqual(quality["attention"][1]["chapter"], "Sơ đồ mạch")
-        self.assertEqual(quality["attention_count"], 2)
-        attention_dump = json.dumps(quality["attention"], ensure_ascii=False)
-        self.assertNotIn("img-board", attention_dump)
-        self.assertNotIn("block0005", attention_dump)
-        self.assertEqual(len(quality["info"]), 2)
-        self.assertEqual(quality["info"][0],
-                         {"code": "summaries_skipped", "count": 6})
-        self.assertEqual(quality["info"][1]["code"], "prose_ratio")
-        self.assertAlmostEqual(quality["info"][1]["ratio"], quality["prose_ratio"])
-        self.assertEqual(quality["info_count"], 2)
+        self.assert_blocks(events, blocks_path, V8, "lesson.md")
 
     def test_c_to_elf_v7_recorded_fixture_events(self):
         fixture_summary = json.loads((V7 / "summary.json").read_text(encoding="utf-8"))
-        events, pdf, summary = self.run_fixture(V7, "BAI_02_C_TO_ELF.md", patch_render=True)
-        self.assertIsNotNone(pdf)
+        events, blocks_path, summary = self.run_fixture(V7, "BAI_02_C_TO_ELF.md")
+        self.assertIsNotNone(blocks_path)
         self.assert_finalized(events, summary)
         by_step = {event["step"]: event for event in summary["events"]}
 
@@ -193,11 +155,7 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(validate["summaries_kept"], 0)
         self.assertEqual(validate["summaries_dropped"], 0)
         self.assertEqual(validate["output_states"], {"known_empty": 9, "unknown": 36})
-        diagrams = by_step["diagrams"]
-        self.assertEqual((diagrams["embedded"], diagrams["tikz"], diagrams["degraded"]), (5, 0, 0))
-        self.assertEqual(by_step["render"]["page_count"], 12)
-        self.assertEqual(by_step["render"]["latex_errors"], 0)
-        self.assertEqual(by_step["render"]["pdf_path"], str(pdf))
+        self.assert_blocks(events, blocks_path, V7, "BAI_02_C_TO_ELF.md")
 
     def test_validation_failure_marks_validate_step_and_persists_message(self):
         with tempfile.TemporaryDirectory() as d:
@@ -213,7 +171,7 @@ class FixtureStepEvents(unittest.TestCase):
             steps = {event["step"]: event for event in summary["events"]}
             self.assertEqual(steps["validate"]["status"], "failed")
             self.assertIn("parse error", steps["validate"]["message"])
-            self.assertNotIn("render", steps)
+            self.assertFalse((events[-1]["output_dir"] / "blocks.json").exists())
             self.assertEqual(summary["status"], "failed")
             on_disk = json.loads((Path(next(e["output_dir"] for e in events if e.get("kind") == "error"))
                                   / "summary.json").read_text(encoding="utf-8"))

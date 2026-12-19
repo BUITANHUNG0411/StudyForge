@@ -24,25 +24,11 @@ def snapshot(directory):
             for path in sorted(directory.rglob("*")) if path.is_file()}
 
 
-def fake_build(renderer, title):
-    renderer.manifest = [
-        {"id": block["id"], "type": block.get("type"),
-         "provenance": block.get("provenance", "source"), "badged": True}
-        for block in renderer.blocks
-    ]
-    renderer.page_count = 33
-    renderer.latex_errors = 0
-    pdf = renderer.out / "lesson.pdf"
-    pdf.write_bytes(b"%PDF-1.4\n")
-    return pdf
-
-
 class SourceMetadataTests(unittest.TestCase):
     def test_file_and_folder_meta_record_source_path_and_hashes(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(run.stages, "stage1", return_value=("p", {"session_id": "a", "context_window": 1000})), \
                 patch.object(run.stages, "stage2_and_gate", return_value=([], 0, {})), \
-                patch.object(run.Renderer, "build", fake_build), \
                 contextlib.redirect_stdout(io.StringIO()):
             base = Path(directory)
             source = base / "src"
@@ -51,8 +37,8 @@ class SourceMetadataTests(unittest.TestCase):
             lesson.write_text("# Bài\nNội dung\n", encoding="utf-8")
             (source / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
             root = base / "out"
-            pdf = run.main(lesson, output_root=root)
-            meta = json.loads((pdf.parent / "meta.json").read_text(encoding="utf-8"))
+            blocks_path = run.main(lesson, output_root=root)
+            meta = json.loads((blocks_path.parent / "meta.json").read_text(encoding="utf-8"))
             self.assertEqual(meta["mode"], "file")
             self.assertEqual(meta["lesson"], "lesson.md")
             self.assertEqual(meta["source_path"], str(lesson.resolve()))
@@ -67,10 +53,10 @@ class SourceMetadataTests(unittest.TestCase):
             (folder / "a" / "a.md").write_text("# A\n", encoding="utf-8")
             (folder / "a" / "x.c").write_text("int x;\n", encoding="utf-8")
             (folder / "b" / "b.md").write_text("# B\n", encoding="utf-8")
-            pdfs = run.main(folder, output_root=base / "folder-out")
-            self.assertEqual(len(pdfs), 2)
-            for pdf in pdfs:
-                meta = json.loads((pdf.parent / "meta.json").read_text(encoding="utf-8"))
+            block_paths = run.main(folder, output_root=base / "folder-out")
+            self.assertEqual(len(block_paths), 2)
+            for blocks_path in block_paths:
+                meta = json.loads((blocks_path.parent / "meta.json").read_text(encoding="utf-8"))
                 self.assertEqual(meta["mode"], "folder")
                 self.assertTrue(Path(meta["source_path"]).is_absolute())
                 self.assertEqual(meta["source_root"], str(folder.resolve()))
@@ -108,16 +94,17 @@ class RevalidateTests(unittest.TestCase):
             old, source_md = self.make_old_run(base)
             before = snapshot(old)
             events = []
-            with patch.object(run.Renderer, "build", fake_build), \
-                    patch("pipeline.stages.backend.run", side_effect=AssertionError("AI called")), \
+            with patch("pipeline.stages.backend.run", side_effect=AssertionError("AI called")), \
                     contextlib.redirect_stdout(io.StringIO()):
-                pdf = run.revalidate(old, base / "runs", events.append)
-            self.assertNotEqual(pdf.parent.resolve(), old.resolve())
+                blocks_path = run.revalidate(old, base / "runs", events.append)
+            self.assertEqual(blocks_path.name, "blocks.json")
+            self.assertEqual(events[-1]["blocks_path"], blocks_path)
+            self.assertNotEqual(blocks_path.parent.resolve(), old.resolve())
             self.assertEqual(snapshot(old), before)
-            self.assertEqual((pdf.parent / "attempt0.raw.txt").read_bytes(),
+            self.assertEqual((blocks_path.parent / "attempt0.raw.txt").read_bytes(),
                              (old / "attempt0.raw.txt").read_bytes())
-            self.assertFalse((old / "lesson.pdf").exists())
-            summary = json.loads((pdf.parent / "summary.json").read_text(encoding="utf-8"))
+            self.assertFalse((old / "blocks.json").exists())
+            summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["status"], "done")
             self.assertEqual(summary["pipeline_requests"], 0)
             self.assertEqual(summary["ai_requests"], 0)
@@ -127,7 +114,7 @@ class RevalidateTests(unittest.TestCase):
             self.assertFalse(summary["tokens_reported"])
             self.assertTrue(all(value is None for value in summary["tokens"].values()))
             steps = {event["step"]: event for event in summary["events"]}
-            self.assertEqual(list(steps), ["read", "prompt", "generate", "validate", "diagrams", "render"])
+            self.assertEqual(list(steps), ["read", "prompt", "generate", "validate"])
             generate = steps["generate"]
             self.assertTrue(generate["reused"])
             self.assertTrue(generate["skipped"])
@@ -135,9 +122,9 @@ class RevalidateTests(unittest.TestCase):
             self.assertIsNone(generate["tokens"])
             self.assertEqual(generate["tokens_reported"], False)
             self.assertFalse(any(event.get("kind") == "review_round" for event in events))
-            blocks = json.loads((pdf.parent / "blocks.json").read_text(encoding="utf-8"))["blocks"]
+            blocks = json.loads((blocks_path.parent / "blocks.json").read_text(encoding="utf-8"))["blocks"]
             self.assertEqual(len(blocks), 196)
-            new_meta = json.loads((pdf.parent / "meta.json").read_text(encoding="utf-8"))
+            new_meta = json.loads((blocks_path.parent / "meta.json").read_text(encoding="utf-8"))
             self.assertEqual(new_meta["source_path"], str(source_md.resolve()))
             self.assertEqual(new_meta["source_sha256"],
                              hashlib.sha256(source_md.read_bytes()).hexdigest())
@@ -155,7 +142,7 @@ class RevalidateTests(unittest.TestCase):
             self.assertIn("đã thay đổi", str(ctx.exception))
             self.assertIn("viết lại bằng AI", str(ctx.exception))
             self.assertEqual(snapshot(old), before)
-            self.assertFalse((base / "runs").exists() and list((base / "runs").rglob("*.pdf")))
+            self.assertFalse((base / "runs").exists() and list((base / "runs").rglob("blocks.json")))
             self.assertEqual(events[-1]["kind"], "error")
             self.assertIn("đã thay đổi", events[-1]["message"])
 
@@ -176,34 +163,37 @@ class RevalidateTests(unittest.TestCase):
             with self.assertRaises(RuntimeError) as ctx:
                 run.revalidate(old, base / "runs", None, source_path=base / "missing.md")
             self.assertIn("Không tìm thấy", str(ctx.exception))
-            with patch.object(run.Renderer, "build", fake_build), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                pdf = run.revalidate(old, base / "runs", None, source_path=source_md)
-            summary = json.loads((pdf.parent / "summary.json").read_text(encoding="utf-8"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                blocks_path = run.revalidate(old, base / "runs", None, source_path=source_md)
+            summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
             self.assertFalse(summary["source_verified"])
             self.assertTrue(any("could not be verified" in warning
                                 for warning in summary["warnings"]))
-            new_meta = json.loads((pdf.parent / "meta.json").read_text(encoding="utf-8"))
+            new_meta = json.loads((blocks_path.parent / "meta.json").read_text(encoding="utf-8"))
             self.assertEqual(new_meta["source_path"], str(source_md.resolve()))
 
-    def test_revalidate_startup_fixture_real_render_has_empty_attention(self):
+    def test_revalidate_startup_fixture_writes_validated_blocks(self):
         with tempfile.TemporaryDirectory() as directory:
             before = snapshot(FIXTURE)
-            pdf = run.revalidate(
+            blocks_path = run.revalidate(
                 FIXTURE, Path(directory), None,
                 source_path=FIXTURE / "lesson" / "BAI_04_STARTUP.md")
             self.assertEqual(snapshot(FIXTURE), before)
-            summary = json.loads((pdf.parent / "summary.json").read_text(encoding="utf-8"))
+            summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["status"], "done")
             self.assertEqual(summary["pipeline_requests"], 0)
-            self.assertEqual(summary["page_count"], 33)
-            blocks = json.loads((pdf.parent / "blocks.json").read_text(encoding="utf-8"))["blocks"]
+            blocks = json.loads((blocks_path.parent / "blocks.json").read_text(encoding="utf-8"))["blocks"]
             self.assertEqual(len(blocks), 196)
-            quality = json.loads((pdf.parent / "quality.json").read_text(encoding="utf-8"))
-            self.assertEqual(quality["attention"], [])
-            codes = {item["code"] for item in quality["info"]}
-            self.assertIn("language_check_skipped", codes)
-            self.assertIn("source_unverified", codes)
+            cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+            lesson, = inputs.load(FIXTURE / "lesson" / "BAI_04_STARTUP.md", cfg["input"])
+            expected, errors, _, _ = stages.validate_response(
+                (FIXTURE / "attempt0.raw.txt").read_text(encoding="utf-8"),
+                lesson.sources[lesson.path.name], FIXTURE / "lesson", lesson.sources, cfg)
+            self.assertEqual(errors, [])
+            self.assertEqual(blocks, expected)
+            self.assertEqual(schema.validate(blocks, blocks_path.parent / "assets", lesson.sources), [])
+            self.assertTrue(any("language check skipped" in warning for warning in summary["warnings"]))
+            self.assertTrue(any("could not be verified" in warning for warning in summary["warnings"]))
 
 
 class ValidateResponseAndRepairTests(unittest.TestCase):

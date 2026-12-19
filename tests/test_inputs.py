@@ -131,19 +131,16 @@ class InputTests(unittest.TestCase):
             (folder / f"{name}.md").write_text(f"# {name}\n![photo](same.png)")
             Image.new("RGB", (2, 2), color).save(folder / "same.png")
 
-        def build(renderer, title):
-            renderer.manifest = []
-            path = renderer.out / "lesson.pdf"
-            path.touch()
-            return path
-
         with patch.object(run.stages, "stage1", return_value=("prompt", dict(session_id="a", context_window=1000))), \
              patch.object(run.stages, "stage2_and_gate", return_value=([], 0, {})), \
-             patch.object(run.Renderer, "build", build), contextlib.redirect_stdout(io.StringIO()):
+             contextlib.redirect_stdout(io.StringIO()):
             paths = run.main(source, output_root=self.root / "runs")
         self.assertEqual(len(set(paths)), 2)
-        for name, pdf in zip(("a", "z"), paths, strict=True):
-            self.assertEqual((pdf.parent / "assets" / name / "same.png").read_bytes(), (source / name / "same.png").read_bytes())
-            meta = json.loads((pdf.parent / "meta.json").read_text())
+        for name, blocks_path in zip(("a", "z"), paths, strict=True):
+            self.assertEqual(blocks_path.name, "blocks.json")
+            self.assertTrue(blocks_path.is_file())
+            self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"blocks": []})
+            self.assertEqual((blocks_path.parent / "assets" / name / "same.png").read_bytes(), (source / name / "same.png").read_bytes())
+            meta = json.loads((blocks_path.parent / "meta.json").read_text())
             self.assertEqual(meta["lessons"], ["a/a.md", "z/z.md"])
             self.assertEqual(meta["lesson"], f"{name}/{name}.md")
