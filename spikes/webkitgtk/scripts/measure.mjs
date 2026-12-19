@@ -597,6 +597,8 @@ async function measureChromium(bundle) {
           scenesVisited: benchmark.scenesVisited,
           memory,
           resources: resources.resources,
+          requests: pageRequests,
+          remoteRequests,
           canvasCount: resources.canvasCount,
           uiChecks,
           completedAt: benchmark.completedAt,

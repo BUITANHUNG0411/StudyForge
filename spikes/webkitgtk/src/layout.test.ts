@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layoutScene, stateAtStep, wrapLabel } from "./layout.ts";
+import scenesData from "./data/scenes.json";
+import { layoutScene, stateAtStep, wrapLabel, type SceneLayout } from "./layout.ts";
 import { median, percentile, summarizeFrames } from "./metrics.ts";
 import { tokens } from "./tokens.ts";
 import { coreEntityKind, coreRelationKind, CORE_RELATION_KINDS } from "./vocabulary.ts";
 import type { Scene } from "./types.ts";
+
+const sceneCases = (scenesData as { scenes: Array<{ key: string; scene: Scene }> }).scenes;
 
 const sampleScene: Scene = {
   schema_version: 2,
@@ -54,6 +57,65 @@ function boxesOverlap(
   );
 }
 
+function pointOfBox(x: number, y: number) {
+  return { x, y };
+}
+
+function orientation(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }) {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function properCrossing(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  c: { x: number; y: number },
+  d: { x: number; y: number },
+): boolean {
+  return orientation(a, b, c) * orientation(a, b, d) < 0 && orientation(c, d, a) * orientation(c, d, b) < 0;
+}
+
+function segmentIntersectsBox(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  box: { x: number; y: number; width: number; height: number },
+): boolean {
+  const minX = box.x;
+  const maxX = box.x + box.width;
+  const minY = box.y;
+  const maxY = box.y + box.height;
+  if (Math.max(a.x, b.x) < minX || Math.min(a.x, b.x) > maxX) return false;
+  if (Math.max(a.y, b.y) < minY || Math.min(a.y, b.y) > maxY) return false;
+  if (Math.abs(b.y - a.y) < 1e-9) return a.y > minY && a.y < maxY;
+  if (Math.abs(b.x - a.x) < 1e-9) return a.x > minX && a.x < maxX;
+  return true;
+}
+
+function pointToSegmentDistance(
+  point: { x: number; y: number },
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSquared = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
+  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+}
+
+function nodeBoxes(layout: SceneLayout) {
+  return new Map(
+    layout.nodes.map((node) => [
+      node.entity.id,
+      {
+        x: node.x - tokens.layout.nodeHalfWidth,
+        y: node.y - tokens.layout.nodeTop,
+        width: tokens.layout.nodeHalfWidth * 2,
+        height: tokens.layout.nodeTop + tokens.layout.nodeBottom,
+      },
+    ]),
+  );
+}
+
 test("core parents follow the coding profile map", () => {
   assert.equal(coreEntityKind("process"), "event");
   assert.equal(coreEntityKind("file"), "item");
@@ -87,26 +149,6 @@ test("layout is deterministic, follows introduction order and fits the plane", (
     assert.match(edge.path, /^M /);
     assert.ok(edge.points.length >= 2);
   }
-  const boxes = first.edges
-    .map((edge) => edge.label)
-    .filter((label): label is NonNullable<typeof label> => Boolean(label))
-    .map((label) => ({
-      x: label.x - label.width / 2,
-      y: label.y - label.height / 2,
-      width: label.width,
-      height: label.height,
-    }));
-  for (const box of boxes) {
-    assert.ok(box.x >= first.plane.x);
-    assert.ok(box.y >= first.plane.y);
-    assert.ok(box.x + box.width <= first.plane.x + first.plane.width);
-    assert.ok(box.y + box.height <= first.plane.y + first.plane.height);
-  }
-  for (let i = 0; i < boxes.length; i += 1) {
-    for (let j = i + 1; j < boxes.length; j += 1) {
-      assert.equal(boxesOverlap(boxes[i], boxes[j]), false);
-    }
-  }
 });
 
 test("edge routing avoids other tiles and relation styles use tokens", () => {
@@ -132,28 +174,14 @@ test("edge routing avoids other tiles and relation styles use tokens", () => {
     ],
   };
   const layout = layoutScene(chain);
-  const boxes = new Map(
-    layout.nodes.map((node) => [
-      node.entity.id,
-      {
-        x: node.x - tokens.layout.nodeHalfWidth,
-        y: node.y - tokens.layout.nodeTop,
-        width: tokens.layout.nodeHalfWidth * 2,
-        height: tokens.layout.nodeTop + tokens.layout.nodeBottom,
-      },
-    ]),
-  );
+  const boxes = nodeBoxes(layout);
   for (const edge of layout.edges) {
     for (let index = 0; index < edge.points.length - 1; index += 1) {
       const p = edge.points[index];
       const q = edge.points[index + 1];
       for (const [id, box] of boxes) {
         if (id === edge.fromId || id === edge.toId) continue;
-        const minX = Math.max(Math.min(p.x, q.x), box.x + 2);
-        const maxX = Math.min(Math.max(p.x, q.x), box.x + box.width - 2);
-        const minY = Math.max(Math.min(p.y, q.y), box.y + 2);
-        const maxY = Math.min(Math.max(p.y, q.y), box.y + box.height - 2);
-        assert.ok(minX >= maxX || minY >= maxY, `${edge.relation.id} crosses ${id}`);
+        assert.equal(segmentIntersectsBox(p, q, box), false, `${edge.relation.id} crosses ${id}`);
       }
     }
   }
@@ -169,6 +197,107 @@ test("edge routing avoids other tiles and relation styles use tokens", () => {
   assert.ok(produces.endArrow);
   const styles = CORE_RELATION_KINDS.map((kind) => JSON.stringify(tokens.relationStyles[kind]));
   assert.equal(new Set(styles).size, CORE_RELATION_KINDS.length);
+});
+
+test("recorded scenes route around tiles without crossing edges and place labels cleanly", () => {
+  for (const sceneCase of sceneCases) {
+    const scene = sceneCase.scene;
+    const layout = layoutScene(scene);
+    const first = layoutScene(scene);
+    assert.deepEqual(layout, first);
+    const boxes = nodeBoxes(layout);
+    for (const node of layout.nodes) {
+      const box = boxes.get(node.entity.id);
+      assert.ok(box);
+      assert.ok(box.x >= layout.plane.x);
+      assert.ok(box.y >= layout.plane.y);
+      assert.ok(box.x + box.width <= layout.plane.x + layout.plane.width);
+      assert.ok(box.y + box.height <= layout.plane.y + layout.plane.height);
+    }
+    for (const edge of layout.edges) {
+      for (let index = 0; index < edge.points.length - 1; index += 1) {
+        const p = edge.points[index];
+        const q = edge.points[index + 1];
+        for (const [id, box] of boxes) {
+          if (id === edge.fromId || id === edge.toId) continue;
+          assert.equal(segmentIntersectsBox(p, q, box), false, `${sceneCase.key} ${edge.relation.id} crosses ${id}`);
+        }
+      }
+      const arrow = edge.style.arrowhead === "none" ? null : edge.style.direction;
+      if (arrow === "forward" || arrow === "both") assert.ok(edge.endArrow, `${sceneCase.key} missing end arrow`);
+      else assert.equal(edge.endArrow, null);
+      if (arrow === "reverse" || arrow === "both") assert.ok(edge.startArrow, `${sceneCase.key} missing start arrow`);
+      else assert.equal(edge.startArrow, null);
+      for (const geometry of [edge.startArrow, edge.endArrow]) {
+        if (!geometry) continue;
+        let distance = Infinity;
+        for (let index = 0; index < edge.points.length - 1; index += 1) {
+          distance = Math.min(
+            distance,
+            pointToSegmentDistance(
+              { x: geometry.tipX, y: geometry.tipY },
+              edge.points[index],
+              edge.points[index + 1],
+            ),
+          );
+        }
+        assert.ok(distance < 1e-3, `${sceneCase.key} ${edge.relation.id} arrow detached by ${distance}`);
+      }
+    }
+    for (let i = 0; i < layout.edges.length; i += 1) {
+      for (let j = i + 1; j < layout.edges.length; j += 1) {
+        const firstEdge = layout.edges[i];
+        const secondEdge = layout.edges[j];
+        for (let a = 0; a < firstEdge.points.length - 1; a += 1) {
+          for (let b = 0; b < secondEdge.points.length - 1; b += 1) {
+            assert.equal(
+              properCrossing(
+                firstEdge.points[a],
+                firstEdge.points[a + 1],
+                secondEdge.points[b],
+                secondEdge.points[b + 1],
+              ),
+              false,
+              `${sceneCase.key} ${firstEdge.relation.id} crosses ${secondEdge.relation.id}`,
+            );
+          }
+        }
+      }
+    }
+    const labeled = layout.edges.filter((edge) => edge.relation.label !== undefined);
+    for (const edge of labeled) {
+      assert.ok(edge.label, `${sceneCase.key} ${edge.relation.id} lost its label`);
+    }
+    const labelRects = labeled.map((edge) => {
+      const label = edge.label!;
+      const rect = {
+        x: label.x - label.width / 2,
+        y: label.y - label.height / 2,
+        width: label.width,
+        height: label.height,
+      };
+      assert.ok(rect.x >= layout.plane.x);
+      assert.ok(rect.y >= layout.plane.y);
+      assert.ok(rect.x + rect.width <= layout.plane.x + layout.plane.width);
+      assert.ok(rect.y + rect.height <= layout.plane.y + layout.plane.height);
+      for (const box of boxes.values()) assert.equal(boxesOverlap(rect, box), false, `${sceneCase.key} label overlaps tile`);
+      for (const edgeItem of layout.edges) {
+        for (let index = 0; index < edgeItem.points.length - 1; index += 1) {
+          assert.equal(
+            segmentIntersectsBox(edgeItem.points[index], edgeItem.points[index + 1], rect),
+            false,
+            `${sceneCase.key} label overlaps edge ${edgeItem.relation.id}`,
+          );
+        }
+      }
+      return rect;
+    });
+    for (let i = 0; i < labelRects.length; i += 1) {
+      for (let j = i + 1; j < labelRects.length; j += 1) {
+        assert.equal(boxesOverlap(labelRects[i], labelRects[j]), false);
+      }
+    }
+  }
 });
 
 test("step state follows introduce, highlight, change and current-step additions", () => {
