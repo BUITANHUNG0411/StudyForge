@@ -11,17 +11,18 @@
 
 ## Last verified implementation
 
-- `326cb83` — Strengthen scene triggers, summary guidance and caption provenance.
-- Compilation, 102 focused tests and all 121 offline tests passed (117 before).
-- Fresh independent review: PASS on `326cb83`, reproducing scene trigger/example/leak checks, config-derived summary thresholds, caption provenance validation, cost-unknown regression, and the full suite.
+- `14d103f` — Fix Python 3.11 warning syntax and relation label changes (follows `ca2cc8b`); verified with prompt v15.
+- Compilation, 107 focused tests and all 126 offline tests passed (121 before).
+- Fresh independent review: PASS on `14d103f` after FAIL findings on `ca2cc8b` were fixed; reproduced full suite, both fixes, recorded-scene validation and all-error drop logging.
 - Details, prompt sizes and review evidence: `docs/contracts-verification.md`.
 
 ## Latest live prompt-v14 check
 
 - One approved live run on `samples/vi-gpio/lesson.md` completed in `out/vi-gpio/20261219-222436-heb85m7f/` with 1 request, 0 fix rounds, no validation errors, 15 blocks and 1 scene placeholder; reported tokens input 18,199 / output 2,903 / reasoning 7,139 / cache read 256, cost 0.0.
 - The model attempted a 4-step sequence scene with core and coding kinds, but it was dropped (`label absent from source or contains markup`; relation labels and first step caption also had non-source wording) and replaced by a placeholder. The embedded SVG diagram remained intact; no usable-image diagram was degraded for caption provenance.
+- The recorded scene from this run is now kept offline by the aligned prompt-v15 validator (`tests/fixtures/vi_gpio_v14_live/attempt0.raw.txt`); no live prompt-v15 run has been performed.
 
 ## Next task / open blockers
 
-- No remaining prompt-v14 implementation blocker. The live scene attempt showed the positive trigger works, but source-faithful relation labels and caption vocabulary still need verification in any future prompt/model run.
+- No remaining scene-rule alignment implementation blocker. One live GPIO run on `samples/vi-gpio/lesson.md` is proposed for explicit user approval to confirm prompt v15 keeps the scene live; none has been run.
 - WebKitGTK spike, API and viewer work remain separate tasks.

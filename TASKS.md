@@ -2,6 +2,7 @@
 
 | Task | Status |
 |---|---|
+| Scene validator alignment with explanation rules: entity facts and technical tokens strict, optional relation labels and captions explanatory, all drop errors logged, recorded GPIO scene fixture and prompt v15 clarification | DONE — independent review PASS at `14d103f` |
 | Prompt v14 fixes from live runs: positive scene trigger and worked example, scene-over-reference precedence, config-derived summary guidance, caption provenance and cost-unknown regression test | DONE — independent review PASS at `326cb83` |
 | Explicit subject profile selection, recorded-profile revalidation, coding parent remapping and prompt v13 | DONE — independent review PASS at `27794e7` |
 | Contracts: block and scene JSON Schemas in `contracts/`, prompt update, and implementation of the required visual failure policy: drop an invalid diagram or scene with a warning and a captioned placeholder instead of failing the run; preserve input/process security failures and mandatory checks on the remaining block list | DONE — independent review PASS at `de107dd` |
@@ -12,6 +13,7 @@
 
 ## Done
 
+- Scene explanation/fact validator split, all-error drop logging, recorded GPIO v14 scene fixture and prompt v15 — `ca2cc8b`, review fixes `14d103f`; independent review PASS on `14d103f`, 126 offline tests.
 - Prompt v14 scene trigger, worked example, reference precedence, config-derived summary thresholds, caption provenance and cost-unknown test — `326cb83`; independent review PASS on `326cb83`, 121 offline tests.
 - Explicit profile selection for Markdown and scene vocabulary, recorded-profile revalidation with legacy coding fallback warning, coding parent remapping and prompt v13 — `27794e7`; independent review PASS on `27794e7`, 117 offline tests.
 - Core plus profile scene vocabulary split and prompt v12 — `8aced05`, boundary/gate fixes `20ec23d`; independent review PASS on `20ec23d`, 112 offline tests.
