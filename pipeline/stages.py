@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 from backends import opencode as backend
-from pipeline import schema, contracts
+from pipeline import schema, contracts, visuals
 
 ROOT_DOCS = None  # set by run.py
 
@@ -244,6 +244,17 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
             blocks, md_text, source_texts,
             min_summary_words=flow_cfg.get("summary_min_source_words", 150),
             summary_copy_overlap=flow_cfg.get("summary_copy_overlap", 0.70))
+        # Full config is loaded for callers using the legacy minimal test/API config.
+        import tomllib
+        effective_cfg = tomllib.loads((Path(__file__).resolve().parents[1] / "config.toml").read_text(encoding="utf-8"))
+        effective_cfg.update(cfg)
+        blocks, visual_warnings = visuals.degrade_diagrams(
+            blocks, md_text, lesson_dir, source_texts, effective_cfg, contracts.version(document))
+        warnings += visual_warnings
+        if "scenes" in document:
+            clean_scenes, scene_warnings = visuals.degrade_scenes(document["scenes"], blocks, md_text)
+            document = dict(document, scenes=clean_scenes)
+            warnings += scene_warnings
         language_warnings = []
         errors = schema.validate(blocks, lesson_dir, source_texts, warnings=language_warnings) \
             + schema.check_heading_order(blocks, md_text)

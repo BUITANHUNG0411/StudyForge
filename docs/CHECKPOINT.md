@@ -25,4 +25,6 @@
 - T2 plan approved with fixture vocabulary mapping, prompt size reporting and stable IDs.
 - Baseline at `54fed65`: compilation and 88 offline tests passed.
 - Commit A complete: schemas, derived validation and v1 compatibility; compilation, 42 focused tests and 93 full offline tests passed.
-- Next: B visual degradation, C heading restoration, D scene semantics/prompt v11, independent review.
+- A committed as `1e387ee`; post-commit full suite: 93 passed.
+- B complete: visual degradation and stable placeholder IDs; compilation, 46 focused and 97 full offline tests passed.
+- Next: C heading restoration, D scene semantics/prompt v11, independent review.

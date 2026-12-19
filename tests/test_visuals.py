@@ -1,0 +1,85 @@
+import contextlib
+import copy
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from backends import opencode
+from pipeline import contracts, run, stages
+
+
+def response(doc):
+    return '<<<BLOCKS' + json.dumps(doc) + 'BLOCKS>>>'
+
+
+class VisualFailures(unittest.TestCase):
+    def document(self):
+        return {'schema_version': 2, 'blocks': [{'id': 'b', 'type': 'theory', 'text': 'Source text', 'provenance': 'source'}],
+                'scenes': [{'schema_version': 1, 'id': 's', 'kind': 'scene', 'caption': 'Source text',
+                            'block_ids': ['b'], 'provenance': 'ai-inferred', 'entities': [], 'steps': [], 'relations': []}]}
+
+    def gate(self, doc, directory='.'):
+        out = {}
+        result = stages.validate_response(response(doc), 'Source text', directory,
+                                          {'lesson.md': 'Source text'}, {}, document_out=out)
+        return out, result
+
+    def test_diagram_rejections_and_block_failures(self):
+        base = {'id': 'd', 'type': 'diagram', 'kind': 'reference', 'caption': 'Source text', 'provenance': 'source'}
+        for fields in ({'kind': 'unknown'}, {'provenance': None}, {'caption': '<svg>inert</svg>'},
+                       {'kind': 'embedded', 'asset_path': '../outside.svg'}, {'x': 42}, {'caption': ''}):
+            with self.subTest(fields=fields):
+                doc = self.document(); doc['blocks'].append(dict(base, **fields))
+                out, (_, errors, warnings, _) = self.gate(doc)
+                self.assertEqual(errors, [])
+                self.assertEqual(out['blocks'][-1]['kind'], 'reference')
+                self.assertNotIn('asset_path', out['blocks'][-1])
+                self.assertTrue(any('diagram[1] dropped' in w for w in warnings))
+                self.assertEqual(contracts.document_errors(out), [])
+        for fields in ({'provenance': None}, {'text': 5}, {'id': ''}):
+            doc = self.document(); doc['blocks'][0].update(fields)
+            self.assertTrue(self.gate(doc)[1][1])
+        doc = self.document(); doc['blocks'].append(dict(base, id='b', kind='bad'))
+        self.assertTrue(self.gate(doc)[1][1])  # global block IDs still mandatory
+
+    def test_unsafe_asset_visual_is_dropped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'inert.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>')
+            doc = self.document()
+            doc['blocks'].append({'id': 'd', 'type': 'diagram', 'kind': 'embedded', 'asset_path': 'inert.svg',
+                                  'caption': 'Source text', 'provenance': 'source'})
+            out, (_, errors, warnings, _) = self.gate(doc, directory)
+            self.assertEqual(errors, [])
+            self.assertEqual(out['blocks'][-1]['kind'], 'reference')
+            self.assertTrue(any('security' in w for w in warnings))
+
+    def test_scene_placeholder_ids_repeat_and_do_not_collide(self):
+        doc = self.document()
+        doc['scenes'].append({'id': 'sf-scene-placeholder-0'})
+        out, (_, errors, warnings, _) = self.gate(doc)
+        self.assertEqual(errors, [])
+        self.assertEqual([s['id'] for s in out['scenes']], ['sf-scene-placeholder-0-1', 'sf-scene-placeholder-1'])
+        self.assertEqual(out, self.gate(copy.deepcopy(doc))[0])
+        self.assertEqual(out, self.gate(out)[0])
+        self.assertEqual(len(warnings), 2)
+
+    def test_new_runs_and_revalidation_match_and_log_warnings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); lesson = root / 'lesson.md'; lesson.write_text('Source text')
+            doc = self.document()
+            doc['blocks'].append({'type': 'diagram', 'caption': '<b>bad</b>'})
+            with patch.object(opencode, 'run', return_value={'text': response(doc), 'session_id': 'fake'}), contextlib.redirect_stdout(io.StringIO()):
+                first = run.main(lesson, output_root=root / 'out')
+                second = run.main(lesson, output_root=root / 'out')
+            with patch.object(opencode, 'run', side_effect=AssertionError('provider forbidden')), contextlib.redirect_stdout(io.StringIO()):
+                replay = run.revalidate(first.parent, root / 'out')
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            self.assertEqual(first.read_bytes(), replay.read_bytes())
+            for p in (first, second, replay):
+                summary = json.loads((p.parent / 'summary.json').read_text())
+                self.assertTrue(any('scene[0] dropped' in w for w in summary['warnings']))
+                self.assertIn('captioned placeholder inserted', (p.parent / 'logs/run.log').read_text())
+            self.assertEqual(json.loads((replay.parent / 'summary.json').read_text())['pipeline_requests'], 0)

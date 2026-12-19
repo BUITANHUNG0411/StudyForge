@@ -12,7 +12,10 @@ remain mandatory in Python. Schema references resolve only from bundled files.
 Scenes declare typed entities and relations, reference illustrated block IDs,
 and contain ordered introduce/highlight/change/remove actions and captions.
 IDs, provenance and versions are mandatory. See [the vocabulary mapping](scene-vocabulary.md).
-Scene semantic checks and degradation are delivered in the following commits;
+Visual degradation now runs before final document validation. Invalid diagrams
+and scenes become captioned placeholders with logged warnings, including visual
+security failures. Input/process security failures remain fatal. Scene semantic
+checks are delivered with prompt v11;
 there is no viewer or TypeScript consumer yet. Future types must be generated
 from these schemas. The v10 prompt wording is retained until prompt v11.
 
@@ -110,3 +113,14 @@ C-to-ELF malformed response, its separate offline recovery artifact
 - Model must return ONE JSON object inside fixed delimiters (e.g. `<<<BLOCKS` ... `BLOCKS>>>`).
 - Parser extracts the first balanced region between delimiters, strips code fences and stray prose.
 - Any parse failure is a gate failure and goes to the fix prompt (see `flow.md`).
+
+## Visual rejection and placeholders
+
+The shared gate drops the entire rejected payload and inserts a localized
+captioned placeholder with `ai-generated` provenance. Scene placeholders use
+`kind: "placeholder"`, `schema_version: 1`, an ID, caption, provenance and only
+valid surviving block references. Diagram placeholders use `kind: "reference"`.
+IDs use original occurrence positions and deterministic collision suffixes,
+independent of run directory or timestamps. Repeated runs and revalidation
+produce identical IDs. The raw artifact preserves rejected evidence; warnings
+do not echo rejected scene content. Malformed JSON/envelopes remain fatal.
