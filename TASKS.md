@@ -2,6 +2,7 @@
 
 | Task | Status |
 |---|---|
+| Scene provenance simplification: v2 scene contract with entity-only provenance, legacy v1 projection, prompt v17, recorded 06 rerun fixture/test and backlog observations | DONE — independent review PASS at `fa34e66` |
 | Eval-run fixes: profile command-word caption detection, path-bearing safe scene schema errors, heading restoration before chapter summaries, recorded 03/04/06 fixtures and tests | DONE — independent review PASS at `26bc1ad` |
 | Generality fixes: profile-owned command rules, toolchain-free subject-agnostic prompt v16, profile-driven silent-on-success rule replacing prose regexes, generality test and six-lesson evaluation set | DONE — independent review PASS at `512ded7` |
 | Scene validator alignment with explanation rules: entity facts and technical tokens strict, optional relation labels and captions explanatory, all drop errors logged, recorded GPIO scene fixture and prompt v15 clarification | DONE — independent review PASS at `14d103f` |
@@ -15,6 +16,7 @@
 
 ## Done
 
+- Scene provenance simplification: v2 scene contract with entity-only provenance, legacy v1 projection ignoring scene/relation/step provenance, prompt v17 (master 26,141 chars; scene section 3,206), recorded 06 rerun fixture/test and three backlog observations — `85bccea`, strict-version fix `fa34e66`; independent review PASS on `fa34e66`, 140 offline tests.
 - Eval-run fixes: command-like caption profile rules, safe all-error scene schema paths, restored heading before chapter summary, recorded eval fixtures and prompt contract check (PROMPT_VERSION kept 16) — `613de5b`, `26bc1ad`; independent review PASS on `26bc1ad`, 139 offline tests.
 - Generality fixes and evaluation set: profile rules JSON/threading, toolchain-free subject-agnostic layers and prompt v16, profile-driven silent-on-success rule, expected-error risk in BACKLOG, six eval lessons with notes/leak tests — `6ca8f9d` through `512ded7`; independent review PASS on `512ded7`, 132 offline tests.
 - Live prompt-v15 GPIO check: scene kept, raw response recorded as `tests/fixtures/vi_gpio_v15_live/attempt0.raw.txt` with validation regression test — 127 offline tests.

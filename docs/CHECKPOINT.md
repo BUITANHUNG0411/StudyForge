@@ -4,7 +4,7 @@
 
 - Headless backend writes version 2 `blocks.json`; version 1 remains readable.
 - Versioned block/scene schemas and the core scene vocabulary schema live in `contracts/`; the coding parent map lives in `profiles/coding.scenes.v1.json` (`writes`→`flows_to`, `invokes`→`uses`, `maps_to`→`flows_to`).
-- Prompt v16 requires a scene for clearly described ordered processes/structures with at least three steps and named participants, includes a short core-only worked example and scene-over-reference precedence, derives summary thresholds from `config.toml`, and enforces caption provenance; entity labels/values and technical tokens keep strict source matching while optional relation labels and captions may use ordinary lesson-language words with AI provenance. Scene drop warnings log every validation error.
+- Prompt v17 requires a scene for clearly described ordered processes/structures with at least three steps and named participants, includes a short core-only worked example and scene-over-reference precedence, derives summary thresholds from `config.toml`, and keeps explanatory captions/relation labels; scene contract v2 carries provenance on entities only, with scenes/relations/steps treated as `ai-inferred` and legacy v1 scenes projected to v2 ignoring scene/relation/step provenance. Scene drop warnings log every validation error.
 - Command semantics live in `profiles/coding.rules.v1.json` (command words, silent-on-success commands and gcc-family flags), loaded through `stages.load_profile_rules` by the selected profile; subject-agnostic prompt layers contain no toolchain examples or hardcoded silent command lists.
 - Explicit `stages.select_profile` selection (coding is the only shipped profile) loads the Markdown profile, scene vocabulary and profile rules; stages reject missing artifacts. Revalidation reads the recorded `scene_vocabulary` layer, warning only when an older run lacks it. Terminal validation no longer guesses expected-error prose: missing empty-output state defaults to `unknown`, and `known_empty` is gated by selected-profile silent rules (accepted limitation in `docs/BACKLOG.md`).
 - Evaluation samples under `samples/eval/` (six lessons with one-line expected-outcome notes) passed a live prompt-v16 pass as six separate commands (six requests total).
@@ -13,9 +13,10 @@
 
 ## Last verified implementation
 
-- `512ded7` — Add subject-agnostic evaluation set and note coverage (final of four commits `6ca8f9d`, `5736012`, `9b1558a`, `512ded7`); verified with prompt v16.
-- Compilation, 113 focused tests and all 132 offline tests passed (127 before).
-- Fresh independent review: PASS on `512ded7`, reproducing profile-rule threading, prompt v16 size/term checks, removed prose regexes, behavior-change counts, eval coverage/leak checks and risk record.
+- `fa34e66` — Reject boolean scene `schema_version` during v1 upgrade (final of commits `85bccea` and `fa34e66`); verified with prompt v17.
+- Compilation and all 140 offline tests passed (139 before); no live generation.
+- Fresh independent review: PASS on `85bccea`, then PASS on `fa34e66` after the boolean-version fix; prompt v17 measured at 26,141 chars (scene section 3,206) versus v16 26,431 (3,496).
+- Recorded-response revalidation of the vi-gpio prompt-v15 run kept its v2 scene with 0 AI requests and only the existing missing-photo warning.
 - Details, prompt sizes and review evidence: `docs/contracts-verification.md`.
 
 ## Latest live prompt-v15 check
@@ -53,7 +54,7 @@
 
 ## Next task / open blockers
 
-- No remaining implementation blocker. Live rerun observations to review: 04 produced no scene despite the expected-scene note; 06 marked restructured relations and a step with `source` provenance (correctly dropped) and trimmed one near-copy summary bullet; 03 split one source command fence into separate terminal blocks.
+- No remaining implementation blocker. Observations recorded in `docs/BACKLOG.md`: scene emission varies between runs (judge via repeated runs per lesson, not one run); 03 split one source command fence into separate terminal blocks; summary near-copy trimming still occurs occasionally. The 06 rerun scene with legacy `source` relation/step provenance is now kept by prompt v17 legacy projection; no live prompt-v17 generation has been run.
 - Accepted limitation: expected-error terminal prose is no longer inferred (`docs/BACKLOG.md`).
 - Broader multi-subject live quality and provider billing acceptance remain unverified.
 - WebKitGTK spike, API and viewer work remain separate tasks.

@@ -310,6 +310,64 @@ all 139 offline tests, clean worktree, safe schema errors, caption behavior,
 heading ordering and fixture checks. No live provider request or push was
 performed during the fixes.
 
+### Scene provenance simplification (prompt v17; `85bccea`, `fa34e66`)
+
+Baseline on `3d65781` was 139 passing offline tests. Compilation and the full
+offline suite passed 140 tests (`Ran 140 tests ... OK`); the focused scene and
+contract modules passed. Changes: `contracts/scene.v2.schema.json` removes
+`provenance` from scene, relation and step definitions while entities keep
+required provenance; `contracts/blocks.v2.schema.json` references scene v2;
+`contracts.upgrade_scene` projects legacy v1 scenes onto v2 while ignoring
+scene/relation/step provenance (and placeholder v1 scenes become v2
+placeholders); `scenes.validate` drops only the scene/relation/step provenance
+checks and keeps entity source matching, technical-token checks, command-like
+verbatim captions, plain-text/markup rejection, lifecycle and limits; new runs
+and placeholders emit scene schema version 2. `stages.PROMPT_VERSION` is 17;
+the scene prompt rows and `SCENE_EXAMPLE` omit scene/relation/step provenance
+and state that only entities carry provenance while consumers treat the scene,
+relations and steps as `ai-inferred` with the AI marker. The strict-int
+follow-up makes `schema_version: true` fail instead of projecting as legacy 1.
+
+The recorded prompt-v16 06-long-lab rerun raw response from
+`out/eval/20261220-010112-r9aik23g/attempt0.raw.txt` was copied byte-identically
+to `tests/fixtures/eval_v16_live/06-long-lab-rerun.attempt0.raw.txt`. Its legacy
+scene has eight `source` relations and one `source` step; the regression test
+asserts that raw provenance exists, validation reports no errors, and the
+normalized document keeps `scene_procedure` as schema version 2 with
+scene/relation/step provenance stripped, entity provenance retained and no drop
+warning. `docs/BACKLOG.md` records the three requested observations (scene
+emission varies between runs; split shell terminal blocks in `03-git-linux`;
+occasional summary near-copy trimming). Existing legacy scenes (v14/v15/v16)
+remain accepted and valid.
+
+Measured prompt sizes with unchanged universal rules and coding profile
+(ceil(characters / 4) rough estimates): v16 master 26,431 chars (~6,608 tokens),
+scene section 3,496 chars (~874 tokens); v17 master 26,141 chars (~6,536
+tokens), scene section 3,206 chars (~802 tokens), a reduction of 290 chars
+(~72 estimated tokens) from removing scene/relation/step provenance fields and
+old caption provenance wording.
+
+Recorded-response revalidation of the prompt-v15 vi-gpio run in
+`out/vi-gpio/20261219-231753-_hnsdqp8` (provider patched to fail; output under
+`/tmp/opencode/studyforge-e2e`, not committed) completed with status done,
+`prompt_version: 15`, 0 pipeline/AI requests, `source_verified: true`, 15
+blocks, one kept v2 scene `scene_gpio_sequence`, and the existing warning
+`missing or unusable asset: assets/board-photo.png`. With the source lesson
+directory, semantic schema validation and `contracts.document_errors` both
+returned `[]`. No live provider request was made.
+
+A fresh independent review returned PASS on exact commit
+`85bccea431096dffabf24fc257f6e63a8905d2b1`, reproducing compilation, 140
+offline tests, 35 focused contract/scene/eval/visual tests, schema and legacy
+projection behavior, exact-command caption behavior, prompt v17 size/example,
+fixture byte identity/regression assertions, docs/backlog updates and
+cleanliness. Its minor observation that boolean `schema_version: true` projected
+as legacy 1 was fixed in `fa34e66` (strict int check and regression assertion);
+the same fresh reviewer returned PASS on
+`fa34e6642ba81f5c06d1bc5409253fd2b0609ecf`, confirming 140 offline tests,
+clean worktree and no secrets/out artifacts in the diff range. No push was
+performed during the review.
+
 ## Remaining acceptance
 
 Offline checks verify deterministic contracts, source matching and failure
