@@ -30,7 +30,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "17")
+        self.assertEqual(stages.PROMPT_VERSION, "18")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):

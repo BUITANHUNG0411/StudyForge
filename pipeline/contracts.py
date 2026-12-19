@@ -166,6 +166,55 @@ def enum(definition: str, field: str, *, scene: bool = False) -> set[str]:
     return set(load(name)['$defs'][definition]['properties'][field]['enum'])
 
 
+def block_prompt() -> str:
+    """Output contract: JSON shape and field meanings only; field lists derive from blocks.v2."""
+    definitions = load("blocks.v2.schema.json")["$defs"]
+    common = {"id", "type", "provenance", "title", "level", "role"}
+
+    def shape(field):
+        if not isinstance(field, dict):
+            return "value"
+        if "const" in field:
+            return json.dumps(field["const"], ensure_ascii=False)
+        if "enum" in field:
+            return "|".join(field["enum"])
+        if field.get("type") == "array":
+            return "[" + shape(field.get("items", {})) + "]"
+        if field.get("type") == "integer":
+            return "1-6" if field.get("minimum") == 1 and field.get("maximum") == 6 else "integer"
+        return field.get("type", "value")
+
+    rows = []
+    for name in ("heading", "theory", "note", "code", "terminal", "table", "diagram"):
+        definition = definitions[name]
+        required = set(definition.get("required", []))
+        parts = []
+        for key, field in definition["properties"].items():
+            if key in common and not (key == "role" and field) and not (name == "heading" and key in ("title", "level")):
+                continue
+            if field is False:
+                continue
+            parts.append(f"{key}{'' if key in required else '?'}:{shape(field)}")
+        rows.append(f"{name} {{{', '.join(parts)}}}")
+    return """Return ONE strict, literal JSON object between the delimiters <<<BLOCKS and BLOCKS>>> and nothing else outside them:
+<<<BLOCKS
+{"schema_version": 2, "blocks": [ ... ], "scenes": [ ... ]}
+BLOCKS>>>
+The envelope MUST be valid standard JSON: double-quoted keys and strings, commas between elements, no trailing commas and no comments. Output data only, not code: do NOT use JavaScript expressions or executable syntax, including .map(), functions, arrow functions, template literals, comments, variables or evaluated expressions.
+Every block has: "id" (unique string), "type", "provenance" ("source" | "ai-inferred" | "ai-generated"); optional "title" (string) and "level" (1-6).
+Block fields (? optional):
+""" + "\n".join(rows) + """
+Field meanings:
+- provenance: "source" = copied or faithfully condensed from the lesson; "ai-generated" = content you write; "ai-inferred" = trivial restructuring wording.
+- title: exact source heading title for the first block of a section, or a short non-source title for a supplementary block; level: source Markdown heading depth (#=1, ##=2, ...).
+- heading requires exact source title and provenance "source"; carries no body content.
+- code: "lang" language label, "source_file" lesson filename, "text" verbatim source text.
+- terminal: "shell" label, "input" command, "output" result string; output_state is only for empty output.
+- table: "header" list of strings; "rows" list of lists of literal strings (never use pipes or .map() to split rows). Example:
+  {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
+- diagram: "kind" is "embedded" (requires existing lesson-relative "asset_path") or "reference" (caption only, no asset_path)."""
+
+
 SCENE_EXAMPLE = (
     '{"schema_version":2,"id":"s","kind":"scene","caption":"Feature merges into main.",'
     '"block_ids":["b"],"entities":['
@@ -179,7 +228,7 @@ SCENE_EXAMPLE = (
 
 
 def scene_prompt(limits: dict, profile: dict) -> str:
-    """Compact field notation derived from the scene schema, not a second contract."""
+    """Scene output contract: field lists, vocabulary, field meanings, example and limits."""
     definitions = load('scene.v2.schema.json')['$defs']
 
     def shape(field):
@@ -206,13 +255,10 @@ def scene_prompt(limits: dict, profile: dict) -> str:
         'profile_entity.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(entity_profile.items())),
         'profile_relation.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(relation_profile.items())),
     ))
-    return """Scenes (meaning only): no coordinates, sizes, angles, colours, styles, icons, code or markup.
-When the lesson clearly describes an ordered process or structure with at least three steps and named participants (e.g. boot sequence, compile/link chain, register setup, or copy/clear loop), you MUST emit a scene for it. Emit no scene when the lesson does not describe the process clearly.
-A process described only in text becomes a scene, not a reference diagram; reference placeholders remain for unusable images and text-described visuals that cannot be expressed with the vocabulary. Keep all text blocks complete.
-Fields use compact notation (? optional); emit literal JSON, never this notation:
+    return """Scenes (optional fields use ?; emit literal JSON values):
 """ + '\n'.join(rows) + """
-Use core kinds and only the selected profile's kinds; each profile kind maps to one core parent shown after ':'.
-Unique IDs; block_ids reference illustrated blocks. Steps ordered; introduce endpoints before relations. Highlight/change/remove need active targets; remove incident relations before entities. Only change accepts label/value; relations have no value. Entity labels/values are verbatim facts; every technical token anywhere (numbers, hex, registers, file names, commands, code identifiers) must appear in source; never compute. Only entities carry provenance; do not put provenance on the scene, relations or steps (consumers treat the scene, relations and steps as ai-inferred and show the AI marker). Relation labels optional; captions and relation labels may use ordinary lesson-language words, but technical tokens must be in source. Captions are plain text; command-like captions must be verbatim; never emit placeholders.
+Use only core kinds and the selected profile's kinds; each profile kind maps to one core parent shown after ':'.
+Field meanings: IDs unique; block_ids reference illustrated blocks; steps are ordered and introduce endpoints before relations; highlight/change/remove require active targets and incident relations are removed before entities; only change accepts label/value and relations have no value. Only entities carry provenance; scenes, relations and steps have no provenance field and are treated as ai-inferred with the AI marker.
 Example (core kinds):
 """ + SCENE_EXAMPLE + """
-Limits from config.toml: """ + ', '.join(f'{key}={value}' for key, value in limits.items())
+Limits: """ + ', '.join(f'{key}={value}' for key, value in limits.items())

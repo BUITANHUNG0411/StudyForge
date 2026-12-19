@@ -22,7 +22,7 @@ Visual degradation now runs before final document validation. Invalid diagrams
 and scenes become captioned placeholders with logged warnings, including visual
 security failures. Input/process security failures remain fatal. Source-aware scene checks run through the same gate;
 there is no viewer or TypeScript consumer yet. Future types must be generated
-from these schemas. Prompt v17 describes the versioned envelope and compact core-plus-profile scene vocabulary.
+from these schemas. Prompt v18 describes the versioned envelope and compact core-plus-profile scene vocabulary.
 
 ## Block
 
@@ -96,7 +96,7 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
-## Strict JSON envelope (prompt v17)
+## Strict JSON envelope (prompt v18)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,

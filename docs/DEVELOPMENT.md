@@ -78,7 +78,7 @@ The test modules cover backend isolation and usage, pipeline events, input
 loading and safety, integration, saved-response revalidation, recorded-response
 replay, validation, agent instructions and the local API. Tests are
 offline/mocked-provider; they do not send live AI requests. The full suite
-currently contains 170 tests.
+currently contains 174 tests.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -136,10 +136,6 @@ layers, including the universal content rules in `profiles/universal.md`.
 The leak check prevents lesson content from entering that prompt. Stage 2
 uses the configured model in a fresh, tool-free OpenCode session. The default
 is one generation request with no automatic retries or model fallback.
-`profiles/coding.md` intentionally retains the historical parenthetical
-`universal rules (CLAUDE.md)` in its prompt text: editing it would change the
-byte-identical v17 master prompt required after moving the universal rules to
-`profiles/universal.md`; revisit only with an explicit prompt version bump.
 Correction rounds require an explicit request through `[flow].review_rounds`.
 
 The shared `stages.validate_response` gate enforces schema, provenance, source
@@ -148,7 +144,7 @@ It preserves terminal output states, filters invalid summaries, restores
 whitespace-only code drift from the source, appends missing source references
 and records advisory warnings. Contracts in `contracts/` derive structural validation;
 scene checks enforce source-exact values, references, entity provenance and lifecycle. Input loading retains unsafe-SVG rejection.
-Prompt v17 permits embedded images, captioned reference placeholders and source-grounded semantic scenes, requiring a scene for clearly described ordered processes, with source-faithful entity facts/technical tokens and explanatory relation labels/captions; scene v2 carries provenance on entities only, and legacy v1 scenes are accepted with other provenance fields ignored.
+Prompt v18 keeps the v17 scene contract semantics and consolidates the prompt into four layers (framing, universal rules, coding profile, output contract) with each behavior rule stated once; scene v2 carries provenance on entities only, and legacy v1 scenes are accepted with other provenance fields ignored.
 Saved legacy diagrams normalize to reference placeholders with warnings through
 the shared validation gate; raw schema validation accepts only current kinds.
 

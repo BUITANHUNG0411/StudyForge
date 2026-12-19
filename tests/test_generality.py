@@ -25,7 +25,6 @@ class SubjectAgnosticPrompt(unittest.TestCase):
     def test_subject_agnostic_layers_contain_no_subject_specific_terms(self):
         layers = {
             "teaching_preamble": stages.TEACHING_PREAMBLE,
-            "editorial_guidance": stages.editorial_guidance(150),
             "universal_rules": universal_rules(),
             "output_contract": schema.SCHEMA_TEXT,
         }
@@ -36,6 +35,18 @@ class SubjectAgnosticPrompt(unittest.TestCase):
                         re.search(r"(?i)(?<![A-Za-z0-9_-])" + re.escape(term) +
                                   r"(?![A-Za-z0-9_-])", text),
                         f"{term!r} appears in subject-agnostic layer {layer}",)
+
+    def test_subject_agnostic_layers_have_no_language_specific_lead_in(self):
+        layers = {
+            "teaching_preamble": stages.TEACHING_PREAMBLE,
+            "universal_rules": universal_rules(),
+            "output_contract": schema.SCHEMA_TEXT,
+        }
+        for layer, text in layers.items():
+            with self.subTest(layer=layer):
+                self.assertNotIn("ví dụ", text.lower())
+                self.assertNotIn("ví dụ", text)
+        self.assertIn("dangling lead-in", universal_rules())
 
     def test_command_specific_examples_stay_in_coding_profile(self):
         coding = stages.load_profile("coding")

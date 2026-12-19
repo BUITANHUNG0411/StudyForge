@@ -15,6 +15,7 @@
 | CLI adapter interface and detection (OpenCode first) | DONE — independent review PASS at `80db4fb` (`7da63eb` implementation, `80db4fb` review fixes) |
 | Agent instructions consolidation: move universal content rules byte-for-byte to profiles/universal.md with byte-identical prompt test, make AGENTS.md the <=80-line single entry (invariants, tiers, autonomous, commands, layout, rule map), shorten CLAUDE.md to a pointer, stop opencode.json loading CLAUDE.md/docs/rules, and isolate OpenCode generation instructions/global config per docs | DONE — independent review PASS at `b61ca88` (`ca9ef65` implementation, `b61ca88` review fixes) |
 | Local API around the pipeline (HTTP/SSE endpoints with versioned contracts, token/bind/path guards, background worker queue/cancellation, offline tests), plus OpenCode XDG_CONFIG_HOME follow-up/doctor warning/backlog note | DONE — independent review PASS at `cf0d5ab` (`a2da4ec` implementation, `a060d6f`/`cf0d5ab` review fixes) |
+| Prompt consolidation: one rule per layer (preamble/universal/coding/contract), derive block+scene field lists from contracts, remove editorial/stale/internal text and language-specific lead-in, curated duplicate-rule and size tests, v18 live evaluation (14 requests) | IN REVIEW — implemented and offline/live-evaluated; awaiting independent review |
 | React viewer in a Tauri shell | TODO |
 
 ## Done

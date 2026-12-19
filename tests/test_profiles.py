@@ -127,7 +127,7 @@ class SecondProfileEndToEnd(unittest.TestCase):
         summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
         prompt_event = {event["step"]: event for event in summary["events"]}["prompt"]
         self.assertEqual(prompt_event["layers"],
-                         ["teaching", "editorial", "core_rules", "profile:science",
+                         ["teaching", "core_rules", "profile:science",
                           "contract", "scene_vocabulary:science"])
         master = (blocks_path.parent / "master_prompt.txt").read_text(encoding="utf-8")
         self.assertIn("=== SUBJECT PROFILE: SCIENCE ===", master)

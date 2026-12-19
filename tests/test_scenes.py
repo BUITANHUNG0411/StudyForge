@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-from pipeline import contracts, scenes, schema, stages
+from pipeline import contracts, run, scenes, schema, stages
 
 CODING_RULES = stages.load_profile_rules('coding')
 
@@ -197,7 +197,7 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(relation_profile, {
             'reads': 'uses', 'writes': 'flows_to', 'invokes': 'uses',
             'copies_to': 'transforms', 'maps_to': 'flows_to'})
-        self.assertEqual(stages.PROMPT_VERSION, '17')
+        self.assertEqual(stages.PROMPT_VERSION, '18')
         prompt = contracts.scene_prompt(self.limits, profile)
         self.assertTrue(all(k in prompt for k in contracts.CORE_ENTITY_KINDS | contracts.CORE_RELATION_KINDS))
         self.assertIn('file:item', prompt)
@@ -237,8 +237,8 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(self.errors(register_scene), [])
         self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic, profile_rules=CODING_RULES))
 
-    def test_prompt_v17_contract_is_compact_and_deterministic(self):
-        self.assertEqual(stages.PROMPT_VERSION, '17')
+    def test_prompt_v18_contract_is_compact_and_deterministic(self):
+        self.assertEqual(stages.PROMPT_VERSION, '18')
         cfg = stages.effective_config({})
         section = contracts.scene_prompt(cfg['scene'], stages.load_scene_profile('coding'))
         self.assertLess(len(section), 3500)
@@ -253,24 +253,26 @@ class SceneValidation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stages.effective_config({'scene': {'max_steps_per_scene': value}})
 
-    def test_v17_scene_trigger_example_precedence_and_leak_check(self):
+    def test_v18_scene_trigger_example_precedence_and_leak_check(self):
         cfg = stages.effective_config({})
         cfg['backend']['model'] = None
         profile = stages.load_scene_profile('coding')
         prompt = contracts.scene_prompt(cfg['scene'], profile)
-        self.assertIn('at least three steps and named participants', prompt)
-        self.assertIn('MUST emit a scene', prompt)
-        self.assertIn('Emit no scene when the lesson does not describe the process clearly', prompt)
-        self.assertIn('A process described only in text becomes a scene, not a reference diagram', prompt)
-        self.assertIn('cannot be expressed with the vocabulary', prompt)
-        self.assertIn('Relation labels optional', prompt)
-        self.assertIn('ordinary lesson-language words', prompt)
-        self.assertIn('technical tokens must be in source', prompt)
+        universal = run.universal_rules()
+        self.assertIn('at least three steps and named participants', universal)
+        self.assertIn('MUST emit a scene', universal)
+        self.assertIn('emit none when the process is not clearly described', universal)
+        self.assertIn('A process described only in text becomes a scene, not a reference diagram', universal)
+        self.assertIn('outside the vocabulary', universal)
+        self.assertIn('Relation labels are optional', universal)
+        self.assertIn('ordinary lesson-language words', universal)
+        self.assertIn('technical tokens must appear in the source', universal)
         self.assertIn('Only entities carry provenance', prompt)
-        self.assertIn('do not put provenance on the scene, relations or steps', prompt)
-        self.assertIn('consumers treat the scene, relations and steps as ai-inferred', prompt)
+        self.assertIn('scenes, relations and steps have no provenance field', prompt)
+        self.assertIn('treated as ai-inferred', prompt)
         self.assertNotIn('only exact source sentences may be provenance source', prompt)
         self.assertIn(contracts.SCENE_EXAMPLE, prompt)
+        self.assertNotIn('MUST emit a scene', prompt)
         example = json.loads(contracts.SCENE_EXAMPLE)
         self.assertEqual(contracts.scene_errors(example), [])
         self.assertLessEqual({e['kind'] for e in example['entities']}, contracts.CORE_ENTITY_KINDS)

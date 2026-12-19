@@ -12,7 +12,7 @@ OUTPUT_STATES = contracts.enum("terminal", "output_state")
 NOTE_ROLES = {contracts.load("blocks.v2.schema.json")["$defs"]["note"]["properties"]["role"]["const"]}
 SUMMARY_MIN_SUBSECTIONS = 2
 # Content guidance is stored alongside the structural contract.
-SCHEMA_TEXT = contracts.load("blocks.v2.schema.json")["description"]
+SCHEMA_TEXT = contracts.block_prompt()
 
 
 def parse_document(text):

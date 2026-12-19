@@ -24,8 +24,6 @@
   additional profiles beyond `coding`, large-lesson splitting, caching and
   diagram verification refinements.
 
-- **Next prompt version bump — stale universal-rules wording:** `profiles/coding.md` still says `universal rules (CLAUDE.md)` because prompt v17 must remain byte-identical after the universal rules moved to `profiles/universal.md`. Update this wording when the next prompt version is cut; see the explicit exception in `docs/DEVELOPMENT.md`.
-
 ## Features to rebuild in the new UI/API
 
 - Bounded multi-lesson job queue (`max_parallel_generate`), enqueue while jobs run, skip duplicates with a notice, cancel one job or all.
@@ -53,16 +51,19 @@
   This risk is accepted. The evaluation set includes a command lesson with an
   expected error (`samples/eval/03-git-linux.md`) to watch for wrong
   `known_empty` labels.
-- **Scene emission varies between runs:** repeated runs of the same lesson and
-  prompt can emit a scene in one run and omit it in another (observed on
-  `04-maths-formulas` across prompt-v16 runs). Judge prompt scene changes with
+- **Scene emission and validation vary between runs:** repeated runs of the same
+  lesson and prompt can emit a scene in one run, omit it, or produce a scene
+  that validation drops (observed on `04-maths-formulas` and `06-long-lab`
+  across prompt-v16 and prompt-v18 runs). Judge prompt scene changes with
   repeated runs per lesson, not a single run.
 - **Related shell commands can split into separate terminal blocks:** a single
   source shell fence in `samples/eval/03-git-linux.md` was emitted as separate
-  terminal blocks across runs.
+  terminal blocks across runs. In prompt-v18 run 2, the same lesson emitted its
+  shell command fences as `code` blocks instead of `terminal` blocks while
+  preserving the text and expected-error output; block-type choice can vary.
 - **Summary near-copy trimming still occurs occasionally:** the deterministic
   near-copy filter still trims an occasional summary bullet (observed in a
-  `06-long-lab` prompt-v16 rerun).
+  `06-long-lab` prompt-v16 rerun and `04-maths-formulas` prompt-v18 run 1).
 - **Viewer memory use needs watching:** the throwaway Tauri/WebKitGTK spike
   measured about 430 MiB peak RSS for the app process tree on the reference
   machine (`spikes/webkitgtk/REPORT.md`). Set and check a real viewer memory
