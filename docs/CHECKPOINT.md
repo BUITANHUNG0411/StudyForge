@@ -1,5 +1,24 @@
 # StudyForge checkpoint — 19 December 2026
 
+## Documentation alignment (current task)
+
+T0 documentation-only task on `main`, baseline `a5510492f74028080b844704babe2bfadd4e9937`;
+baseline working tree clean. Status: DONE (documentation alignment only).
+Scope: failure policy, heading behavior, configuration ownership and budget checking.
+Code inspection found no parent-heading insertion in either generation or
+revalidation, and only legacy-diagram conversion rather than general visual
+failure degradation. Docs distinguish requirements from current behavior;
+the visual implementation gap is recorded in `docs/BACKLOG.md`.
+Verification: `.venv/bin/python -m compileall -q pipeline backends` passed;
+focused `tests.test_validation`: 37 passed; full offline suite: 88 passed,
+zero failures/errors/skips. Universal content rules are byte-identical (4459 bytes).
+Only Markdown files changed; no code, tests or config changes. README remains
+accurate because runtime behavior and requirements did not change. No live AI
+requests, UI/end-to-end run or push. Local commit subject:
+`Align docs on failure policy, headings, config and splitting`.
+Further broad contradiction sweeps are out of scope; record incidental findings
+under “Doc consistency” in the backlog.
+
 The headless Python backend writes validated `blocks.json` as its final output.
 Run directories retain source metadata, raw responses, staged assets, logs and
 summaries. Saved-response revalidation retains its source-change guard and

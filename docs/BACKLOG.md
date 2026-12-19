@@ -34,3 +34,19 @@
 - A new diagram/scene format will come with the web viewer contract; current text-described diagrams use captioned reference placeholders.
 - Adapters for more CLIs (Claude Code, Codex, others) once each can run a tool-free, shell-free generation session.
 - The prompt framing in `pipeline/stages.py` still asks for a “technical handbook”; revise it with the scene contract.
+
+## Doc consistency
+
+- Visual failure policy is not fully implemented. `CLAUDE.md` and
+  `docs/rules/scene.md` require invalid visuals to degrade without failing the
+  lesson. `schema.normalize_lesson_blocks` only converts legacy diagrams to
+  reference placeholders; `schema.validate` still rejects invalid diagram
+  fields, provenance and asset paths, and scenes are not implemented. Resolve
+  this in a separately scoped functional task, preserving input/process security
+  failures and mandatory checks on the remaining block list.
+- Heading restoration is not implemented in either new runs or revalidation:
+  both use `stages.validate_response`, which checks titles/order without adding
+  missing parents. CLAUDE.md now describes this behavior; its unchanged universal
+  rules remain instructions to the model to emit the complete hierarchy.
+- Do not run further broad documentation contradiction sweeps. Record any other
+  inconsistency noticed during later work here instead of fixing it incidentally.
