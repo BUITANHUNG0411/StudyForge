@@ -58,7 +58,7 @@
       "frameCount": 2,
       "frameDuration": 300,
       "loop": true,
-      "lifecycle": "Render",
+      "lifecycle": null,
       "reserved": false
     },
     "done": {

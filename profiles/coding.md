@@ -110,4 +110,4 @@ coding lesson with no terminal transcript, or no diagrams, is still valid. (#11)
 Every block carries source vs ai-generated / ai-inferred (docs/schema.md). In
 this profile the common ai-generated cases are chapter summary notes, generated
 terminal output and TikZ recreations; all render with the unverified marker in
-the PDF.
+future consumers.
