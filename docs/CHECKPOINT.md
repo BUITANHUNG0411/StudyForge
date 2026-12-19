@@ -3,22 +3,21 @@
 ## Current state
 
 - Headless backend writes version 2 `blocks.json`; version 1 remains readable.
-- Contracts and fixed scene vocabulary are in `contracts/`; prompt v11 requests optional semantic scenes.
-- Invalid visuals degrade to captioned placeholders; missing source ancestors are restored with stable IDs and warnings.
-- New runs and saved-response revalidation share the gate. Universal content rules unchanged.
-- No API, viewer, layout or shell implementation in this task.
+- Versioned block/scene schemas and fixed vocabulary live in `contracts/`.
+- Prompt v11 requests optional source-grounded semantic scenes. Universal content rules are unchanged.
+- Invalid visuals become captioned placeholders; missing source ancestors are restored with stable IDs and warnings, in generation and saved-response revalidation.
+- No API, viewer, drawing/layout or shell implementation in this task.
 
-## Last verified commits
+## Last verified implementation
 
-- A `1e387ee`: schemas and v1 compatibility; post-commit full suite 93 passed.
-- B `7b8c749`: visual degradation; post-commit full suite 97 passed.
-- C `d889aeb`: heading restoration; post-commit full suite 101 passed.
-- D `323b607`: compilation, 21 focused and 109 full tests passed before/after commit.
-- Independent review passed boundary fixes at `e3d1dbd`: compilation, 22 focused and 110 full tests.
-- Final ordering regression fixed: reject visuals before restoring headings; compilation, 23 focused and 111 full tests passed.
-- Recorded GPIO revalidation: version 2, 16 blocks, schema/order/code/provenance checks passed, zero AI requests.
+- `de107dd` — Reject visual metadata before restoring source headings.
+- Compilation, 23 focused tests and all 111 offline tests passed; full suite also passed after every implementation commit.
+- One independent review session: final PASS on `de107dd`, with reproduced fixes and the same checks.
+- Recorded GPIO end-to-end revalidation passed schema/order/code/provenance checks with zero AI requests.
+- Details, prompt sizes and review evidence: `docs/contracts-verification.md`.
 
-## Next task / blockers
+## Next task / open blockers
 
-- Commit normalization-order fix; same independent review session re-checks it.
-- Live prompt-v11 quality and billing acceptance remain unverified; propose one startup run for separate approval, never run it automatically.
+- No remaining contract implementation blocker.
+- Live prompt-v11 teaching quality and provider billing acceptance remain unverified. One startup generation run is proposed for explicit user approval; none has been run.
+- WebKitGTK spike and viewer work remain separate tasks.

@@ -15,6 +15,8 @@ Static checks: `.venv/bin/python -m compileall -q pipeline backends` and
 | B, `7b8c749` | 46 (plus `test_visuals`) | 97 / 97 |
 | C, `d889aeb` | 58 (`test_headings`, `test_validation`, `test_replay`, `test_revalidate`) | 101 / 101 |
 | D, `323b607` | 21 (`test_scenes`, `test_visuals`, `test_headings`, `test_contracts`) | 109 / 109 |
+| Boundary fixes, `e3d1dbd` | 22 (same modules) | 110 / 110 |
+| Ordering fix, `de107dd` | 23 (same modules) | 111 / 111 |
 
 All counts above are unittest totals, including recorded-response and mocked
 integration tests; none are live-provider tests. Historical raw fixtures remain
@@ -48,7 +50,12 @@ A final combined-case check then found invalid diagram heading metadata could
 prevent ancestor restoration because normalization ran in the wrong order.
 Visual degradation now precedes heading restoration. Its regression passes;
 compilation, 23 focused and 111 full tests pass before the ordering-fix commit.
-Final independent re-check pending.
+The same independent reviewer returned final PASS on exact commit
+`de107dd17084da0ce7a7da58477fa423908d29b2`, independently reproducing the combined
+case with both ancestors restored, the invalid visual replaced, and no gate or
+emitted-schema errors. Compilation, 23 focused tests and all 111 offline tests
+passed in that review. All findings are resolved. The final documentation commit
+records this evidence without changing runtime behavior.
 
 ## Prompt size
 
@@ -70,6 +77,7 @@ Schemas. Universal content rules were not modified.
 
 Offline checks verify deterministic contracts, source matching and failure
 handling, not pedagogical quality or all inferred relationships. After D,
-propose exactly one live run of the startup lesson for explicit user approval;
+propose exactly one generation attempt (configured OpenCode model, no retries)
+of `tests/fixtures/startup_v9_live/lesson/BAI_04_STARTUP.md` for explicit user approval;
 review scene selection, captions, register/value fidelity and complete text.
 No live generation is included in this verification.
