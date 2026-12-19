@@ -11,7 +11,7 @@ PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
 _PROFILE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "15"
+PROMPT_VERSION = "16"
 # Fixed layer order composed by master_prompt(), reported in pipeline step events.
 PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile", "contract", "scene_vocabulary")
 
@@ -135,8 +135,8 @@ Two kinds of content, always kept apart:
 Terminal output integrity:
 - Never fabricate a missing terminal result or present an unexecuted result as
   verified. Distinguish output known empty from output not provided:
-  - If the source states the command is silent on success (e.g. mkdir, cp,
-    gcc -E/-S/-c, ld, objcopy) and the surrounding context expects success (not
+  - If the source states the command is silent on success (as defined by the
+    selected subject profile) and the surrounding context expects success (not
     a negative test expecting an error/warning), emit "output": "",
     "output_state": "known_empty", provenance "source" (rendered as no output).
   - If the command is a negative test or the source does not provide the output,

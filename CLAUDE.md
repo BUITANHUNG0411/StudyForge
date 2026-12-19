@@ -79,13 +79,14 @@ Ordered list of blocks: `heading | theory | code | terminal | diagram | table | 
 - Diagrams: embed the lesson's existing SVG/image by default. Embed usable photographs. Missing or unusable images get a captioned `kind: "reference"` placeholder; a text-described visual that cannot be expressed with the scene vocabulary also gets a `kind: "reference"` placeholder with a caption. Never recreate a photograph. Captions are plain text: only an exact source sentence may be `source`; a caption that restates or combines source prose is `ai-inferred`; new wording is `ai-generated`.
 - Keep lab-style lessons nearly complete; organize and explain concepts clearly while preserving source structure and content. Never add or alter facts, specifications, measurements, register values, versions, or source references. Beyond source content, the only permitted content — each badged as AI — is: the short chapter summary note (`note`, `role: "summary"`, provenance `ai-generated`, 3–5 bullets synthesising only source facts in own words); a supplementary explanation block (`theory`/`note`, provenance `ai-generated`) that clarifies or connects concepts the lesson already raises; an explicitly illustrative terminal output when the source omitted a genuinely needed result.
 - Never fabricate missing terminal results or present unexecuted output as
-  verified. Distinguish known-empty output (source states the command is silent
-  on success, e.g. mkdir/cp/gcc -E/-S/-c/ld/objcopy, and the surrounding context
-  expects success rather than an expected-failure negative test): `output`
-  empty, `output_state: "known_empty"`, provenance `source`; from output not
-  provided by the source or a negative test expecting an error/warning: `output`
-  empty, `output_state: "unknown"`, provenance `source`, rendered as a neutral
-  run-for-output line and never as "no output" (use source error text if given).
+  verified. Distinguish known-empty output (the source states the command is
+  silent on success, as defined by the selected subject profile, and the
+  surrounding context expects success rather than an expected-failure negative
+  test): `output` empty, `output_state: "known_empty"`, provenance `source`;
+  from output not provided by the source or a negative test expecting an
+  error/warning: `output` empty, `output_state: "unknown"`, provenance `source`,
+  rendered as a neutral run-for-output line and never as "no output" (use source
+  error text if given).
   Never emit placeholder-only illustrative output or `<...>` templates. Only
   when the source itself describes a genuinely needed concrete result may a
   non-placeholder illustrative output be marked `ai-generated` with the

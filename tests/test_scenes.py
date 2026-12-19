@@ -190,7 +190,7 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(relation_profile, {
             'reads': 'uses', 'writes': 'flows_to', 'invokes': 'uses',
             'copies_to': 'transforms', 'maps_to': 'flows_to'})
-        self.assertEqual(stages.PROMPT_VERSION, '15')
+        self.assertEqual(stages.PROMPT_VERSION, '16')
         prompt = contracts.scene_prompt(self.limits, profile)
         self.assertTrue(all(k in prompt for k in contracts.CORE_ENTITY_KINDS | contracts.CORE_RELATION_KINDS))
         self.assertIn('file:item', prompt)
@@ -230,8 +230,8 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(self.errors(register_scene), [])
         self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic, profile_rules=CODING_RULES))
 
-    def test_prompt_v15_contract_is_compact_and_deterministic(self):
-        self.assertEqual(stages.PROMPT_VERSION, '15')
+    def test_prompt_v16_contract_is_compact_and_deterministic(self):
+        self.assertEqual(stages.PROMPT_VERSION, '16')
         cfg = stages.effective_config({})
         section = contracts.scene_prompt(cfg['scene'], stages.load_scene_profile('coding'))
         self.assertLess(len(section), 3500)
@@ -246,7 +246,7 @@ class SceneValidation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stages.effective_config({'scene': {'max_steps_per_scene': value}})
 
-    def test_v15_scene_trigger_example_precedence_and_leak_check(self):
+    def test_v16_scene_trigger_example_precedence_and_leak_check(self):
         cfg = stages.effective_config({})
         cfg['backend']['model'] = None
         profile = stages.load_scene_profile('coding')

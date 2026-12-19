@@ -19,7 +19,7 @@ Visual degradation now runs before final document validation. Invalid diagrams
 and scenes become captioned placeholders with logged warnings, including visual
 security failures. Input/process security failures remain fatal. Source-aware scene checks run through the same gate;
 there is no viewer or TypeScript consumer yet. Future types must be generated
-from these schemas. Prompt v15 describes the versioned envelope and compact core-plus-profile scene vocabulary.
+from these schemas. Prompt v16 describes the versioned envelope and compact core-plus-profile scene vocabulary.
 
 ## Block
 
