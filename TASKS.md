@@ -9,13 +9,14 @@
 | Prompt v14 fixes from live runs: positive scene trigger and worked example, scene-over-reference precedence, config-derived summary guidance, caption provenance and cost-unknown regression test | DONE — independent review PASS at `326cb83` |
 | Explicit subject profile selection, recorded-profile revalidation, coding parent remapping and prompt v13 | DONE — independent review PASS at `27794e7` |
 | Contracts: block and scene JSON Schemas in `contracts/`, prompt update, and implementation of the required visual failure policy: drop an invalid diagram or scene with a warning and a captioned placeholder instead of failing the run; preserve input/process security failures and mandatory checks on the remaining block list | DONE — independent review PASS at `de107dd` |
-| WebKitGTK spike: one sample scene stepping in Tauri on the reference machine | TODO |
+| WebKitGTK/Tauri scene spike: three recorded scenes in SVG/CSS transforms, Tauri v2 + system WebKitGTK/WebKitWebDriver + Playwright Chromium measurements (3 runs each), 20 screenshots, report and proposed decision | DONE — independent review PASS at `2fc0d5d` |
 | CLI adapter interface and detection (OpenCode first) | TODO |
 | Local API around the pipeline | TODO |
 | React viewer in a Tauri shell | TODO |
 
 ## Done
 
+- WebKitGTK/Tauri scene spike (`2fc0d5d`): throwaway `spikes/webkitgtk/` app rendered the GPIO, maths 04 and lab 06 recorded scenes isometrically with SVG/CSS transforms (no WebGL/canvas; transform/opacity only), with captions, buttons, arrow-key stepping and localized AI markers; measured 3 fresh runs each for Tauri v2 + system WebKitGTK, system WebKitGTK via WebKitWebDriver and Playwright Chromium on the reference machine, saved 20 small screenshots and `REPORT.md` (verdict: Tauri is good enough); Playwright bundled WebKit was replaced by system WebKitGTK with maintainer approval because Fedora 45 lacks its Ubuntu sonames; independent review PASS on `2fc0d5d`, 4 spike unit tests, `tsc`, backend compileall and 140 backend tests passed.
 - Scene provenance simplification: v2 scene contract with entity-only provenance, legacy v1 projection ignoring scene/relation/step provenance, prompt v17 (master 26,141 chars; scene section 3,206), recorded 06 rerun fixture/test and three backlog observations — `85bccea`, strict-version fix `fa34e66`; independent review PASS on `fa34e66`, 140 offline tests.
 - Eval-run fixes: command-like caption profile rules, safe all-error scene schema paths, restored heading before chapter summary, recorded eval fixtures and prompt contract check (PROMPT_VERSION kept 16) — `613de5b`, `26bc1ad`; independent review PASS on `26bc1ad`, 139 offline tests.
 - Generality fixes and evaluation set: profile rules JSON/threading, toolchain-free subject-agnostic layers and prompt v16, profile-driven silent-on-success rule, expected-error risk in BACKLOG, six eval lessons with notes/leak tests — `6ca8f9d` through `512ded7`; independent review PASS on `512ded7`, 132 offline tests.

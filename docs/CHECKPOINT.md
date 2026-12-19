@@ -10,6 +10,14 @@
 - Evaluation samples under `samples/eval/` (six lessons with one-line expected-outcome notes) passed a live prompt-v16 pass as six separate commands (six requests total).
 - Invalid visuals become captioned placeholders; missing source ancestors are restored with stable IDs and warnings, in generation and saved-response revalidation.
 - No API, viewer, drawing/layout or shell implementation in this task.
+- Throwaway WebKitGTK/Tauri spike lives under `spikes/webkitgtk/` (not product UI): Tauri v2 draws the three recorded scenes with SVG/CSS transforms; `REPORT.md` verdict is **Tauri is good enough**; decision proposal in `docs/decisions.md` is proposed only, awaiting maintainer approval.
+
+## WebKitGTK/Tauri scene spike (`2fc0d5d`)
+
+- Throwaway spike in `spikes/webkitgtk/` measured the three recorded scenes in Tauri v2 on system WebKitGTK 2.54.3, system WebKitGTK MiniBrowser via WebKitWebDriver, and Playwright Chromium, 3 fresh runs each on this machine (ThinkPad X13 Gen 6, Fedora 45, KDE Plasma Wayland).
+- Tauri: first render 88/92/92 ms (launch→first render 282.811/277.754/272.343 ms); frame median 17/17/17 ms, p95 18/17/17 ms, dropped 1/3/1 of 241 frames (max 31/35/35 ms); peak RSS 430.89/429.29/426.5 MiB. System WebKitGTK: first render 98/92/90 ms; median 17 ms, p95 17 ms, dropped 2/1/1, RSS 473.94/471.5/472.79 MiB. Chromium headless: first render 42.5/34.4/40.5 ms, median 16.7 ms, p95 16.8/16.8/16.7 ms, dropped 0, RSS 427.29/409.36/418.93 MiB.
+- Verdict: **Tauri is good enough** for the SVG/CSS-transform scene approach; Electron not needed. Playwright bundled WebKit could not launch on Fedora 45 (missing Ubuntu sonames) and was replaced by system WebKitGTK via WebKitWebDriver with maintainer approval; the deviation is recorded in `REPORT.md`. Raw data and 20 small PNG screenshots are under `spikes/webkitgtk/results/`.
+- Independent review: PASS on exact commit `2fc0d5d90b5781e89f32848b172cefe8792d0ef7`, reproducing scope, raw median/p95/dropped/max/memory numbers, frontend/security rules, verdict and tests; 4 spike unit tests, `tsc --noEmit`, backend `compileall` and all 140 backend tests passed. Non-blocking review notes: REPORT run-1 memory breakdown uses independent main/child peaks with 0.03/0.06 MiB rounding difference; `tokens.ts` shadow alpha `30` clamps opaque.
 
 ## Last verified implementation
 
