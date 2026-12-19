@@ -90,6 +90,10 @@ layers, including the universal content rules in `profiles/universal.md`.
 The leak check prevents lesson content from entering that prompt. Stage 2
 uses the configured model in a fresh, tool-free OpenCode session. The default
 is one generation request with no automatic retries or model fallback.
+`profiles/coding.md` intentionally retains the historical parenthetical
+`universal rules (CLAUDE.md)` in its prompt text: editing it would change the
+byte-identical v17 master prompt required after moving the universal rules to
+`profiles/universal.md`; revisit only with an explicit prompt version bump.
 Correction rounds require an explicit request through `[flow].review_rounds`.
 
 The shared `stages.validate_response` gate enforces schema, provenance, source
@@ -125,7 +129,6 @@ before generation. No UI or packaging is provided by this checkout.
 - [AGENTS.md](../AGENTS.md): single coding-agent entry point (product invariants, commands, layout, rule map).
 - [profiles/universal.md](../profiles/universal.md): runtime universal content rules parsed into the master prompt.
 - [CLAUDE.md](../CLAUDE.md): short pointer to `AGENTS.md` for Claude Code users.
-- [AGENTS.md](../AGENTS.md): development workflow and boundaries.
 - [flow.md](flow.md), [input.md](input.md), [schema.md](schema.md): pipeline contracts.
 - [decisions.md](decisions.md): product decisions.
 - [TASKS.md](../TASKS.md), [CHECKPOINT.md](CHECKPOINT.md): current status.

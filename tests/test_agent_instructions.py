@@ -50,6 +50,7 @@ class AgentInstructions(unittest.TestCase):
             "docs/rules/workflow.md",
             "Product invariants",
             "## Commands",
+            "Prerequisites:",
             "## Layout",
             "## Rule map",
             "profiles/universal.md",

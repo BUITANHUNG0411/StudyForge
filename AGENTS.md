@@ -43,6 +43,7 @@
 
 ## Commands
 
+Prerequisites: Python 3.11+, the packages in `requirements.txt`, and one supported AI CLI installed and logged in.
 Use the existing `.venv` (`--system-site-packages`); offline tests use recorded responses:
 ```sh
 .venv/bin/python -m pipeline.doctor
