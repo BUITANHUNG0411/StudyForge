@@ -65,3 +65,35 @@ only permitted tag/example-URL matches. Existing ignored local artifacts remain
 untouched. No live provider or live end-to-end generation was requested or run;
 new prompt teaching quality remains unverified. No push. The pre-existing
 untracked `=3.11` is excluded from both commits.
+
+
+## Architecture-rule tidy-up
+
+Goal: align security/workflow/input/runtime documentation with the implemented
+headless backend and remove unused settings, with no behavior change.
+Branch: main; baseline: `5ad0f1babe1c4ff12b9d3efa2ebbfc8eeefc8d39`.
+Initialization continues under this session's existing approval. Baseline
+compilation passed; focused validation: 37 passed; cumulative suite: 88 passed,
+zero failures/errors/skips. Existing untracked `=3.11` remains untouched.
+Status: DONE. No live AI requests; one local documentation commit, no push.
+Confirmed the removed settings had no readers in `pipeline/` or `backends/`.
+Security rules now describe fixed-layer prompt assembly and configured leak
+checking. README policy has one authoritative section; other locations point
+to it. Inputs and runtime documentation describe local loading and OpenCode;
+repository fetching, splitting and caching are explicitly deferred.
+
+Verification after edits:
+- `.venv/bin/python -m compileall -q pipeline backends`: passed.
+- `.venv/bin/python -m unittest tests.test_validation`: 37 passed.
+- `python3 -m unittest discover -s tests`: 88 passed, zero failures/errors/skips.
+- `.venv/bin/python -m pipeline.doctor`: all five checks passed.
+- Both tracked-file grep and recursive working-directory grep (excluding Git
+  internals) found no removed-setting or obsolete-task references.
+- Universal content rules match the baseline byte for byte; the reserved
+  job-queue setting and its comment are unchanged. `git diff --check` passed.
+
+Local consistency checks apply to this documentation-only correction under
+`docs/rules/workflow.md`; no independent functional-change sessions were needed.
+README remains accurate: no user-visible behavior, installation or requirements
+changed. No live provider/end-to-end generation ran. Runtime source and tests
+are untouched.

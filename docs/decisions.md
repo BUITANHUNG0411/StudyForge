@@ -14,11 +14,11 @@ The pipeline is fully automated. AI-generated content (terminal output, inferred
 
 ## Caching (finding 37)
 
-Cache `blocks.json` keyed by a hash of (input files, profile, master prompt, backend). Re-runs with an unchanged key skip Stages 1-4 to save harness quota.
+Caching is deferred (see `BACKLOG.md`). A future cache can key validated `blocks.json` by a hash of input files, profile, master prompt and backend, avoiding repeated provider requests for unchanged inputs.
 
 ## Source attribution (finding 38)
 
-Record source URL and commit in `meta`, for consumers to display. Fetched repos keep their own licenses; the output is a derived summary.
+When deferred repository fetching is implemented, record source URL and commit in `meta` for consumers to display and retain source licenses. Current local inputs retain source paths and hashes; the output is a derived summary.
 
 ## Chrome-string localization (finding 40)
 

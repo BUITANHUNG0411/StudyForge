@@ -30,7 +30,7 @@ Subject-agnostic: coding is the first supported subject; others (math, science, 
 
 ## Pipeline (summary)
 
-1. Input: public GitHub repo or dropped files (md, code, svg, png).
+1. Input: one local Markdown file or a folder of Markdown lessons, with supported sibling/referenced code and referenced SVG/PNG/JPEG images.
 2. Stage 1 prompt assembly (deterministic, no AI): compose the master prompt in code from fixed layers — teaching framing, core content rules, the selected subject profile, and the output contract — each included exactly once.
 3. Stage 2 summarizer: FRESH OpenCode session gets master prompt + lesson files, returns ordered blocks.
 4. Review gate: validate against schema deterministically. One generation request by default; no automatic live-provider retries. A correction round runs only on an explicit user request (`config.toml` `[flow].review_rounds`).
@@ -111,18 +111,18 @@ No UI in this repository yet. A React + shadcn/ui web UI, packaged as a desktop 
 - `docs/DEVELOPMENT.md`: setup, commands, tests, layout and developer details (README.md is for non-technical users).
 - `docs/schema.md`: block schema, provenance enum, verbatim-code check, what validation checks, JSON output parsing.
 - `docs/input.md`: what a "lesson" is, asset-path resolution, repo fetch, splitting, encoding, size/security caps.
-- `docs/flow.md`: stage detail, backend interface, review gate and failure policy, subject detection, fix prompt, harness handling, injection defense.
+- `docs/flow.md`: stage detail, backend interface, review gate and failure policy, subject detection, fix prompt, OpenCode CLI handling, injection defense.
 - `config.toml`: single source for all tunable numbers (size caps, timeouts, thresholds); docs reference it, never hardcode.
 - `docs/decisions.md`: samples/golden outputs, caching, attribution, automation-vs-review, UI strings.
 - `profiles/coding.md`: coding subject rules.
 
 ## Conventions
 
-- Stages are separate modules with plain data in/out (files, JSON), testable without a harness.
+- Stages are separate modules with plain data in/out (files, JSON), testable without the OpenCode CLI.
 - Prefer the smallest change that works; no abstractions beyond the backend and profile seams.
 - Verify changes by running the pipeline on a sample lesson (`samples/`), not just unit tests.
 
 ## Current layout
 
 - Headless Python backend: `pipeline/` for orchestration and validation, `backends/` for the OpenCode adapter, `profiles/` for subject rules, `tests/` for offline verification, `samples/` for lessons and golden blocks, `assets/` for preserved sprites and icon, and `docs/` for contracts and workflow. Runtime configuration lives in `config.toml` and `opencode.json`; validated `blocks.json` is the final output.
-- The master prompt is assembled deterministically in `pipeline/stages.py` (no `prompt-master` skill, no AI planner).
+- The master prompt is assembled deterministically from fixed layers in `pipeline/stages.py`, with no AI call.

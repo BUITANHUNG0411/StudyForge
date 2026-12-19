@@ -17,8 +17,6 @@ model    = "opencode-go/deepseek-v4.1-flash"
 
 [flow]
 leak_ngram_words = 15        # reject master prompt if >= this many consecutive source words appear verbatim
-excerpt_max_chars = 4000     # bound on Stage 1 hints
-stage1_timeout_s = 120
 stage2_timeout_s = 600
 review_rounds    = 0         # automatic AI correction rounds. 0 = one request, no live retries; raise only on an explicit user request.
 max_parallel_generate = 2    # reserved for the future job queue

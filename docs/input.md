@@ -13,16 +13,22 @@
 - Copy referenced assets into the run's asset directory and rewrite references to it.
 - Absolute URLs and anchors are left alone (URLs are not fetched). Missing files become warnings in the run events and logs and a missing-image placeholder, not failures.
 
-## Repo fetch (finding 6)
+## Repo fetch (deferred; finding 6)
+
+Repository fetching is not implemented; current inputs are local files/folders.
+The deferred contract in `BACKLOG.md` is:
 
 - Public repos only. `git clone --depth 1` (or tarball); accept branch/subpath in the URL.
 - Private repo, bad URL, or rate limit: fail early with a clear error. No credential prompts.
 - Record source URL and commit in `meta`.
 
-## Context-size splitting (finding 7)
+## Context-size splitting (deferred; finding 7)
 
-- Count tokens before Stage 2. If the estimate exceeds `context_use_fraction` of the active backend's context (`config.toml`), split on heading boundaries and summarize chunks in separate fresh sessions with the same master prompt.
-- Concatenate resulting blocks in source order; renumber block ids.
+Current runs estimate the context budget before Stage 2 and stop if the lesson
+exceeds `context_use_fraction` of the active backend's context (`config.toml`).
+Automatic splitting is deferred in `BACKLOG.md`: split on heading boundaries,
+use separate fresh sessions with the same master prompt, then concatenate
+blocks in source order and renumber their IDs.
 
 ## Encoding (finding 8)
 

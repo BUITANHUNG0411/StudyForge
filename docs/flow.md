@@ -23,11 +23,11 @@ Stages are separate modules with plain data in/out (files, JSON).
 
 ## Backend interface
 
-One AI runtime: the OpenCode adapter (`backends/opencode.py`), `run(prompt, *, model, tools="", timeout, log, on_start=None)`. It runs exactly the configured model (`config.toml` `[backend].model`) and **never falls back** to Claude or another model. `tools` is accepted for interface compatibility but the adapter is always tool-free. The adapter passes a deterministic `--title`, pins `small_model`/title utility to the configured model in its sandbox config, and extracts event-reported provider usage (actual model/provider, tokens, cost, elapsed time); auxiliary provider request counts are `None`/unknown when not observable. Harness flags, session handling, and output parsing stay inside the adapter; `request_count()` exposes live-request usage. The optional `on_start` callback runs after the provider process launches so the generate step can report `receiving` without invented counts or percentages.
+One AI runtime: the OpenCode adapter (`backends/opencode.py`), `run(prompt, *, model, tools="", timeout, log, on_start=None)`. It runs exactly the configured model (`config.toml` `[backend].model`) and **never falls back** to Claude or another model. `tools` is accepted for interface compatibility but the adapter is always tool-free. The adapter passes a deterministic `--title`, pins `small_model`/title utility to the configured model in its sandbox config, and extracts event-reported provider usage (actual model/provider, tokens, cost, elapsed time); auxiliary provider request counts are `None`/unknown when not observable. OpenCode CLI flags, session handling, and output parsing stay inside the adapter; `request_count()` exposes live-request usage. The optional `on_start` callback runs after the provider process launches so the generate step can report `receiving` without invented counts or percentages.
 
 Each adapter MUST report its context window size (in tokens). The lesson splitter uses that value × `context_use_fraction` (`config.toml`). If an adapter cannot report it, use a conservative floor of 32000 tokens and log a warning.
 
-Harness handling (finding 26):
+OpenCode CLI handling (finding 26):
 - Per-call timeout (`stage2_timeout_s` in `config.toml`); Stage 1 is deterministic and has no timeout.
 - A single clear "not logged in / not available" error that exposes no account diagnostics.
 - A `doctor` check at startup verifying `opencode` is installed and authenticated, a model is configured, and the Prerequisites in `CLAUDE.md`.
