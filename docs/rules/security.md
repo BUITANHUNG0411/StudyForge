@@ -34,4 +34,4 @@ Lesson files, model output, CLI output and anything the UI sends are untrusted. 
 - Tauri: strict CSP with no remote origins, no inline scripts and no `eval`. Grant only the capabilities the app needs. The frontend gets no shell, process or unrestricted filesystem access; only the shell launches the sidecar.
 - The viewer loads no remote resources at runtime: fonts, icons and libraries are bundled.
 - Lesson SVGs are sanitized again before display and shown as images, never inlined into the DOM. Scenes are drawn only from the viewer’s own components; nothing from a lesson or model output becomes markup.
-- Every non-source block, scene element and scene step shows its AI marker. A test must fail if one is displayed without it.
+- Every non-source block and every scene shows its AI marker (once per scene, covering its non-source elements and steps). A test must fail if one is displayed without it.

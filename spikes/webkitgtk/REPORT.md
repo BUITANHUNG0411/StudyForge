@@ -66,13 +66,9 @@ The first spike's screenshots (`results/before/screenshots/`) showed eight layou
 7. **Step focus:** entities and relations introduced in the current step are full opacity with an accent ring and slight scale; earlier elements are dimmed (nodes 0.62, edges 0.34); future elements are hidden; highlight actions also emphasize their target. Only transform and opacity animate.
 8. **AI marker frequency:** the localized marker appears exactly once per scene in the scene-meta badge (`AI-generated, unverified` / `Do AI tạo, chưa kiểm chứng`), not on step captions, step list items, relation titles, or entity labels. Raw `uiChecks` prove exactly one marker per scene in all three engines.
 
-### Proposed one-line `docs/rules/security.md` change (not applied)
+### Scene-level AI marker rule
 
-Current line 37 reads:
-
-`- Every non-source block, scene element and scene step shows its AI marker. A test must fail if one is displayed without it.`
-
-Proposed replacement for maintainer approval (not made in this task):
+The maintainer approved and applied the one-line `docs/rules/security.md` change:
 
 `- Every non-source block and every scene shows its AI marker (once per scene, covering its non-source elements and steps). A test must fail if one is displayed without it.`
 
