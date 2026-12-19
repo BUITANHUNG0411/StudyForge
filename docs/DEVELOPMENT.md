@@ -49,7 +49,7 @@ overrides `out/`; `--allowed-origin` takes one exact origin and rejects `*`.
 Without `--development` the API rejects typed local paths, and `--development`
 itself is refused when not running from source.
 
-Endpoints (all requests, including `/health`, require the bearer token):
+Endpoints (all data requests, including `/health`, require the bearer token; only exact-origin browser preflight `OPTIONS` is exempt):
 
 - `GET /health`
 - `GET /adapters` — registry detection status and models per adapter
@@ -78,7 +78,7 @@ The test modules cover backend isolation and usage, pipeline events, input
 loading and safety, integration, saved-response revalidation, recorded-response
 replay, validation, agent instructions and the local API. Tests are
 offline/mocked-provider; they do not send live AI requests. The full suite
-currently contains 165 tests.
+currently contains 170 tests.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:

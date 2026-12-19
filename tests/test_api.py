@@ -412,7 +412,7 @@ class ApiTest(unittest.TestCase):
         self.assert_contract(body, "error")
 
     def test_error_messages_sanitize_arbitrary_local_paths(self):
-        self.fake.fail_message = "boom at /tmp/secretpath/file"
+        self.fake.fail_message = "boom at /tmp/secretpath/file\nsee /home/user/My Lessons/lesson.md"
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
             "adapter": "fake", "model": "model-x"})
@@ -422,10 +422,12 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(events[-1]["kind"], "error")
         self.assertIn("[path]", events[-1]["message"])
         self.assertNotIn("/tmp/secretpath/file", json.dumps(events))
+        self.assertNotIn("My Lessons", json.dumps(events))
         run = self.wait_run(run_id)
         self.assertEqual(run["status"], "failed")
         self.assertIn("[path]", run["error"])
         self.assertNotIn("/tmp/secretpath/file", json.dumps(run))
+        self.assertNotIn("My Lessons", json.dumps(run))
         status, error, _ = self.request("GET", f"/runs/{run_id}/result")
         self.assertEqual(status, 409)
         self.assert_contract(error, "error")
