@@ -12,7 +12,7 @@
 | Explicit subject profile selection, recorded-profile revalidation, coding parent remapping and prompt v13 | DONE — independent review PASS at `27794e7` |
 | Contracts: block and scene JSON Schemas in `contracts/`, prompt update, and implementation of the required visual failure policy: drop an invalid diagram or scene with a warning and a captioned placeholder instead of failing the run; preserve input/process security failures and mandatory checks on the remaining block list | DONE — independent review PASS at `de107dd` |
 | WebKitGTK/Tauri scene spike: three recorded scenes in SVG/CSS transforms, Tauri v2 + system WebKitGTK/WebKitWebDriver + Playwright Chromium measurements (3 runs each), 20 screenshots, report and proposed decision | DONE — independent review PASS at `2fc0d5d` |
-| CLI adapter interface and detection (OpenCode first) | TODO |
+| CLI adapter interface and detection (OpenCode first) | IN REVIEW — adapter protocol/registry/detection, explicit validated selection with no fallback, Claude Code/Codex CLI feasibility findings, 10 offline adapter tests; awaiting independent review |
 | Local API around the pipeline | TODO |
 | React viewer in a Tauri shell | TODO |
 

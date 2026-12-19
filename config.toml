@@ -12,7 +12,7 @@ context_use_fraction = 0.6   # split a lesson if est. tokens exceed this fractio
 [backend]
 # Default CLI adapter and model. The user may choose another detected CLI/model
 # in the app; there is never an automatic fallback (verify ids with `opencode models`).
-provider = "opencode"
+adapter = "opencode"
 model    = "opencode-go/deepseek-v4.1-flash"
 
 [flow]

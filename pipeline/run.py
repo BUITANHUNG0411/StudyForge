@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from pipeline import inputs, stages, cancellation
 from pipeline.stages import redact
-from backends import opencode as backend
+from backends import select_adapter
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -12,14 +12,19 @@ def section(text, heading):
     m = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     return m.group(1).strip()
 
-def main(md_path, on_event=None, *, output_root=None):
-    """Return a blocks.json path for a file, or ordered paths for a folder."""
+def main(md_path, on_event=None, *, output_root=None, adapter=None, model=None):
+    """Return a blocks.json path for a file, or ordered paths for a folder.
+
+    `adapter` and `model` override ``config.toml`` for this run only; unknown
+    selections raise instead of falling back to another CLI or model.
+    """
     path = Path(md_path).absolute()
     output_root = Path(output_root or ROOT / "out").absolute()
     if not path.is_dir():
-        return _one(path, output_root, on_event)
+        return _one(path, output_root, on_event, adapter=adapter, model=model)
     try:
         cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        selected_adapter, selected_model, _module = select_adapter(cfg, adapter, model)
         lessons = inputs.load(path, cfg["input"], exclude=output_root)
     except Exception as exc:
         if on_event is not None:
@@ -28,7 +33,8 @@ def main(md_path, on_event=None, *, output_root=None):
     names = [lesson.path.relative_to(path).as_posix() for lesson in lessons]
     folder_hashes = _folder_source_hashes(path)
     return [_one(lesson.path, output_root, on_event, lesson, names, name,
-                 source_root=path, folder_hashes=folder_hashes)
+                 source_root=path, folder_hashes=folder_hashes,
+                 adapter=selected_adapter, model=selected_model)
             for lesson, name in zip(lessons, names, strict=True)]
 
 
@@ -247,6 +253,7 @@ def _build_summary(state, status, stage):
     summary = {
         "status": status,
         "stage": stage,
+        "adapter": state.get("adapter"),
         "requested_model": requested,
         "actual_model": usage["actual_model"],
         "models_seen": usage["models_seen"],
@@ -284,13 +291,13 @@ def _write_summary(out, summary):
 
 
 def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_root=None,
-         folder_hashes=None):
+         folder_hashes=None, adapter=None, model=None):
     stage = "input"
     out = log_path = None
     state = {"started": time.monotonic(), "results": [], "warnings": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": None,
              "context_window": 0, "split": False,
-             "requested_model": None, "error": None, "events": []}
+             "adapter": None, "requested_model": None, "error": None, "events": []}
 
     def emit(kind, **payload):
         if on_event is not None:
@@ -306,6 +313,11 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
     try:
         if ".." in md.parts:
             raise ValueError("select a lesson without parent components")
+        cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
+        selected_adapter, selected_model, _module = select_adapter(cfg, adapter, model)
+        cfg.setdefault("backend", {})["adapter"] = selected_adapter
+        cfg["backend"]["model"] = selected_model
+        state["adapter"] = selected_adapter
         parent = output_root / md.parent.name
         parent.mkdir(parents=True, exist_ok=True)
         out = Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=parent))
@@ -326,8 +338,7 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
             try:
                 change_stage("input")
                 steps.start("read")
-                cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
-                state["requested_model"] = cfg.get("backend", {}).get("model")
+                state["requested_model"] = selected_model
                 if lesson is None:
                     lesson, = inputs.load(md, cfg["input"], exclude=output_root)
                 meta = {"mode": "folder" if batch else "file", "lessons": batch or [md.name],
@@ -505,7 +516,8 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
     state = {"started": time.monotonic(), "results": [], "warnings": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": 0,
              "context_window": old_summary.get("context_window", 0) or 0,
-             "split": False, "requested_model": old_model,
+             "split": False, "adapter": old_summary.get("adapter"),
+            "requested_model": old_model,
              "error": None, "events": [],
              "revalidated_from": old_run.resolve().name,
              "prompt_version": original_prompt_version,
@@ -602,4 +614,10 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
     return blocks_path
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    import argparse
+    parser = argparse.ArgumentParser(description="Generate blocks.json for a lesson file or folder.")
+    parser.add_argument("md_path")
+    parser.add_argument("--adapter", help="CLI adapter name (default from config.toml [backend].adapter)")
+    parser.add_argument("--model", help="model id for the selected adapter (default from config.toml [backend].model)")
+    args = parser.parse_args()
+    main(args.md_path, adapter=args.adapter, model=args.model)

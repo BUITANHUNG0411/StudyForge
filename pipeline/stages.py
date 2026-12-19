@@ -2,7 +2,8 @@
 import json
 import re
 from pathlib import Path
-from backends import opencode as backend
+from backends import get_adapter, opencode as backend
+from backends.base import CONTEXT_FLOOR as DEFAULT_CONTEXT_FLOOR
 from pipeline import schema, contracts, visuals, scenes
 from pipeline.headings import source_outline
 
@@ -79,6 +80,16 @@ def load_profile_rules(name):
             raise ValueError("profile rules with_any_flag keys must be non-empty strings")
         string_list(names, f"silent_on_success.with_any_flag.{executable}")
     return data
+
+
+def _resolve_adapter(cfg, adapter=None):
+    """Resolve the selected adapter module; default to OpenCode for direct callers."""
+    if adapter is not None:
+        return adapter
+    name = cfg.get("backend", {}).get("adapter") if isinstance(cfg, dict) else None
+    if not name or name == "opencode":
+        return backend
+    return get_adapter(name)
 
 
 def _require_scene_profile(scene_profile):
@@ -235,7 +246,7 @@ def leak_check(master, source_texts, n):
             if tuple(sw[i:i + n]) in grams:
                 raise RuntimeError(f"Stage 1 leak check failed: {n}+ consecutive words of {name} appear in the master prompt: {' '.join(sw[i:i+n])!r}")
 
-def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
+def stage1(md_text, lesson_dir, source_texts, cfg, docs, log, *, adapter=None):
     """Deterministic, versioned prompt assembly. No AI call and no planner: the
     master prompt is composed in code from fixed layers (framing, core rules,
     subject profile, output contract), each included exactly once."""
@@ -243,8 +254,10 @@ def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     master = master_prompt(docs.get("universal"), docs.get("profile"), cfg, scene_profile)
     # Assert, don't trust: the assembled prompt must carry no lesson content.
     leak_check(master, source_texts, cfg["flow"]["leak_ngram_words"])
+    selected = _resolve_adapter(cfg, adapter)
     model = cfg.get("backend", {}).get("model")
-    window = backend.context_window(model, log) if model else backend.CONTEXT_FLOOR
+    window = selected.context_window(model, log) if model else getattr(
+        selected, "CONTEXT_FLOOR", DEFAULT_CONTEXT_FLOOR)
     log(f"Stage 1 ok (deterministic v{PROMPT_VERSION}): master prompt {len(master)} chars; context window {window}")
     return master, {"context_window": window, "session_id": None,
                     "prompt_version": PROMPT_VERSION, "prompt_chars": len(master),
@@ -369,7 +382,7 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
     return blocks, errors, warnings, facts
 
 
-def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None, on_step=None, scene_profile=None, profile_rules=None):
+def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None, on_step=None, scene_profile=None, profile_rules=None, adapter=None):
     """One generation request by default (rounds=0). Fix rounds are live-provider
     retries and run only when explicitly requested (config `flow.review_rounds`).
     When `state` is provided, request results and validation errors are recorded
@@ -379,6 +392,7 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
     scene_profile = _require_scene_profile(scene_profile)
     profile_rules = _require_profile_rules(profile_rules)
     import json
+    selected = _resolve_adapter(cfg, adapter)
     model = cfg.get("backend", {}).get("model")
     base = stage2_message(master, json.dumps(source_texts, ensure_ascii=False), manifest)
     msg, prev, errs, last_errs = base, None, [], None
@@ -393,8 +407,8 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
         if on_step is not None:
             run_kwargs["on_start"] = lambda: on_step.update(
                 "generate", phase="receiving", request_sent=True)
-        r = backend.run(msg, model=model, tools="", timeout=cfg["flow"]["stage2_timeout_s"], log=log,
-                        **run_kwargs)
+        r = selected.run(msg, lesson_files=source_texts, cancel=None, model=model, tools="",
+                         timeout=cfg["flow"]["stage2_timeout_s"], log=log, **run_kwargs)
         if state is not None and isinstance(r, dict):
             state.setdefault("results", []).append(r)
         if s1_session is not None and r["session_id"] == s1_session:

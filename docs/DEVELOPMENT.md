@@ -14,8 +14,11 @@ python3 -m venv --system-site-packages .venv
 ```
 
 Install the OpenCode CLI separately and sign in with `opencode auth login`.
-The configured model lives in `config.toml` under `[backend].model`. The doctor
-checks Python, the CLI on PATH, login, model configuration and a sample lesson:
+The default adapter and model live in `config.toml` under
+`[backend].adapter`/`[backend].model`; a run can override them explicitly with
+`--adapter`/`--model` or keyword arguments to `pipeline.run.main`, with no
+automatic fallback. The doctor checks Python, the configured adapter on PATH,
+login, model configuration and a sample lesson:
 
 ```sh
 .venv/bin/python -m pipeline.doctor
@@ -32,7 +35,7 @@ checks Python, the CLI on PATH, login, model configuration and a sample lesson:
 The test modules cover backend isolation and usage, pipeline
 events, input loading and safety, integration, saved-response revalidation,
 recorded-response replay and validation. Tests are offline/mocked-provider;
-they do not send live AI requests. The full suite currently contains 139 tests.
+they do not send live AI requests. The full suite currently contains 150 tests.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -67,8 +70,14 @@ for fixtures and source-change refusal checks.
 
 - `pipeline/`: input loading, deterministic prompt assembly, validation,
   orchestration, cancellation, events and doctor. Keep UI code out.
-- `backends/opencode.py`: the OpenCode adapter (the only one so far); fresh
-  tool-free sessions with NDJSON parsing and no hidden provider fallback.
+- `backends/base.py`: shared adapter protocol and context floor.
+- `backends/__init__.py`: adapter registry, `detect_adapters()` and explicit
+  `select_adapter()` validation for `[backend].adapter`/`.model`.
+- `backends/opencode.py`: the OpenCode adapter (the only shipping adapter);
+  `detect()`, local-cache `list_models()`, `context_window()` and fresh
+  tool-free `run()` sessions with NDJSON events/raw output and no hidden
+  provider fallback. Claude Code and Codex CLI feasibility findings are in
+  `docs/adapters.md`.
 - `profiles/coding.md`: the existing subject profile.
 - `samples/`: sample lesson and golden block list.
 - `tests/fixtures/`: committed recorded responses and lesson inputs.

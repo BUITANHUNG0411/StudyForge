@@ -1,13 +1,18 @@
 """OpenCode adapter (headless `opencode run`). The only place that knows opencode
 flags and output shape. Runs exactly the configured paid model with every tool
 disabled; it never falls back to Claude or any other model."""
-import json, os, signal, subprocess, tempfile, time, uuid
+import json, os, re, shutil, signal, subprocess, tempfile, time, uuid
 from pathlib import Path
 from pipeline import cancellation
+from backends.base import CONTEXT_FLOOR
 
-CONTEXT_FLOOR = 32000
+NAME = "opencode"
+EXECUTABLE = "opencode"
+DISPLAY_NAME = "OpenCode"
 _MODELS_CACHE = Path.home() / ".cache" / "opencode" / "models.json"
 SESSION_TITLE = "StudyForge lesson"
+_EXECUTABLE = None
+_MODELS_LIST_CACHE = {}
 
 # Lesson content is untrusted data: Stage 2 must run with no tools/shell. We pin a
 # primary agent with all tools off and deny every permission, written into a neutral
@@ -34,8 +39,15 @@ def request_count():
     return _requests
 
 
+def _executable():
+    """Return the detected executable path, or resolve the fixed known name once."""
+    return _EXECUTABLE or shutil.which(EXECUTABLE) or EXECUTABLE
+
+
 def _model_entry(model):
     """Look up a model's metadata in the opencode cache. provider/id[#variant]."""
+    if not isinstance(model, str) or not model:
+        return {}
     base = model.split("#", 1)[0]
     provider, _, mid = base.partition("/")
     try:
@@ -45,7 +57,7 @@ def _model_entry(model):
         return {}
 
 
-def context_window(model, log=print):
+def context_window(model=None, log=print):
     """Report the model's context window in tokens; fall back to a safe floor."""
     ctx = _model_entry(model).get("limit", {}).get("context")
     if not ctx:
@@ -54,13 +66,78 @@ def context_window(model, log=print):
     return int(ctx)
 
 
-def logged_in():
+def list_models():
+    """List models from OpenCode's local metadata cache when available."""
+    key = str(_MODELS_CACHE)
+    try:
+        mtime = _MODELS_CACHE.stat().st_mtime_ns
+    except OSError:
+        return None
+    cached = _MODELS_LIST_CACHE.get(key)
+    if cached and cached[0] == mtime:
+        return list(cached[1])
+    try:
+        data = json.loads(_MODELS_CACHE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    models = set()
+    for provider, info in data.items():
+        if isinstance(provider, str) and isinstance(info, dict):
+            entries = info.get("models", {})
+            if isinstance(entries, dict):
+                models.update(f"{provider}/{mid}" for mid in entries if isinstance(mid, str) and mid)
+    result = sorted(models)
+    _MODELS_LIST_CACHE[key] = (mtime, result)
+    return list(result)
+
+
+def logged_in(executable=None):
     """Confirm an OpenCode credential is stored, without reading its value."""
-    result = subprocess.run(["opencode", "auth", "list"], capture_output=True,
+    result = subprocess.run([executable or _executable(), "auth", "list"], capture_output=True,
                             text=True, timeout=15)
     if result.returncode:
         return False
     return "stored" in result.stdout  # credential presence only; values never shown
+
+
+def _version(executable):
+    try:
+        result = subprocess.run([executable, "--version"], capture_output=True,
+                                text=True, timeout=10)
+    except subprocess.TimeoutExpired:
+        return None, "version check timed out"
+    except OSError:
+        return None, "version check unavailable"
+    if result.returncode:
+        return None, f"version check failed (exit {result.returncode})"
+    output = (result.stdout or result.stderr or "").strip()
+    if not output:
+        return None, "version check returned no version"
+    match = re.search(r"\d+(?:\.\d+)+", output)
+    return (match.group(0) if match else output.splitlines()[0].strip()), None
+
+
+def detect():
+    """Report OpenCode installation, version and stored login without generating."""
+    global _EXECUTABLE
+    executable = shutil.which(EXECUTABLE)
+    _EXECUTABLE = executable
+    status = {"installed": bool(executable), "version": None, "logged_in": None,
+              "executable": executable, "error": None}
+    if executable:
+        version, error = _version(executable)
+        status["version"] = version
+        if error:
+            status["error"] = error
+    try:
+        status["logged_in"] = logged_in()
+    except subprocess.TimeoutExpired:
+        status["error"] = "check timed out"
+    except OSError:
+        status["logged_in"] = None
+    return status
 
 
 def _reap(proc):
@@ -79,7 +156,7 @@ def _parse_stream(raw):
     raw = (raw or "").strip()
     result = {"text": "", "session_id": None, "actual_model": None, "provider": None,
               "models_seen": [], "tokens": None, "cost": None, "usage_reported": False,
-              "cost_reported": False}
+              "cost_reported": False, "events": []}
     if not raw:
         return result
     events = []
@@ -189,6 +266,7 @@ def _parse_stream(raw):
         result["tokens"] = tokens
     if result["cost_reported"]:
         result["cost"] = cost
+    result["events"] = events
     return result
 
 
@@ -198,13 +276,30 @@ def _extract_text(raw):
     return _parse_stream(raw)["text"]
 
 
-def run(prompt, *, model, tools="", timeout, log=print, on_start=None):
+def _check_cancelled(cancel):
+    if cancel is None:
+        cancellation.check()
+        return
+    if hasattr(cancel, "is_set"):
+        cancelled = cancel.is_set()
+    elif callable(cancel):
+        cancelled = cancel()
+    else:
+        cancelled = False
+    if cancelled:
+        raise RuntimeError("Run cancelled")
+
+
+def run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout, log=print, on_start=None):
     """One fresh, archived session running the configured model with no tools.
-    Returns text/session/context metadata plus actual event-reported usage fields.
+    Returns text/session/context metadata, parsed stream events, the raw provider
+    output, and actual event-reported usage fields. `lesson_files` is accepted for
+    interface compatibility (lesson content is already embedded in `prompt`).
     `tools` is accepted for interface compatibility but ignored: tool-free always.
+    `cancel`, when given, is an event with `is_set()` or a zero-argument callable.
     `on_start`, when given, is called once the provider process is launched."""
     global _requests
-    cmd = ["opencode", "run", "--model", model, "--agent", "studyforge",
+    cmd = [_executable(), "run", "--model", model, "--agent", "studyforge",
            "--title", SESSION_TITLE, "--archived", "--format", "json"]
     env = {**os.environ, "NO_COLOR": "1", "OPENCODE_PRINT_LOGS": "0"}
     started = time.monotonic()
@@ -219,7 +314,7 @@ def run(prompt, *, model, tools="", timeout, log=print, on_start=None):
             deadline = time.monotonic() + timeout
             pending = prompt
             while True:
-                cancellation.check()
+                _check_cancelled(cancel)
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise subprocess.TimeoutExpired(cmd, timeout)
@@ -256,4 +351,5 @@ def run(prompt, *, model, tools="", timeout, log=print, on_start=None):
             "usage_reported": parsed["usage_reported"],
             "cost_reported": parsed["cost_reported"],
             "auxiliary_requests": None,
+            "events": parsed["events"], "raw_response": out,
             "elapsed_s": round(time.monotonic() - started, 3)}
