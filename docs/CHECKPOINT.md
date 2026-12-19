@@ -2,23 +2,23 @@
 
 ## Current state
 
-- Headless backend writes version 2 `blocks.json`; version 1 remains readable. Prompt v17 and scene contract v2 (entity-only provenance, legacy v1 accepted) are in place with deterministic validation, placeholder degradation and recorded offline fixtures; backend full suite is 140 tests.
-- Throwaway Tauri/WebKitGTK SVG scene spike in `spikes/webkitgtk/` is finished and its proposed decision is accepted in `docs/decisions.md`; `docs/BACKLOG.md` records watching viewer memory (~430 MiB RSS). Product code never imports from `spikes/`.
-- Rules updated: `docs/rules/workflow.md` defines autonomous mode, prompt/content-rule evaluation, spikes and commit-message verification records; `docs/rules/frontend.md` carries the flat-grid-to-isometric projection visual language and Fedora WebKit testing path. Historical verification record archived at `docs/archive/contracts-verification-2026-12.md`.
+- Headless backend writes version 2 `blocks.json`; version 1 remains readable. Prompt v17 and scene contract v2 (entity-only provenance, legacy v1 accepted) remain in place with deterministic validation, placeholder degradation and recorded offline fixtures.
+- CLI adapter interface and detection are in place (`backends/base.py`, `backends/__init__.py`, `backends/opencode.py`): registry detection, validated explicit adapter/model selection with no fallback, doctor integration and `docs/adapters.md` feasibility findings (Claude Code supported with limits; Codex CLI not supported). Backend full suite is 150 offline tests.
+- Accepted Tauri/WebKitGTK SVG scene spike and recorded viewer memory (~430 MiB RSS) remain in `docs/decisions.md`/`docs/BACKLOG.md`; historical verification record archived at `docs/archive/contracts-verification-2026-12.md`.
 
 ## Last verified commit and result
 
-- `0c4c140` (with `d207d21`, `a57975b`) — final isometric spike round: independent review PASS, projected geometry zero edge crossings/tile intersections, collision-free labels within 55 px of own edges, attached arrows, 6 spike tests, `tsc --noEmit`, backend compileall and 140 tests; Tauri median 17 ms / p95 17–18 ms, 2–4 dropped of 240–241 frames, ~453 MiB median RSS.
-- Rules update changes only rules/docs (`docs/rules/workflow.md`, `docs/rules/frontend.md`, `AGENTS.md`, `docs/CHECKPOINT.md`, archived record); compileall and the 140-test backend suite pass; no code, contracts, prompts or `CLAUDE.md` universal rules changed.
+- `80db4fb` (with `7da63eb`) — independent T2 review PASS (round 1 FAIL fixed in `80db4fb`, round 2 PASS): compileall, 150 offline tests (`tests.test_adapters` adds 10 tests for interface conformance, fake-executable detection found/missing/version failure, unknown adapter/model and no fallback), `pipeline.doctor`, and clean staged diffs; no live provider requests.
+- Prior final isometric spike round `0c4c140` (with `d207d21`, `a57975b`) and rules update `3c4f2c3` remain verified.
 
 ## Open blockers
 
-- No implementation blockers. Product follow-ups: choose a Fedora-compatible WebKit CI path (system WebKitGTK/WebDriver or a supported container), bundle a Vietnamese-capable font, set a viewer memory budget, and generalize spike spacing/plane fitting and label/arrow polish in the real viewer.
+- No implementation blockers. Product follow-ups: choose a Fedora-compatible WebKit CI path, bundle a Vietnamese-capable font, set a viewer memory budget, and generalize spike spacing/plane fitting and label/arrow polish in the real viewer.
 
 ## Decisions taken without the maintainer
 
-- None recorded in this session.
+- Renamed the default config key from `[backend].provider` to `[backend].adapter` to match the adapter terminology; legacy `provider` is still read as a fallback. Undo by restoring the old key in `config.toml` and the readers.
 
 ## Next task
 
-- Start the local API + React/Tauri viewer build using the accepted Tauri/SVG direction, carrying over spike layout, routing, projection, shapes and tokens and rewriting them under product rules.
+- Move `## Universal content rules (all subjects)` byte-for-byte from `CLAUDE.md` to `profiles/universal.md`, read it from there with a byte-identical master-prompt test (PROMPT_VERSION stays 17), make `AGENTS.md` the single coding-agent entry file (<=~80 lines), shorten `CLAUDE.md` to a pointer, stop loading it in `opencode.json`, and audit generation isolation for global instructions/config per the queued T2 task.
