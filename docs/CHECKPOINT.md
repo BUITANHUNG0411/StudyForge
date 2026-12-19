@@ -4,16 +4,18 @@
 
 - Headless backend writes version 2 `blocks.json`; version 1 remains readable.
 - Versioned block/scene schemas and the core scene vocabulary schema live in `contracts/`; the coding parent map lives in `profiles/coding.scenes.v1.json` (`writes`→`flows_to`, `invokes`→`uses`, `maps_to`→`flows_to`).
-- Prompt v15 requires a scene for clearly described ordered processes/structures with at least three steps and named participants, includes a short core-only worked example and scene-over-reference precedence, derives summary thresholds from `config.toml`, and enforces caption provenance; entity labels/values and technical tokens keep strict source matching while optional relation labels and captions may use ordinary lesson-language words with AI provenance. Scene drop warnings log every validation error.
-- Explicit `stages.select_profile` selection (coding is the only shipped profile) loads both the Markdown profile and scene vocabulary; stages reject missing profiles, and revalidation reads the recorded `scene_vocabulary` layer, warning only when an older run lacks it.
+- Prompt v16 requires a scene for clearly described ordered processes/structures with at least three steps and named participants, includes a short core-only worked example and scene-over-reference precedence, derives summary thresholds from `config.toml`, and enforces caption provenance; entity labels/values and technical tokens keep strict source matching while optional relation labels and captions may use ordinary lesson-language words with AI provenance. Scene drop warnings log every validation error.
+- Command semantics live in `profiles/coding.rules.v1.json` (command words, silent-on-success commands and gcc-family flags), loaded through `stages.load_profile_rules` by the selected profile; subject-agnostic prompt layers contain no toolchain examples or hardcoded silent command lists.
+- Explicit `stages.select_profile` selection (coding is the only shipped profile) loads the Markdown profile, scene vocabulary and profile rules; stages reject missing artifacts. Revalidation reads the recorded `scene_vocabulary` layer, warning only when an older run lacks it. Terminal validation no longer guesses expected-error prose: missing empty-output state defaults to `unknown`, and `known_empty` is gated by selected-profile silent rules (accepted limitation in `docs/BACKLOG.md`).
+- Evaluation samples under `samples/eval/` (six lessons with one-line expected-outcome notes) pass offline loading and leak checks; no live pass has been run.
 - Invalid visuals become captioned placeholders; missing source ancestors are restored with stable IDs and warnings, in generation and saved-response revalidation.
 - No API, viewer, drawing/layout or shell implementation in this task.
 
 ## Last verified implementation
 
-- `14d103f` — Fix Python 3.11 warning syntax and relation label changes (follows `ca2cc8b`); verified with prompt v15.
-- Compilation, 107 focused tests and all 126 offline tests passed (121 before).
-- Fresh independent review: PASS on `14d103f` after FAIL findings on `ca2cc8b` were fixed; reproduced full suite, both fixes, recorded-scene validation and all-error drop logging.
+- `512ded7` — Add subject-agnostic evaluation set and note coverage (final of four commits `6ca8f9d`, `5736012`, `9b1558a`, `512ded7`); verified with prompt v16.
+- Compilation, 113 focused tests and all 132 offline tests passed (127 before).
+- Fresh independent review: PASS on `512ded7`, reproducing profile-rule threading, prompt v16 size/term checks, removed prose regexes, behavior-change counts, eval coverage/leak checks and risk record.
 - Details, prompt sizes and review evidence: `docs/contracts-verification.md`.
 
 ## Latest live prompt-v15 check
@@ -29,6 +31,7 @@
 
 ## Next task / open blockers
 
-- No remaining scene-rule alignment implementation blocker; the live prompt-v15 GPIO check kept its scene.
-- Broader multi-subject live quality and provider billing acceptance remain unverified; no further live runs are proposed without approval.
+- No remaining generality-fix implementation blocker. One live pass over `samples/eval/` is proposed for explicit user approval as six separate per-lesson commands (expected 6 requests total, not folder mode); none has been run.
+- Accepted limitation: expected-error terminal prose is no longer inferred; `samples/eval/03-git-linux.md` includes an expected-error `cp` command to watch for wrong `known_empty` labels (`docs/BACKLOG.md`).
+- Broader multi-subject live quality and provider billing acceptance remain unverified.
 - WebKitGTK spike, API and viewer work remain separate tasks.

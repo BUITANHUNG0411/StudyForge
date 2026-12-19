@@ -311,9 +311,9 @@ def is_non_linux_terminal(block):
 def sanitize_blocks(blocks, source_texts=None, profile_rules=None):
     """Deterministic normalization with no extra AI request: drop placeholder-only
     lines from AI terminal outputs (or mark output unknown when nothing real remains),
-    drop non-Linux OS variants when a Linux variant exists, and normalize empty
-    terminal output states (known_empty only for silent commands whose surrounding
-    source context expects success)."""
+    drop non-Linux OS variants when a Linux variant exists, default missing empty
+    output state to unknown, and keep known_empty only for commands matching the
+    selected profile's silent-on-success rules with source provenance."""
     if not isinstance(blocks, list):
         return blocks
     terminals = [b for b in blocks if isinstance(b, dict) and b.get("type") == "terminal"]

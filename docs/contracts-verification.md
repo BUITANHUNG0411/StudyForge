@@ -222,6 +222,60 @@ The raw response is committed as `tests/fixtures/vi_gpio_v15_live/attempt0.raw.t
 with a regression test verifying validation keeps the scene. Full offline suite
 passed 127 tests.
 
+### Generality fixes and evaluation set (`6ca8f9d`, `5736012`, `9b1558a`, `512ded7`)
+
+Baseline on `6573e2b` was 127 passing offline tests. Compilation and the
+focused modules passed 113 tests; the full offline suite passed 132 tests
+(`Ran 132 tests ... OK`). The four commits are: profile rules data and
+threading (`6ca8f9d`), subject-agnostic prompt cleanup with generality test and
+prompt v16 (`5736012`), general profile-driven silent-on-success rule replacing
+prose/regex guessing (`9b1558a`), and the evaluation set with tests
+(`512ded7`). Prompt version is 16; master size changed from 26,394 characters
+(~6,599 estimated tokens at ceil(chars/4)) at v15 to 26,431 (~6,608 tokens) at
+v16 (+37 characters, +9 estimated tokens), with the 3,496-character scene
+section unchanged. The toolchain silent-on-success example now appears only in
+`profiles/coding.md`.
+
+Command semantics live in `profiles/coding.rules.v1.json` (command words,
+scene command words, silent-on-success executables and gcc-family flags),
+loaded through `stages.load_profile_rules` and threaded explicitly through
+generation, recorded-profile revalidation, validation and scenes; a test-only
+`tests/fixtures/profiles/science.rules.v1.json` covers the second profile.
+Subject-agnostic prompt layers (`TEACHING_PREAMBLE`, `editorial_guidance`,
+`CLAUDE.md` universal rules, `SCHEMA_TEXT`) contain none of the banned
+subject-specific terms checked by `tests/test_generality.py`.
+
+`pipeline/schema.py` no longer contains `_FAILURE_CONTEXT`,
+`_context_expects_failure`, hardcoded silent command lists or gcc flags.
+Missing empty-output state defaults to `unknown`; explicit `known_empty` is kept
+only for selected-profile silent-on-success commands with source provenance.
+Existing assertion changes: V7 `c_to_elf_v7_live` output states are now
+`known_empty 10 / unknown 35` (previously 9/36), and the recovered `c_to_elf`
+fixture is now `known_empty 0 / unknown 36` (previously 9/27); the validation
+negative-test unit test now exercises profile silent rules and a
+non-coding profile. The accepted limitation that expected-error prose is no
+longer inferred is documented in `docs/BACKLOG.md` under Known limitations, and
+the evaluation set includes an expected-error command lesson.
+
+`tests/test_eval_samples.py` covers six self-written lessons under
+`samples/eval/` (3 English, 3 Vietnamese; pure theory, Python/web, Git/Linux
+commands including an expected-error `cp`, Vietnamese maths ordered process
+expecting a scene, a very short note expecting no scene, and a long lab
+expecting a scene and qualifying-chapter summaries). `samples/eval/NOTES.txt`
+records each lesson's expected scene/summary outcome without being treated as a
+Markdown lesson by folder discovery, and each lesson passes `stages.stage1`
+plus the master-prompt leak check offline. A later approved live pass runs each
+lesson as a separate command, expecting 6 generation requests total (one per
+lesson; folder mode is not used).
+
+A fresh independent review returned PASS on exact final commit
+`512ded728a0c435480b98afa6bf76380fb9f27e4`, independently reproducing
+compilation, 113 focused tests, 132 full tests, profile-rule threading, prompt
+v16 size and banned-term checks, removed prose regexes, behavior-change counts,
+evaluation coverage/leak checks, and the risk record. Follow-up comments fixed
+the stale `sanitize_blocks` docstring and the `validate_response` signature
+wording in `docs/flow.md`. No live provider request or push was performed.
+
 ## Remaining acceptance
 
 Offline checks verify deterministic contracts, source matching and failure

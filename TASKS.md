@@ -2,6 +2,7 @@
 
 | Task | Status |
 |---|---|
+| Generality fixes: profile-owned command rules, toolchain-free subject-agnostic prompt v16, profile-driven silent-on-success rule replacing prose regexes, generality test and six-lesson evaluation set | DONE — independent review PASS at `512ded7` |
 | Scene validator alignment with explanation rules: entity facts and technical tokens strict, optional relation labels and captions explanatory, all drop errors logged, recorded GPIO scene fixture and prompt v15 clarification | DONE — independent review PASS at `14d103f` |
 | Prompt v14 fixes from live runs: positive scene trigger and worked example, scene-over-reference precedence, config-derived summary guidance, caption provenance and cost-unknown regression test | DONE — independent review PASS at `326cb83` |
 | Explicit subject profile selection, recorded-profile revalidation, coding parent remapping and prompt v13 | DONE — independent review PASS at `27794e7` |
@@ -13,6 +14,7 @@
 
 ## Done
 
+- Generality fixes and evaluation set: profile rules JSON/threading, toolchain-free subject-agnostic layers and prompt v16, profile-driven silent-on-success rule, expected-error risk in BACKLOG, six eval lessons with notes/leak tests — `6ca8f9d` through `512ded7`; independent review PASS on `512ded7`, 132 offline tests.
 - Live prompt-v15 GPIO check: scene kept, raw response recorded as `tests/fixtures/vi_gpio_v15_live/attempt0.raw.txt` with validation regression test — 127 offline tests.
 - Scene explanation/fact validator split, all-error drop logging, recorded GPIO v14 scene fixture and prompt v15 — `ca2cc8b`, review fixes `14d103f`; independent review PASS on `14d103f`, 126 offline tests.
 - Prompt v14 scene trigger, worked example, reference precedence, config-derived summary thresholds, caption provenance and cost-unknown test — `326cb83`; independent review PASS on `326cb83`, 121 offline tests.
