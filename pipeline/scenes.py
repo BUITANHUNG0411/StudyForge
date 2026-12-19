@@ -7,7 +7,16 @@ from pipeline import contracts, schema, visuals
 # A complete token includes signs/paths/flags and decimal/hex values. Boundaries
 # prevent accepting r1 inside r10 or 0x04 inside 0x0400. No expression is evaluated.
 TOKEN = re.compile(r'[\w./$#:+-]+', re.UNICODE)
-_COMMAND_WORDS = schema._CLI_COMMANDS | {'stepi', 'continue', 'load', 'thbreak', 'watch', 'monitor', 'print', 'info'}
+
+
+def _command_words(profile_rules):
+    words = set()
+    if isinstance(profile_rules, dict):
+        for key in ("command_words", "scene_command_words"):
+            values = profile_rules.get(key, [])
+            if isinstance(values, list):
+                words.update(value for value in values if isinstance(value, str) and value)
+    return words
 
 
 def normalized(text: str) -> str:
@@ -25,7 +34,7 @@ def appears(value: str, sources: tuple[str, ...]) -> bool:
     return any(re.search(left + re.escape(value) + right, source) for source in sources)
 
 
-def _is_technical_token(token: str) -> bool:
+def _is_technical_token(token: str, command_words=()) -> bool:
     """Technical tokens anywhere in a scene must come from the lesson source;
     ordinary prose words in the lesson language may be explanations."""
     if not token:
@@ -36,19 +45,19 @@ def _is_technical_token(token: str) -> bool:
         return True
     if re.search(r'[a-z][A-Z]|[A-Z][A-Z]', token):
         return True
-    return token in _COMMAND_WORDS
+    return token in command_words
 
 
-def missing_technical_tokens(text: str, sources: tuple[str, ...]) -> list[str]:
+def missing_technical_tokens(text: str, sources: tuple[str, ...], command_words=()) -> list[str]:
     missing = []
     for raw_token in TOKEN.findall(normalized(text)):
         token = raw_token.rstrip('.:')
-        if _is_technical_token(token) and not appears(token, sources) and token not in missing:
+        if _is_technical_token(token, command_words) and not appears(token, sources) and token not in missing:
             missing.append(token)
     return missing
 
 
-def caption_errors(text: str, provenance: str, sources: tuple[str, ...]) -> list[str]:
+def caption_errors(text: str, provenance: str, sources: tuple[str, ...], command_words=()) -> list[str]:
     if not visuals.plain_text(text):
         return ['caption markup/control characters rejected']
     exact = schema.exact_source_sentence(text, sources)
@@ -57,17 +66,17 @@ def caption_errors(text: str, provenance: str, sources: tuple[str, ...]) -> list
     if exact:
         return []
     errors = [f'caption token absent from source: {token}'
-              for token in missing_technical_tokens(text, sources)]
+              for token in missing_technical_tokens(text, sources, command_words)]
     # Commands belong in source-exact labels/values. Do not allow a newly composed
     # command in prose even when its individual tokens occur elsewhere in source.
-    if any(word in _COMMAND_WORDS or word.startswith('-') or '/' in word
+    if any(word in command_words or word.startswith('-') or '/' in word
            for word in TOKEN.findall(normalized(text))):
         errors.append('command-like caption must be verbatim from source')
     return errors
 
 
 def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurrence: int = 0,
-             profile: dict | None = None) -> list[str]:
+             profile: dict | None = None, profile_rules: dict | None = None) -> list[str]:
     """Return rejection reasons; callers drop failures, never repair scene meaning."""
     if contracts.errors(scene, 'scene.v1.schema.json'):
         return ['scene schema rejected']
@@ -84,10 +93,11 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
     if len(scene['steps']) > limits['max_steps_per_scene']:
         return ['steps per scene limit exceeded']
     sources = tuple(normalized(s) for s in source_texts.values())
+    command_words = _command_words(profile_rules)
     profile_entities, profile_relations = contracts.profile_vocabulary(profile or {
         'schema_version': 1, 'profile': 'generic', 'entity_kinds': {}, 'relation_kinds': {}})
     entities, relations, ids = {}, {}, set()
-    errors = caption_errors(scene['caption'], scene['provenance'], sources)
+    errors = caption_errors(scene['caption'], scene['provenance'], sources, command_words)
     if len(scene['caption']) > limits['max_caption_length']:
         errors.append('caption length limit exceeded')
     for collection, target, allowed in (
@@ -115,7 +125,7 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
                     if not visuals.plain_text(label):
                         errors.append('relation label markup/control characters rejected')
                     errors.extend(f'relation label token absent from source: {token}'
-                                  for token in missing_technical_tokens(label, sources))
+                                  for token in missing_technical_tokens(label, sources, command_words))
     for relation in relations.values():
         if relation['from'] not in entities or relation['to'] not in entities:
             errors.append('relation endpoint is not a declared entity')
@@ -124,7 +134,7 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
     active = set()
     generated = False
     for step in scene['steps']:
-        errors += caption_errors(step['caption'], step['provenance'], sources)
+        errors += caption_errors(step['caption'], step['provenance'], sources, command_words)
         if step['provenance'] == 'source':
             errors.append('restructured step requires AI provenance')
         generated |= step['provenance'] == 'ai-generated'
@@ -165,7 +175,7 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
                             if not visuals.plain_text(action[key]):
                                 errors.append('relation label markup/control characters rejected')
                             errors.extend(f'relation label token absent from source: {token}'
-                                          for token in missing_technical_tokens(action[key], sources))
+                                          for token in missing_technical_tokens(action[key], sources, command_words))
                         elif not visuals.plain_text(action[key]) or not appears(action[key], sources):
                             errors.append(f'changed {key} absent from source or contains markup')
     generated |= any(item['provenance'] == 'ai-generated' for item in scene['entities'] + scene['relations'])

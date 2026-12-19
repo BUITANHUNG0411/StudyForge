@@ -68,7 +68,7 @@ class FixtureStepEvents(unittest.TestCase):
         expected, errors, _, _ = stages.validate_response(
             (fixture / "attempt0.raw.txt").read_text(encoding="utf-8"),
             lesson.sources[md_name], fixture / "lesson", lesson.sources, cfg,
-            scene_profile=stages.load_scene_profile("coding"))
+            scene_profile=stages.load_scene_profile("coding"), profile_rules=stages.load_profile_rules("coding"))
         self.assertEqual(errors, [])
         self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": expected})
 

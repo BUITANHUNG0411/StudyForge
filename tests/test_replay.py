@@ -7,6 +7,8 @@ from pathlib import Path
 
 from pipeline import inputs, run, schema, stages
 
+CODING_RULES = stages.load_profile_rules("coding")
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "c_to_elf"
 
@@ -43,7 +45,7 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(len(parsed), 176)
         self.assertTrue(any(schema.is_non_linux_terminal(b) for b in parsed
                             if b.get("type") == "terminal" and b.get("id") == "b005"))
-        blocks = schema.sanitize_blocks(parsed, self.lesson.sources)
+        blocks = schema.sanitize_blocks(parsed, self.lesson.sources, CODING_RULES)
         blocks, _warnings = schema.normalize_lesson_blocks(
             blocks, self.lesson.sources[self.lesson.path.name], self.lesson.sources)
         # Deterministic fixes: 1 non-Linux variant dropped; 8 source parents restored; placeholder-only lines removed.
@@ -59,13 +61,13 @@ class ReplayCToElf(unittest.TestCase):
         unknown = [b for b in blocks if b.get("type") == "terminal" and b.get("output_state") == "unknown"]
         self.assertEqual(len(known_empty), 9)
         self.assertEqual(len(unknown), 27)
-        self.assertTrue(all(schema.is_silent_on_success(b["input"]) for b in known_empty))
+        self.assertTrue(all(schema.is_silent_on_success(b["input"], CODING_RULES) for b in known_empty))
         self.assertTrue(any("pwd" in b["input"] for b in unknown))
         by_id = {b["id"]: b for b in blocks}
         self.assertEqual(by_id["b139"].get("output_state"), "unknown")
         self.assertEqual(by_id["b149"].get("output_state"), "unknown")
         self.assertEqual(by_id["b151"].get("output_state"), "unknown")
-        self.assertEqual(schema.validate(blocks, FIXTURE / "lesson", self.lesson.sources), [])
+        self.assertEqual(schema.validate(blocks, FIXTURE / "lesson", self.lesson.sources, profile_rules=CODING_RULES), [])
         self.assertEqual(schema.check_heading_order(blocks, self.lesson.sources[self.lesson.path.name]), [])
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory).resolve()
@@ -78,7 +80,7 @@ class ReplayCToElf(unittest.TestCase):
             for original, written in zip(blocks, saved, strict=True):
                 if original["type"] == "code":
                     self.assertEqual(written["text"], original["text"])
-            self.assertEqual(schema.validate(saved, FIXTURE / "lesson", self.lesson.sources), [])
+            self.assertEqual(schema.validate(saved, FIXTURE / "lesson", self.lesson.sources, profile_rules=CODING_RULES), [])
             self.assertEqual(schema.check_heading_order(saved, self.lesson.sources[self.lesson.path.name]), [])
 
 
@@ -95,9 +97,9 @@ class ReplayV7LiveFixture(unittest.TestCase):
         blocks = schema.parse_blocks(raw)
         self.assertEqual(len(blocks), 302)
         md = self.lesson.sources[self.lesson.path.name]
-        blocks = schema.sanitize_blocks(blocks, self.lesson.sources)
+        blocks = schema.sanitize_blocks(blocks, self.lesson.sources, CODING_RULES)
         blocks, warnings = schema.normalize_lesson_blocks(blocks, md, self.lesson.sources)
-        self.assertEqual(schema.validate(blocks, self.fixture / "lesson", self.lesson.sources), [])
+        self.assertEqual(schema.validate(blocks, self.fixture / "lesson", self.lesson.sources, profile_rules=CODING_RULES), [])
         self.assertEqual(schema.check_heading_order(blocks, md), [])
         self.assertEqual(len(blocks), 302)  # all 9 source URLs already present; no summary notes in v7
         # Live v7 dangling lead-ins are caught deterministically (5.2 b50 and A.3 b114).
@@ -122,7 +124,7 @@ class ReplayV9StartupFixture(unittest.TestCase):
         blocks = schema.parse_blocks(raw)
         self.assertEqual(len(blocks), 198)
         md = self.lesson.sources[self.lesson.path.name]
-        blocks = schema.sanitize_blocks(blocks, self.lesson.sources)
+        blocks = schema.sanitize_blocks(blocks, self.lesson.sources, CODING_RULES)
         flow = self.cfg["flow"]
         blocks, warnings = schema.normalize_lesson_blocks(
             blocks, md, self.lesson.sources,
@@ -133,7 +135,7 @@ class ReplayV9StartupFixture(unittest.TestCase):
         self.assertEqual(len(warnings), 4)
         language_warnings = []
         errs = schema.validate(blocks, self.fixture / "lesson", self.lesson.sources,
-                               warnings=language_warnings)
+                               warnings=language_warnings, profile_rules=CODING_RULES)
         self.assertEqual(errs, [])
         self.assertEqual(schema.check_heading_order(blocks, md), [])
         self.assertTrue(any("'b46'" in w and "language check skipped" in w for w in language_warnings))
@@ -151,7 +153,7 @@ class ReplayV8ViGpioFixture(unittest.TestCase):
         blocks = schema.parse_blocks(raw)
         self.assertEqual(len(blocks), 22)
         md = self.lesson.sources[self.lesson.path.name]
-        blocks = schema.sanitize_blocks(blocks, self.lesson.sources)
+        blocks = schema.sanitize_blocks(blocks, self.lesson.sources, CODING_RULES)
         flow = self.cfg["flow"]
         blocks, warnings = schema.normalize_lesson_blocks(
             blocks, md, self.lesson.sources,
@@ -172,7 +174,7 @@ class ReplayV8ViGpioFixture(unittest.TestCase):
         self.assertTrue(all("dropped" in w for w in summary_warnings))
         self.assertTrue(any("sum-chaychuongtrinh" in w and "3-5 bullets" in w for w in warnings))
         self.assertTrue(any("sum-khainiem" in w and "source words" in w for w in warnings))
-        self.assertEqual(schema.validate(blocks, self.fixture / "lesson", self.lesson.sources), [])
+        self.assertEqual(schema.validate(blocks, self.fixture / "lesson", self.lesson.sources, profile_rules=CODING_RULES), [])
         self.assertEqual(schema.check_heading_order(blocks, md), [])
         self.assertEqual(len(stages.source_outline(md)), 7)
 

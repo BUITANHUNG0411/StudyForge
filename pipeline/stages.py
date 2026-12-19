@@ -52,6 +52,35 @@ def load_scene_profile(name):
     return data
 
 
+def load_profile_rules(name):
+    data = json.loads(_profile_path(name, ".rules.v1.json").read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or set(data) != {
+            "schema_version", "profile", "command_words", "scene_command_words", "silent_on_success"}:
+        raise ValueError(f"invalid profile rules for {name!r}")
+    if data.get("schema_version") != 1 or data.get("profile") != name:
+        raise ValueError(f"profile rules for {name!r} must declare schema_version 1 and profile {name!r}")
+
+    def string_list(value, field):
+        if not isinstance(value, list) or any(not isinstance(item, str) or not item for item in value):
+            raise ValueError(f"profile rules field {field} must be a list of non-empty strings")
+        return value
+
+    string_list(data["command_words"], "command_words")
+    string_list(data["scene_command_words"], "scene_command_words")
+    silent = data["silent_on_success"]
+    if not isinstance(silent, dict) or set(silent) != {"executables", "with_any_flag"}:
+        raise ValueError("profile rules field silent_on_success must have executables and with_any_flag")
+    string_list(silent["executables"], "silent_on_success.executables")
+    flags = silent["with_any_flag"]
+    if not isinstance(flags, dict):
+        raise ValueError("profile rules field silent_on_success.with_any_flag must be an object")
+    for executable, names in flags.items():
+        if not isinstance(executable, str) or not executable:
+            raise ValueError("profile rules with_any_flag keys must be non-empty strings")
+        string_list(names, f"silent_on_success.with_any_flag.{executable}")
+    return data
+
+
 def _require_scene_profile(scene_profile):
     if scene_profile is None:
         raise ValueError("scene vocabulary profile is required")
@@ -59,6 +88,15 @@ def _require_scene_profile(scene_profile):
             or not scene_profile["profile"].strip():
         raise ValueError("scene vocabulary profile must be an object naming its profile")
     return scene_profile
+
+
+def _require_profile_rules(profile_rules):
+    if profile_rules is None:
+        raise ValueError("profile rules are required")
+    if not isinstance(profile_rules, dict) or not isinstance(profile_rules.get("profile"), str) \
+            or not profile_rules["profile"].strip():
+        raise ValueError("profile rules must be an object naming its profile")
+    return profile_rules
 
 # Layer 0 framing. Instructions only; carries no lesson content. The teaching
 # objective, the untrusted-data rule, and the anti-fabrication rule live here; the
@@ -273,16 +311,18 @@ def effective_config(overrides: dict) -> dict:
     return cfg
 
 
-def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_out=None, scene_profile=None):
+def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_out=None, scene_profile=None,
+                      profile_rules=None):
     """Shared deterministic post-response work: parse, sanitize, normalize and
     validate one model response. Returns (blocks, errors, warnings, facts)."""
     scene_profile = _require_scene_profile(scene_profile)
+    profile_rules = _require_profile_rules(profile_rules)
     warnings = []
     before_summaries = 0
     try:
         document = schema.parse_document(text)
         blocks = document["blocks"]
-        blocks = schema.sanitize_blocks(blocks, source_texts)
+        blocks = schema.sanitize_blocks(blocks, source_texts, profile_rules)
         before_summaries = sum(1 for b in blocks if isinstance(b, dict)
                                and b.get("type") == "note" and b.get("role") == "summary")
         effective_cfg = effective_config(cfg)
@@ -296,11 +336,12 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
             clean_scenes, scene_warnings = visuals.degrade_scenes(
                 document["scenes"], blocks, md_text,
                 validate=lambda scene, index: scenes.validate(scene, source_texts, effective_cfg["scene"], occurrence=index,
-                                                              profile=scene_profile))
+                                                              profile=scene_profile, profile_rules=profile_rules))
             document = dict(document, scenes=clean_scenes)
             warnings += scene_warnings
         language_warnings = []
-        errors = schema.validate(blocks, lesson_dir, source_texts, warnings=language_warnings) \
+        errors = schema.validate(blocks, lesson_dir, source_texts, warnings=language_warnings,
+                                 profile_rules=profile_rules) \
             + schema.check_heading_order(blocks, md_text)
         document = dict(document, blocks=blocks)
         errors += contracts.document_errors(document)
@@ -328,7 +369,7 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
     return blocks, errors, warnings, facts
 
 
-def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None, on_step=None, scene_profile=None):
+def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1_session, out_dir, log, rounds=0, *, on_round=None, state=None, on_step=None, scene_profile=None, profile_rules=None):
     """One generation request by default (rounds=0). Fix rounds are live-provider
     retries and run only when explicitly requested (config `flow.review_rounds`).
     When `state` is provided, request results and validation errors are recorded
@@ -336,6 +377,7 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
     `on_step`, when provided, receives start/update/finish calls for the
     generate and validate steps."""
     scene_profile = _require_scene_profile(scene_profile)
+    profile_rules = _require_profile_rules(profile_rules)
     import json
     model = cfg.get("backend", {}).get("model")
     base = stage2_message(master, json.dumps(source_texts, ensure_ascii=False), manifest)
@@ -366,7 +408,7 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
         document = {}
         blocks, errs, warnings, validate_facts = validate_response(
             r["text"], md_text, lesson_dir, source_texts, cfg, document_out=document,
-            scene_profile=scene_profile)
+            scene_profile=scene_profile, profile_rules=profile_rules)
         for warning in warnings:
             log("WARNING: " + warning)
         if state is not None:

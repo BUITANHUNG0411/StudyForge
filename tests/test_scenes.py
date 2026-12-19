@@ -5,6 +5,8 @@ import unittest
 
 from pipeline import contracts, scenes, schema, stages
 
+CODING_RULES = stages.load_profile_rules('coding')
+
 FIXTURE = Path(__file__).parent / 'fixtures/scenes'
 SOURCE = (FIXTURE / 'lesson.md').read_text(encoding='utf-8')
 
@@ -16,13 +18,14 @@ class SceneValidation(unittest.TestCase):
 
     def errors(self, scene=None, limits=None):
         return scenes.validate(scene or self.scene, {'lesson.md': SOURCE}, limits or self.limits,
-                               profile=stages.load_scene_profile('coding'))
+                               profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
 
     def gate(self, scene, cfg=None, scene_profile=None):
         doc = {'schema_version': 2, 'blocks': [{'id': 'b', 'type': 'theory', 'text': SOURCE, 'provenance': 'source'}], 'scenes': [scene]}
         out = {}
         result = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>', SOURCE, '.', {'lesson.md': SOURCE}, cfg or {}, document_out=out,
-                                          scene_profile=scene_profile or stages.load_scene_profile('coding'))
+                                          scene_profile=scene_profile or stages.load_scene_profile('coding'),
+                                          profile_rules=CODING_RULES)
         self.assertEqual(result[1], [])
         return out, result[2]
 
@@ -131,10 +134,10 @@ class SceneValidation(unittest.TestCase):
         profile = stages.load_scene_profile('coding')
         self.assertEqual(scenes.validate(self.scene, {'lesson.md': SOURCE}, self.limits,
                                         occurrence=self.limits['max_scenes_per_lesson'] - 1,
-                                        profile=profile), [])
+                                        profile=profile, profile_rules=CODING_RULES), [])
         self.assertTrue(scenes.validate(self.scene, {'lesson.md': SOURCE}, self.limits,
                                        occurrence=self.limits['max_scenes_per_lesson'],
-                                       profile=profile))
+                                       profile=profile, profile_rules=CODING_RULES))
 
     def test_scene_count_degrades_excess_and_noncanonical_placeholders(self):
         second = copy.deepcopy(self.scene); second['id'] = 'second'
@@ -143,7 +146,7 @@ class SceneValidation(unittest.TestCase):
         out = {}
         _, errors, warnings, _ = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>',
             SOURCE, '.', {'lesson.md': SOURCE}, {'scene': {'max_scenes_per_lesson': 1}}, document_out=out,
-            scene_profile=stages.load_scene_profile('coding'))
+            scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         self.assertEqual([s['kind'] for s in out['scenes']], ['scene', 'placeholder'])
         self.assertTrue(any('scenes per lesson limit exceeded' in w for w in warnings))
@@ -152,7 +155,7 @@ class SceneValidation(unittest.TestCase):
         out = {}
         _, errors, _, _ = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>',
             SOURCE, '.', {'lesson.md': SOURCE}, {'scene': {'max_scenes_per_lesson': 1}}, document_out=out,
-            scene_profile=stages.load_scene_profile('coding'))
+            scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         self.assertEqual([s['kind'] for s in out['scenes']], ['placeholder', 'scene'])
         fake = dict(out['scenes'][0], caption='Invented 99999')
@@ -211,7 +214,7 @@ class SceneValidation(unittest.TestCase):
         invalid = copy.deepcopy(profile); invalid.pop('profile')
         self.assertTrue(contracts.errors(invalid, 'scene-vocabulary.v1.schema.json', 'profile_vocabulary'))
         generic = {'schema_version': 1, 'profile': 'generic', 'entity_kinds': {}, 'relation_kinds': {}}
-        self.assertEqual(scenes.validate(core_scene, {'lesson.md': SOURCE}, self.limits, profile=generic), [])
+        self.assertEqual(scenes.validate(core_scene, {'lesson.md': SOURCE}, self.limits, profile=generic, profile_rules=CODING_RULES), [])
         out, warnings = self.gate(core_scene, scene_profile=generic)
         self.assertEqual(out['scenes'][0], core_scene)
         self.assertEqual(warnings, [])
@@ -225,7 +228,7 @@ class SceneValidation(unittest.TestCase):
         self.assertNotIn('file:item', master)
         register_scene = copy.deepcopy(self.scene)
         self.assertEqual(self.errors(register_scene), [])
-        self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic))
+        self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic, profile_rules=CODING_RULES))
 
     def test_prompt_v15_contract_is_compact_and_deterministic(self):
         self.assertEqual(stages.PROMPT_VERSION, '15')
@@ -288,7 +291,7 @@ class RecordedV14GpioScene(unittest.TestCase):
         out = {}
         blocks, errors, warnings, facts = stages.validate_response(
             raw, self.md, self.lesson_dir, {'lesson.md': self.md}, {}, document_out=out,
-            scene_profile=self.profile)
+            scene_profile=self.profile, profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         return out, warnings
 
@@ -336,7 +339,7 @@ class RecordedV14GpioScene(unittest.TestCase):
                                         for warning in warnings))
                     self.assertTrue(scenes.validate(scene, {'lesson.md': self.md},
                                                     stages.effective_config({})['scene'],
-                                                    profile=self.profile))
+                                                    profile=self.profile, profile_rules=CODING_RULES))
 
     def test_non_verbatim_caption_labelled_source_is_dropped(self):
         doc = copy.deepcopy(self.raw_doc)
@@ -354,7 +357,7 @@ class RecordedV14GpioScene(unittest.TestCase):
         scene['relations'][0]['label'] = 'gọi GPIO99'
         scene['steps'][0]['caption'] = 'Chương trình gọi setup; output ghi vào GPSET0 0x1FF.'
         errors = scenes.validate(scene, {'lesson.md': self.md},
-                                 stages.effective_config({})['scene'], profile=self.profile)
+                                 stages.effective_config({})['scene'], profile=self.profile, profile_rules=CODING_RULES)
         self.assertGreaterEqual(len(errors), 2)
         self.assertTrue(any('relation label token absent from source: GPIO99' in error for error in errors))
         self.assertTrue(any('caption token absent from source: 0x1FF' in error for error in errors))
@@ -373,7 +376,7 @@ class RecordedV15GpioScene(unittest.TestCase):
         out = {}
         blocks, errors, warnings, facts = stages.validate_response(
             raw, md, lesson_dir, {'lesson.md': md}, {}, document_out=out,
-            scene_profile=stages.load_scene_profile('coding'))
+            scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         self.assertEqual([s['kind'] for s in out['scenes']], ['scene'])
         self.assertEqual(out['scenes'][0]['id'], 'scene_gpio_sequence')

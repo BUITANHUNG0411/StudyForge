@@ -397,6 +397,7 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
         log("WARNING: " + warning)
     profile_name = stages.select_profile(lesson)
     scene_profile = stages.load_scene_profile(profile_name)
+    profile_rules = stages.load_profile_rules(profile_name)
     docs = {"universal": section((ROOT / "CLAUDE.md").read_text(), "Universal content rules (all subjects)"),
             "profile": stages.load_profile(profile_name),
             "scene_vocabulary": scene_profile}
@@ -421,7 +422,7 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     blocks, rounds, _last = stages.stage2_and_gate(
         master, md_text, "\n".join(manifest), lesson_dir, sources, cfg, s1["session_id"], out, log,
         rounds=cfg["flow"].get("review_rounds", 0), on_round=lambda n: emit("review_round", attempt=n),
-        state=state, on_step=steps, scene_profile=scene_profile)
+        state=state, on_step=steps, scene_profile=scene_profile, profile_rules=profile_rules)
     if state.get("fix_rounds") is None:
         state["fix_rounds"] = rounds
     blocks_path = _write_validated_blocks(out, log, blocks, document=state["document"])
@@ -556,6 +557,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                     log("WARNING: " + _SCENE_PROFILE_FALLBACK)
                     scene_name = "coding"
                 scene_profile = stages.load_scene_profile(scene_name)
+                profile_rules = stages.load_profile_rules(scene_name)
                 steps.start("prompt")
                 steps.finish("prompt", prompt_version=original_prompt_version,
                              chars=master_chars, layers=list(layers))
@@ -566,7 +568,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 document = {}
                 blocks, errs, warnings, validate_facts = stages.validate_response(
                     raw_text, md_text, lesson_dir, sources, cfg, document_out=document,
-                    scene_profile=scene_profile)
+                    scene_profile=scene_profile, profile_rules=profile_rules)
                 for warning in warnings:
                     log("WARNING: " + warning)
                 state["validation_errors"] = list(errs)

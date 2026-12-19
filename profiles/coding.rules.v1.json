@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "profile": "coding",
+  "command_words": [
+    "awk",
+    "cat",
+    "cd",
+    "chmod",
+    "clang",
+    "cp",
+    "echo",
+    "gcc",
+    "gdb",
+    "git",
+    "grep",
+    "ld",
+    "ls",
+    "make",
+    "mkdir",
+    "mv",
+    "nm",
+    "objcopy",
+    "objdump",
+    "openocd",
+    "pwd",
+    "readelf",
+    "rm",
+    "rmdir",
+    "sed",
+    "sudo"
+  ],
+  "scene_command_words": [
+    "continue",
+    "info",
+    "load",
+    "monitor",
+    "print",
+    "stepi",
+    "thbreak",
+    "watch"
+  ],
+  "silent_on_success": {
+    "executables": [
+      "arm-none-eabi-ld",
+      "arm-none-eabi-objcopy",
+      "cp",
+      "ld",
+      "mkdir",
+      "objcopy"
+    ],
+    "with_any_flag": {
+      "arm-none-eabi-gcc": [
+        "-E",
+        "-S",
+        "-c"
+      ],
+      "gcc": [
+        "-E",
+        "-S",
+        "-c"
+      ]
+    }
+  }
+}

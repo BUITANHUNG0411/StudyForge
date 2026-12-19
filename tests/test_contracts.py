@@ -5,6 +5,8 @@ import unittest
 
 from pipeline import contracts, schema, stages
 
+CODING_RULES = stages.load_profile_rules('coding')
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -40,7 +42,7 @@ class Contracts(unittest.TestCase):
         doc = {'schema_version': 2, 'blocks': [{'id': 'b', 'type': 'theory', 'text': 'file', 'provenance': 'source'}], 'scenes': [scene]}
         out = {}
         _, errors, _, _ = stages.validate_response('<<<BLOCKS'+json.dumps(doc)+'BLOCKS>>>', 'file', '.', {'lesson.md': 'file'}, {}, document_out=out,
-                                  scene_profile=stages.load_scene_profile('coding'))
+                                  scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         self.assertEqual(out, doc)
         for field, value in [('schema_version', 2), ('coordinates', [0, 1]), ('provenance', None)]:
@@ -54,7 +56,7 @@ class Contracts(unittest.TestCase):
         self.assertEqual(contracts.document_errors(doc), [])
         out = {}
         blocks, errors, warnings, _ = stages.validate_response(raw, 'source', '.', {'lesson.md': 'source'}, {}, document_out=out,
-                                         scene_profile=stages.load_scene_profile('coding'))
+                                         scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         self.assertEqual(contracts.document_errors(out), [])
         self.assertNotIn('legacy_note', blocks[0])

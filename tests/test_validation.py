@@ -3,6 +3,8 @@ from pathlib import Path
 from unittest import mock
 from pipeline import schema, stages
 
+CODING_RULES = stages.load_profile_rules('coding')
+
 SRC = {"lesson.md": "# T\n## A\n```python\nx = 1\n    y = 2\n```\n```bash\n$ ls\n```\n"}
 MD = SRC["lesson.md"]
 
@@ -182,23 +184,23 @@ class SanitizeBlocks(unittest.TestCase):
         for command in ("mkdir -p build", "cp a b", "arm-none-eabi-gcc -E a.c -o a.i",
                         "arm-none-eabi-gcc -S a.i -o a.s", "arm-none-eabi-gcc -c a.s -o a.o",
                         "arm-none-eabi-ld -T a.ld a.o -o a.elf", "arm-none-eabi-objcopy -O binary a.elf a.bin"):
-            self.assertTrue(schema.is_silent_on_success(command), command)
+            self.assertTrue(schema.is_silent_on_success(command, CODING_RULES), command)
         for command in ("pwd", "ls -l a", "arm-none-eabi-gcc --version", "nm a.o",
                         "readelf -h a.elf", "objdump -h a.o", "openocd -f a.cfg"):
-            self.assertFalse(schema.is_silent_on_success(command), command)
+            self.assertFalse(schema.is_silent_on_success(command, CODING_RULES), command)
         base = {"id": "k", "type": "terminal", "provenance": "source", "shell": "sh",
                 "input": "mkdir -p build", "output": ""}
         known = dict(base, output_state="known_empty")
-        self.assertEqual(schema.validate([known], Path("."), self.SRC2), [])
+        self.assertEqual(schema.validate([known], Path("."), self.SRC2, profile_rules=CODING_RULES), [])
         bad_known = dict(base, input="pwd", output_state="known_empty")
-        self.assertTrue(any("known_empty" in e for e in schema.validate([bad_known], Path("."), self.SRC2)))
+        self.assertTrue(any("known_empty" in e for e in schema.validate([bad_known], Path("."), self.SRC2, profile_rules=CODING_RULES)))
         unknown = dict(base, input="pwd", output_state="unknown")
-        self.assertEqual(schema.validate([unknown], Path("."), self.SRC2), [])
+        self.assertEqual(schema.validate([unknown], Path("."), self.SRC2, profile_rules=CODING_RULES), [])
         self.assertTrue(any("output_state" in e for e in schema.validate(
-            [dict(base, output="x", output_state="unknown")], Path("."), self.SRC2)))
-        inferred = schema.sanitize_blocks([dict(base)])[0]
+            [dict(base, output="x", output_state="unknown")], Path("."), self.SRC2, profile_rules=CODING_RULES)))
+        inferred = schema.sanitize_blocks([dict(base)], None, CODING_RULES)[0]
         self.assertEqual(inferred["output_state"], "known_empty")
-        inferred_unknown = schema.sanitize_blocks([dict(base, input="pwd")])[0]
+        inferred_unknown = schema.sanitize_blocks([dict(base, input="pwd")], None, CODING_RULES)[0]
         self.assertEqual(inferred_unknown["output_state"], "unknown")
 
     def test_negative_test_context_downgrades_known_empty_to_unknown(self):
@@ -209,12 +211,12 @@ class SanitizeBlocks(unittest.TestCase):
                     "input": "arm-none-eabi-ld -T a.ld a.o -o missing.elf", "output": "",
                     "output_state": "known_empty"}
         following = blk(id="n", text="Linker phải báo undefined reference.")
-        errs = schema.validate([previous, terminal, following], Path("."), src)
+        errs = schema.validate([previous, terminal, following], Path("."), src, profile_rules=CODING_RULES)
         self.assertTrue(any("surrounding context" in e for e in errs))
-        clean = schema.sanitize_blocks([previous, terminal, following], src)
+        clean = schema.sanitize_blocks([previous, terminal, following], src, CODING_RULES)
         self.assertEqual(clean[1]["output_state"], "unknown")
         # Source context alone also downgrades when neighbour prose is absent.
-        source_only = schema.sanitize_blocks([dict(terminal)], src)
+        source_only = schema.sanitize_blocks([dict(terminal)], src, CODING_RULES)
         self.assertEqual(source_only[0]["output_state"], "unknown")
 
     def test_summary_validation_drops_invalid_and_duplicate_with_warnings(self):
@@ -350,7 +352,7 @@ class Retry(unittest.TestCase):
             try:
                 # rounds=3 exercises the optional user-initiated correction loop;
                 # the default (0) is a single request with no live retries.
-                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, rounds=3, scene_profile=stages.load_scene_profile("coding"))
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, rounds=3, scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
             except RuntimeError as e:
                 return calls, str(e)
         return calls, None
@@ -427,7 +429,7 @@ class Review2(unittest.TestCase):
             return {"text": "no blocks %d" % len(seen), "session_id": "s%d" % len(seen), "context_window": 1}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(stages.backend, "run", fake):
             with self.assertRaises(RuntimeError):
-                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, scene_profile=stages.load_scene_profile("coding"))
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
         self.assertTrue(seen and all(t == "" for t in seen))
 
     def test_failure_artifacts_redacted(self):
@@ -435,7 +437,7 @@ class Review2(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(stages.backend, "run",
                 lambda m, **k: {"text": reply, "session_id": "x%d" % len(m), "context_window": 1}):
             with self.assertRaises(RuntimeError) as cm:
-                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, scene_profile=stages.load_scene_profile("coding"))
+                stages.stage2_and_gate("M", MD, "", Path(d), SRC, {"flow": {"stage2_timeout_s": 1}}, "s0", Path(d), print, scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
             self.assertNotIn("sk-abcdefgh12345", str(cm.exception))
             for f in Path(d).iterdir():
                 self.assertNotIn("sk-abcdefgh12345", f.read_text())

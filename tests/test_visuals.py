@@ -10,6 +10,8 @@ from unittest.mock import patch
 from backends import opencode
 from pipeline import contracts, run, stages
 
+CODING_RULES = stages.load_profile_rules('coding')
+
 
 def response(doc):
     return '<<<BLOCKS' + json.dumps(doc) + 'BLOCKS>>>'
@@ -25,7 +27,7 @@ class VisualFailures(unittest.TestCase):
         out = {}
         result = stages.validate_response(response(doc), 'Source text', directory,
                                           {'lesson.md': 'Source text'}, {}, document_out=out,
-                                          scene_profile=stages.load_scene_profile('coding'))
+                                          scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
         return out, result
 
     def test_diagram_rejections_and_block_failures(self):
@@ -96,7 +98,7 @@ class VisualFailures(unittest.TestCase):
             out = {}
             _, errors, warnings, _ = stages.validate_response(
                 response(doc), source, '.', {'lesson.md': source}, {}, document_out=out,
-                scene_profile=stages.load_scene_profile('coding'))
+                scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
             return out, errors, warnings
         out, errors, warnings = check('source', source)
         self.assertEqual(errors, [])

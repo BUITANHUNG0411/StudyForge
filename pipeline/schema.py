@@ -55,11 +55,13 @@ def _verbatim_code(text, source):
 _VI = re.compile("[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]", re.I)
 _LANGUAGE_THRESHOLD = 0.15
 _LANGUAGE_MIN_WORDS = 8
-_CLI_COMMANDS = {
-    "pwd", "ls", "cd", "mkdir", "rmdir", "cp", "mv", "rm", "cat", "echo",
-    "chmod", "grep", "sed", "awk", "gcc", "clang", "make", "ld", "nm",
-    "objcopy", "objdump", "readelf", "gdb", "openocd", "git", "sudo",
-}
+def _rule_words(profile_rules, key):
+    if not isinstance(profile_rules, dict):
+        return set()
+    values = profile_rules.get(key, [])
+    if not isinstance(values, list):
+        return set()
+    return {value.casefold() for value in values if isinstance(value, str) and value}
 _QUOTED = re.compile(r'"([^"\n]{2,})"|“([^”\n]{2,})”|‘([^’\n]{2,})’|(?<!\w)\'([^\'\n]{2,})\'(?!\w)')
 
 
@@ -135,7 +137,7 @@ def _source_technical_tokens(sources):
     return {t.casefold() for t in tokens if re.search(r"[A-Za-z]", t)}
 
 
-def _natural_prose(text, source_flat, tech_tokens):
+def _natural_prose(text, source_flat, tech_tokens, command_words=()):
     """Strip technical/non-prose tokens and measure remaining Vietnamese prose."""
     s = unicodedata.normalize("NFC", str(text))
     s = re.sub(r"```.*?```|~~~.*?~~~", " ", s, flags=re.S)
@@ -155,7 +157,7 @@ def _natural_prose(text, source_flat, tech_tokens):
         t = token.strip(".,;:!?()[]{}\"'“”‘’«»")
         if not t:
             continue
-        if t.casefold() in tech_tokens or t.casefold() in _CLI_COMMANDS:
+        if t.casefold() in tech_tokens or t.casefold() in command_words:
             continue
         if any(ch in t for ch in "/\\_=<>$~{}[]|^@#*&+%`"):
             continue
@@ -173,7 +175,8 @@ def _natural_prose(text, source_flat, tech_tokens):
     return natural, words, vi
 
 
-def _language_context(source_texts):
+def _language_context(source_texts, profile_rules=None):
+    command_words = _rule_words(profile_rules, "command_words")
     sources = [unicodedata.normalize("NFC", str(v)) for v in source_texts.values() if isinstance(v, str)]
     full = "\n".join(sources)
     flat = re.sub(r"\s+", " ", full).strip()
@@ -200,12 +203,12 @@ def _language_context(source_texts):
             for part in re.split(r"(?<=[.!?…])\s+", _plain_for_match(line)):
                 if not part.strip():
                     continue
-                natural, _, _ = _natural_prose(part, flat, tech)
+                natural, _, _ = _natural_prose(part, flat, tech, command_words)
                 wordset = set(re.findall(r"[a-zA-ZÀ-ỹ]+", natural.lower()))
                 if wordset:
                     sentences.append((part, wordset))
     return {"full": full, "flat": flat, "plain": re.sub(r"\s+", " ", " ".join(plain_lines)).strip(),
-            "tech": tech, "sentences": sentences}
+            "tech": tech, "command_words": command_words, "sentences": sentences}
 
 
 def _block_source_span(text, ctx):
@@ -215,7 +218,7 @@ def _block_source_span(text, ctx):
     for candidate in candidates:
         if candidate and (candidate in ctx["flat"] or candidate in ctx["plain"]):
             return candidate
-    block_natural, _, _ = _natural_prose(raw, ctx["flat"], ctx["tech"])
+    block_natural, _, _ = _natural_prose(raw, ctx["flat"], ctx["tech"], ctx.get("command_words", ()))
     block_set = set(re.findall(r"[a-zA-ZÀ-ỹ]+", block_natural.lower()))
     best, best_score = None, 0
     for sentence, wordset in ctx["sentences"]:
@@ -228,7 +231,19 @@ def _block_source_span(text, ctx):
 
 _PLACEHOLDER_TAG = re.compile(r"<[^<>\n]+>")
 _NON_LINUX_CMD = re.compile(r"""(?ix)(?:^|[\s"'])(?:[A-Za-z]:[\\/]|/c/)|%[A-Za-z_][A-Za-z0-9_]*%|\bMSYS2?\b|\b(?:powershell|pwsh|cmd(?:\.exe)?)\b""")
-_SILENT_COMMANDS = {"mkdir", "cp", "ld", "arm-none-eabi-ld", "objcopy", "arm-none-eabi-objcopy"}
+def _silent_rules(profile_rules):
+    silent = profile_rules.get("silent_on_success") if isinstance(profile_rules, dict) else None
+    if not isinstance(silent, dict):
+        return set(), {}
+    executables = {str(item).casefold() for item in silent.get("executables", [])
+                   if isinstance(item, str) and item}
+    flags = {}
+    raw_flags = silent.get("with_any_flag", {})
+    if isinstance(raw_flags, dict):
+        for executable, names in raw_flags.items():
+            if isinstance(executable, str) and executable and isinstance(names, list):
+                flags[executable.casefold()] = {name for name in names if isinstance(name, str) and name}
+    return executables, flags
 _FAILURE_CONTEXT = re.compile(
     r"(?i)(?:dự\s+kiến\s+lỗi|phép\s+thử\s+(?:dự\s+kiến\s+lỗi|âm\s+tính)|dự\s+kiến\s+thất\s+bại|"
     r"cố\s+ý\s+không\s+đủ\s+chỗ|quá\s+nhỏ\s+để\s+xem\s+linker\s+báo\s+lỗi|"
@@ -254,8 +269,9 @@ def _logical_commands(command):
     return logical
 
 
-def is_silent_on_success(command):
-    """True when every logical command is in the known silent-on-success allowlist."""
+def is_silent_on_success(command, profile_rules=None):
+    """True when every logical command matches selected profile silent-on-success rules."""
+    executables, flags = _silent_rules(profile_rules)
     commands = _logical_commands(command)
     if not commands:
         return False
@@ -264,9 +280,9 @@ def is_silent_on_success(command):
         if not parts:
             continue
         exe = parts[0].strip("\"'").rsplit("/", 1)[-1].lower()
-        if exe in _SILENT_COMMANDS:
+        if exe in executables:
             continue
-        if exe in {"gcc", "arm-none-eabi-gcc"} and (set(parts[1:]) & {"-E", "-S", "-c"}):
+        if exe in flags and (set(parts[1:]) & flags[exe]):
             continue
         return False
     return True
@@ -345,7 +361,7 @@ def _context_expects_failure(blocks, index, source_texts=None):
     return any(_FAILURE_CONTEXT.search(unicodedata.normalize("NFC", text)) for text in texts if text)
 
 
-def sanitize_blocks(blocks, source_texts=None):
+def sanitize_blocks(blocks, source_texts=None, profile_rules=None):
     """Deterministic normalization with no extra AI request: drop placeholder-only
     lines from AI terminal outputs (or mark output unknown when nothing real remains),
     drop non-Linux OS variants when a Linux variant exists, and normalize empty
@@ -370,7 +386,7 @@ def sanitize_blocks(blocks, source_texts=None):
             if not str(block.get("output", "")).strip():
                 state = block.get("output_state")
                 known_ok = (block.get("provenance") == "source"
-                            and is_silent_on_success(block.get("input", ""))
+                            and is_silent_on_success(block.get("input", ""), profile_rules)
                             and not _context_expects_failure(blocks, index, source_texts))
                 if state == "known_empty" and not known_ok:
                     block = dict(block, output_state="unknown")
@@ -784,14 +800,14 @@ def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
     return blocks, diagram_warnings + heading_warnings + code_warnings + summary_warnings + url_warnings
 
 
-def validate(blocks, lesson_dir, source_texts, warnings=None):
+def validate(blocks, lesson_dir, source_texts, warnings=None, *, profile_rules=None):
     """Return a list of error strings (empty = valid). source_texts: {filename: text}.
     Optional `warnings` list receives non-fatal language-check warnings."""
     errs, ids = [], set()
     src_all = {k: _norm(v) for k, v in source_texts.items()}
     raw_all = {k: _lines(v) for k, v in source_texts.items()}
     src_vi = any(len(_VI.findall(unicodedata.normalize("NFC", v))) >= 5 for v in source_texts.values())
-    lang_ctx = _language_context(source_texts) if src_vi else None
+    lang_ctx = _language_context(source_texts, profile_rules) if src_vi else None
     terminal_blocks = [b for b in blocks if isinstance(b, dict) and b.get("type") == "terminal"]
     has_linux = any(not is_non_linux_terminal(b) for b in terminal_blocks)
     for i, b in enumerate(blocks):
@@ -821,7 +837,7 @@ def validate(blocks, lesson_dir, source_texts, warnings=None):
                 errs.append(f"{w}: output_state must be 'known_empty' or 'unknown'")
             elif isinstance(b.get("output"), str) and b["output"].strip():
                 errs.append(f"{w}: output_state is only valid when output is empty")
-            elif state == "known_empty" and not is_silent_on_success(b.get("input", "")):
+            elif state == "known_empty" and not is_silent_on_success(b.get("input", ""), profile_rules):
                 errs.append(f"{w}: output_state 'known_empty' requires a silent-on-success command; use 'unknown'")
             elif state == "known_empty" and _context_expects_failure(blocks, i, source_texts):
                 errs.append(f"{w}: output_state 'known_empty' not allowed when surrounding context expects an error/warning")
@@ -841,7 +857,7 @@ def validate(blocks, lesson_dir, source_texts, warnings=None):
                     errs.append(f"{w}: terminal {f} is not verbatim from source but provenance is 'source'")
         if t in ("theory", "note") and src_vi and isinstance(b.get("text"), str) and b["text"].strip():
             text = b["text"]
-            _, words, vi = _natural_prose(text, lang_ctx["flat"], lang_ctx["tech"])
+            _, words, vi = _natural_prose(text, lang_ctx["flat"], lang_ctx["tech"], lang_ctx["command_words"])
             ratio = vi / max(1, words)
             raw_words = len(re.findall(r"[a-zA-ZÀ-ỹ]+", text))
             raw_vi = len(_VI.findall(unicodedata.normalize("NFC", text)))
@@ -850,7 +866,7 @@ def validate(blocks, lesson_dir, source_texts, warnings=None):
                     warnings.append(f"{w}: language check skipped: only {words} natural-language word(s) after excluding technical tokens")
             else:
                 span = _block_source_span(text, lang_ctx)
-                _, span_words, span_vi = _natural_prose(span, lang_ctx["flat"], lang_ctx["tech"])
+                _, span_words, span_vi = _natural_prose(span, lang_ctx["flat"], lang_ctx["tech"], lang_ctx["command_words"])
                 if span_words >= _LANGUAGE_MIN_WORDS and span_vi / max(1, span_words) >= _LANGUAGE_THRESHOLD \
                         and ratio < _LANGUAGE_THRESHOLD:
                     errs.append(f"{w}: text does not keep the lesson language (Vietnamese source); do not translate")

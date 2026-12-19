@@ -13,6 +13,8 @@ from unittest.mock import patch
 
 from pipeline import inputs, run, schema, stages
 
+CODING_RULES = stages.load_profile_rules("coding")
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "startup_v9_live"
 WS_FIXTURE = ROOT / "tests" / "fixtures" / "startup_v9_live_ws"
@@ -184,7 +186,7 @@ class RevalidateTests(unittest.TestCase):
         warning = f"diagram block {original['id']!r}: legacy tikz converted to reference placeholder"
         blocks, errors, warnings, facts = stages.validate_response(
             raw, lesson.sources["lesson.md"], fixture / "lesson", lesson.sources, cfg,
-            scene_profile=stages.load_scene_profile("coding"))
+            scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         self.assertEqual(next(b for b in blocks if b["id"] == original["id"]), expected)
         self.assertIn(warning, warnings)
@@ -209,7 +211,7 @@ class RevalidateTests(unittest.TestCase):
             self.assertIn("WARNING: " + warning,
                           (path.parent / "logs" / "run.log").read_text(encoding="utf-8"))
             self.assertTrue(any(e["kind"] == "warning" and e["message"] == warning for e in events))
-            self.assertEqual(schema.validate(blocks, path.parent / "assets", lesson.sources), [])
+            self.assertEqual(schema.validate(blocks, path.parent / "assets", lesson.sources, profile_rules=CODING_RULES), [])
             self.assertEqual(snapshot(old), before)
         self.assertEqual(snapshot(fixture), before)
 
@@ -245,10 +247,10 @@ class RevalidateTests(unittest.TestCase):
             expected, errors, _, _ = stages.validate_response(
                 (FIXTURE / "attempt0.raw.txt").read_text(encoding="utf-8"),
                 lesson.sources[lesson.path.name], FIXTURE / "lesson", lesson.sources, cfg,
-                scene_profile=stages.load_scene_profile("coding"))
+                scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
             self.assertEqual(errors, [])
             self.assertEqual(blocks, expected)
-            self.assertEqual(schema.validate(blocks, blocks_path.parent / "assets", lesson.sources), [])
+            self.assertEqual(schema.validate(blocks, blocks_path.parent / "assets", lesson.sources, profile_rules=CODING_RULES), [])
             self.assertTrue(any("language check skipped" in warning for warning in summary["warnings"]))
             self.assertTrue(any("could not be verified" in warning for warning in summary["warnings"]))
             self.assertIn("old run has no recorded scene profile; using coding", summary["warnings"])
@@ -265,7 +267,7 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
     def test_validate_response_matches_live_gate(self):
         blocks, errors, warnings, facts = stages.validate_response(
             self.raw, self.md, FIXTURE / "lesson", self.lesson.sources, self.cfg,
-            scene_profile=stages.load_scene_profile("coding"))
+            scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
         self.assertEqual(errors, [])
         self.assertEqual(facts["block_count"], 196)
 
@@ -278,7 +280,7 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
             live_blocks, rounds, _result = stages.stage2_and_gate(
                 "master", self.md, "", FIXTURE / "lesson", self.lesson.sources,
                 self.cfg, "s0", Path(directory), lambda _m: None,
-                scene_profile=stages.load_scene_profile("coding"))
+                scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
         self.assertEqual(rounds, 0)
         self.assertEqual(live_blocks, blocks)
         self.assertTrue(any("language check skipped" in warning for warning in warnings))
@@ -287,7 +289,7 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
         ws_lesson, = inputs.load(WS_FIXTURE / "lesson" / "BAI_04_STARTUP.md", self.cfg["input"])
         raw = (WS_FIXTURE / "attempt0.raw.txt").read_text(encoding="utf-8")
         raw_blocks = schema.parse_blocks(raw)
-        before = schema.validate(raw_blocks, WS_FIXTURE / "lesson", ws_lesson.sources)
+        before = schema.validate(raw_blocks, WS_FIXTURE / "lesson", ws_lesson.sources, profile_rules=CODING_RULES)
         self.assertTrue(any("id='b11'" in error and "code is not verbatim" in error
                             for error in before))
         blocks, warnings = schema.normalize_lesson_blocks(
@@ -297,7 +299,7 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
         source = ws_lesson.sources["BAI_04_STARTUP.md"]
         match = re.search(r"```text\n(Bai_04_Startup/.*?)\n```", source, re.S)
         self.assertEqual(b11["text"], match.group(1))
-        self.assertEqual(schema.validate(blocks, WS_FIXTURE / "lesson", ws_lesson.sources), [])
+        self.assertEqual(schema.validate(blocks, WS_FIXTURE / "lesson", ws_lesson.sources, profile_rules=CODING_RULES), [])
 
     def test_non_whitespace_code_change_still_rejected(self):
         source = {"lesson.md": "```python\n    value = 1\n```"}
@@ -307,12 +309,12 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
         self.assertEqual(blocks[0]["text"], "    value = 2")
         self.assertFalse(any("restored" in warning for warning in warnings))
         self.assertTrue(any("code is not verbatim" in error
-                            for error in schema.validate(blocks, Path("."), source)))
+                            for error in schema.validate(blocks, Path("."), source, profile_rules=CODING_RULES)))
         repaired, warnings = schema.normalize_lesson_blocks(
             [dict(block, text="  value = 1  ")], "```python\n    value = 1\n```", source)
         self.assertEqual(repaired[0]["text"], "    value = 1")
         self.assertIn("code block c1 restored from source (whitespace)", warnings)
-        self.assertEqual(schema.validate(repaired, Path("."), source), [])
+        self.assertEqual(schema.validate(repaired, Path("."), source, profile_rules=CODING_RULES), [])
 
 
 if __name__ == "__main__":

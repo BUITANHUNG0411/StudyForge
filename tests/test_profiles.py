@@ -44,6 +44,7 @@ def science_document():
 class ProfileSelection(unittest.TestCase):
     def setUp(self):
         self.coding = stages.load_scene_profile("coding")
+        self.rules = stages.load_profile_rules("coding")
         self.cfg = stages.effective_config({})
         self.cfg["backend"]["model"] = None
 
@@ -57,7 +58,8 @@ class ProfileSelection(unittest.TestCase):
             stages.stage1("lesson", Path("."), {"lesson.md": "lesson"}, self.cfg,
                           {"universal": "U", "profile": "P"}, lambda *_: None)
         with self.assertRaisesRegex(ValueError, "scene vocabulary profile is required"):
-            stages.validate_response("<<<BLOCKS{}BLOCKS>>>", "lesson", ".", {"lesson.md": "lesson"}, {})
+            stages.validate_response("<<<BLOCKS{}BLOCKS>>>", "lesson", ".", {"lesson.md": "lesson"}, {},
+                                     profile_rules=stages.load_profile_rules("coding"))
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(stages.backend, "run", side_effect=AssertionError("provider called")):
             with self.assertRaisesRegex(ValueError, "scene vocabulary profile is required"):
@@ -67,6 +69,34 @@ class ProfileSelection(unittest.TestCase):
             stages.load_scene_profile("absent")
         with self.assertRaisesRegex(ValueError, "invalid profile name"):
             stages.load_scene_profile("../coding")
+        with self.assertRaisesRegex(ValueError, "profile rules are required"):
+            stages.validate_response("<<<BLOCKS{}BLOCKS>>>", "lesson", ".", {"lesson.md": "lesson"}, {},
+                                     scene_profile=self.coding)
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(stages.backend, "run", side_effect=AssertionError("provider called")):
+            with self.assertRaisesRegex(ValueError, "profile rules are required"):
+                stages.stage2_and_gate("M", "lesson", "", Path(directory), {"lesson.md": "lesson"},
+                                       {"flow": {"stage2_timeout_s": 1}}, "s0", Path(directory), print,
+                                       scene_profile=self.coding)
+
+    def test_profile_rules_load_for_selected_profile_and_fail_clearly(self):
+        self.assertEqual(self.rules["profile"], "coding")
+        self.assertIn("mkdir", self.rules["silent_on_success"]["executables"])
+        self.assertIn("-E", self.rules["silent_on_success"]["with_any_flag"]["gcc"])
+        with patch.object(stages, "PROFILES_DIR", PROFILES):
+            science = stages.load_profile_rules("science")
+            self.assertEqual(science["profile"], "science")
+            self.assertEqual(science["silent_on_success"]["executables"], [])
+        with self.assertRaisesRegex(FileNotFoundError, "missing profile"):
+            stages.load_profile_rules("absent")
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "bad.rules.v1.json").write_text(
+                '{"schema_version": 1, "profile": "other", "command_words": [], '
+                '"scene_command_words": [], "silent_on_success": {"executables": [], "with_any_flag": {}}}',
+                encoding="utf-8")
+            with patch.object(stages, "PROFILES_DIR", Path(directory)):
+                with self.assertRaisesRegex(ValueError, "profile rules"):
+                    stages.load_profile_rules("bad")
 
 
 class SecondProfileEndToEnd(unittest.TestCase):
