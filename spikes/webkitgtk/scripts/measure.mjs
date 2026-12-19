@@ -53,8 +53,9 @@ function checkUiResults(label, bundle, initial, afterRight, afterLeft, afterNext
     arrowLeftReturns: afterLeft.state.stepIndex === 0,
     nextButtonAdvances: afterNext.state.stepIndex === 1,
     previousButtonReturns: afterPrev.state.stepIndex === 0,
-    vietnameseMarkerShown: initial.markers.includes("Do AI tạo, chưa kiểm chứng"),
-    englishMarkerShown: lab.markers.includes("AI-generated, unverified"),
+    vietnameseMarkerShown:
+      initial.markers.length === 1 && initial.markers[0] === "Do AI tạo, chưa kiểm chứng",
+    englishMarkerShown: lab.markers.length === 1 && lab.markers[0] === "AI-generated, unverified",
     textAlternativeFirstOrder: JSON.stringify(initial.steps) === JSON.stringify(expectedFirstSteps),
     textAlternativeLastOrder: JSON.stringify(lab.steps) === JSON.stringify(expectedLastSteps),
   };

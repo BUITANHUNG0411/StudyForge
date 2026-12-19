@@ -309,9 +309,6 @@ export default function App() {
               }}
             >
               <p className="step-caption">{step.caption}</p>
-              <div className="marker-row">
-                <span className="ai-marker">{t.aiMarker}</span>
-              </div>
             </motion.div>
             <div className="controls">
               <button
@@ -348,7 +345,6 @@ export default function App() {
                   >
                     <span className="step-number">{index + 1}</span>
                     <span className="step-list-caption">{item.caption}</span>
-                    <span className="marker-inline">{t.aiMarker}</span>
                   </button>
                 </li>
               ))}

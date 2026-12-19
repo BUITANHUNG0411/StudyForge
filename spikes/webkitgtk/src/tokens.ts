@@ -1,4 +1,4 @@
-import type { EntityCoreKind } from "./types";
+import type { EntityCoreKind, RelationCoreKind } from "./types";
 
 export interface KindColorToken {
   top: string;
@@ -6,6 +6,31 @@ export interface KindColorToken {
   stroke: string;
   ink: string;
 }
+
+export type RelationDirection = "forward" | "reverse" | "both" | "none";
+export type RelationLine = "solid" | "dashed";
+export type ArrowheadKind = "triangle" | "open" | "chevron" | "diamond" | "none";
+
+export interface RelationStyle {
+  direction: RelationDirection;
+  line: RelationLine;
+  arrowhead: ArrowheadKind;
+}
+
+const relationStyles: Record<RelationCoreKind, RelationStyle> = {
+  produces: { direction: "forward", line: "solid", arrowhead: "triangle" },
+  transforms: { direction: "forward", line: "dashed", arrowhead: "triangle" },
+  contains: { direction: "none", line: "solid", arrowhead: "none" },
+  flows_to: { direction: "forward", line: "solid", arrowhead: "chevron" },
+  uses: { direction: "forward", line: "dashed", arrowhead: "open" },
+  depends_on: { direction: "reverse", line: "dashed", arrowhead: "chevron" },
+  configures: { direction: "forward", line: "solid", arrowhead: "diamond" },
+};
+
+const relationLinePatterns: Record<RelationLine, string | undefined> = {
+  solid: undefined,
+  dashed: "7 5",
+};
 
 export const tokens = {
   colors: {
@@ -23,10 +48,12 @@ export const tokens = {
     markerInk: "#7c2d12",
     markerBorder: "#f59e0b",
     relation: "#475569",
-    relationActive: "#1d4ed8",
+    relationNew: "#1d4ed8",
     relationLabel: "#334155",
     floorLine: "#c7d3e8",
-    shadow: "rgba(23, 32, 51, 0.14)",
+    planeFill: "#e7edf8",
+    planeSide: "#d3deee",
+    shadow: "rgba(23, 32, 51, 0.28)",
   },
   kind: {
     item: { top: "#cbd5e1", side: "#94a3b8", stroke: "#475569", ink: "#172033" },
@@ -36,19 +63,41 @@ export const tokens = {
     location: { top: "#fde68a", side: "#fbbf24", stroke: "#b45309", ink: "#172033" },
     event: { top: "#fecdd3", side: "#fb7185", stroke: "#be123c", ink: "#172033" },
   } satisfies Record<EntityCoreKind, KindColorToken>,
+  // Relation direction, line pattern and arrowhead are declared once per core relation kind.
+  relationStyles,
+  relationLinePatterns,
   layout: {
-    width: 820,
-    height: 580,
-    gridColumns: 4,
-    gridDx: 130,
-    gridDy: 78,
-    nodeHalfWidth: 68,
-    nodeHalfHeight: 32,
-    nodeDepth: 14,
-    relationBend: 22,
-    arrowLength: 9,
-    arrowHalfWidth: 5,
-    labelChars: 17,
+    layerStepX: 156,
+    layerStepY: 40,
+    rowStepX: -56,
+    rowStepY: 108,
+    nodeHalfWidth: 60,
+    nodeTop: 34,
+    nodeBottom: 45,
+    nodeDepth: 12,
+    shapeHalfWidth: 56,
+    shapeHalfHeight: 28,
+    planePadding: 44,
+    planeRadius: 26,
+    viewBoxPadding: 20,
+    routeClearance: 10,
+    routeInset: 8,
+    routeBlockedInset: 2,
+    routeTurnPenalty: 14,
+    routeNodePenalty: 36,
+    routeOverlapPenalty: 120,
+    routeCornerRadius: 10,
+    arrowLength: 10,
+    arrowHalfWidth: 5.5,
+    arrowBoundaryHalfWidth: 60,
+    arrowBoundaryTop: 34,
+    arrowBoundaryBottom: 44,
+    labelChars: 16,
+    relationLabelChars: 16,
+    relationLabelLineHeight: 13,
+    relationLabelCharWidth: 6.1,
+    relationLabelPadding: 5,
+    relationLabelOffset: 9,
   },
   spacing: {
     xxs: 4,
@@ -72,6 +121,14 @@ export const tokens = {
     md: 14,
     lg: 17,
     xl: 22,
+    node: 10.5,
+    relation: 10.5,
+  },
+  opacity: {
+    hidden: 0,
+    dimmedNode: 0.62,
+    dimmedEdge: 0.34,
+    full: 1,
   },
   motion: {
     stepMs: 240,
