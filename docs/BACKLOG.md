@@ -33,7 +33,6 @@
 - Quality panel: count of AI-generated sections, heading/outline match, “needs attention” versus “info” classification, jump to the next AI section; rebuild from `blocks.json`.
 - A new diagram/scene format will come with the web viewer contract; current text-described diagrams use captioned reference placeholders.
 - Adapters for more CLIs (Claude Code, Codex, others) once each can run a tool-free, shell-free generation session.
-- The prompt framing in `pipeline/stages.py` still asks for a “technical handbook”; revise it with the scene contract.
 
 ## Doc consistency
 

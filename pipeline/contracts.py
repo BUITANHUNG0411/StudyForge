@@ -82,3 +82,31 @@ def block_errors(block: Any, version: int = 1) -> list[str]:
 def enum(definition: str, field: str, *, scene: bool = False) -> set[str]:
     name = 'scene.v1.schema.json' if scene else 'blocks.v2.schema.json'
     return set(load(name)['$defs'][definition]['properties'][field]['enum'])
+
+
+def scene_prompt(limits: dict) -> str:
+    """Compact field notation derived from the scene schema, not a second contract."""
+    definitions = load('scene.v1.schema.json')['$defs']
+
+    def shape(field):
+        if '$ref' in field:
+            return field['$ref'].rsplit('/', 1)[-1]
+        if 'const' in field:
+            return json.dumps(field['const'])
+        if 'enum' in field:
+            return '|'.join(field['enum'])
+        if field.get('type') == 'array':
+            return '[' + shape(field['items']) + ']'
+        return field.get('type', 'value')
+
+    rows = []
+    for name in ('scene', 'entity', 'relation', 'step', 'action'):
+        definition = definitions[name]
+        fields = ', '.join(key + ('' if key in definition['required'] else '?') + ':' + shape(value)
+                           for key, value in definition['properties'].items())
+        rows.append(name + ' {' + fields + '}')
+    return """Optional scenes (meaning only): emit only where the lesson clearly describes a process or structure. Keep all text blocks complete. Omit scenes when uncertain. No coordinates, sizes, angles, colours, styles, icons, drawing code or markup.
+Fields below use compact notation (? means optional); emit literal JSON objects, never this notation:
+""" + '\n'.join(rows) + """
+Unique IDs; block_ids reference illustrated blocks. Steps are ordered; introduce endpoints before relations. Highlight/change/remove only active declared targets; remove incident relations before entities. Only change accepts label/value; relations have no value. Copy every label/value/command verbatim from source, never compute values. Captions are plain text; copy source wording where possible. New wording requires ai-generated provenance and source-only vocabulary; command-like captions must be verbatim. Restructured steps/relations use ai-inferred or ai-generated; any generated child requires ai-generated scene provenance. Never emit placeholders yourself.
+Limits from config.toml: """ + ', '.join(f'{key}={value}' for key, value in limits.items())

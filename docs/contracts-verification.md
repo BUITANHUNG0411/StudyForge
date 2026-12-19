@@ -1,0 +1,60 @@
+# Contract implementation verification
+
+Work began on clean `main` at `54fed65`. Baseline compilation and all 88
+offline tests passed. No live provider requests or pushes were performed.
+
+## Commands and results
+
+Static checks: `.venv/bin/python -m compileall -q pipeline backends` and
+`git diff --check` before each commit. Focused modules preceded full discovery:
+`.venv/bin/python -m unittest discover -s tests -v`.
+
+| Commit | Focused tests | Full suite before / after commit |
+|---|---:|---:|
+| A, `1e387ee` | 42 (`test_contracts`, `test_validation`) | 93 / 93 |
+| B, `7b8c749` | 46 (plus `test_visuals`) | 97 / 97 |
+| C, `d889aeb` | 58 (`test_headings`, `test_validation`, `test_replay`, `test_revalidate`) | 101 / 101 |
+| D | 21 (`test_scenes`, `test_visuals`, `test_headings`, `test_contracts`) | 109 / pending commit |
+
+All counts above are unittest totals, including recorded-response and mocked
+integration tests; none are live-provider tests. Historical raw fixtures remain
+unchanged, including the expected malformed-response rejection. The recovered
+C-to-ELF output gains eight explicit source ancestors; its test asserts their
+exact IDs. The GPIO golden gains only the version field, source lesson title
+and a final newline; existing block content and IDs are unchanged.
+
+Backend end-to-end: called `run.revalidate` on `tests/fixtures/vi_gpio_v8_live`
+with the fixture's lesson path and an assertion that the provider must not run.
+Inspected the v2 output's 16 blocks, all seven source titles in order, verbatim
+code checks, provenance, logs and summary. Nine warnings comprise old missing
+source-hash evidence, one missing photo, legacy diagram conversion and six
+filtered summaries. `pipeline_requests` and `ai_requests` both equal zero.
+Artifacts are under ignored `out/contracts-e2e/`, not committed.
+
+UI/layout/screenshot tests: not run; the viewer does not exist and drawing is
+out of scope. Each vocabulary kind has a fixture in `tests/fixtures/scenes/`.
+Independent review: pending after commit D.
+
+## Prompt size
+
+Measured `stages.master_prompt` with the unchanged universal rules and coding
+profile. Estimated tokens use `ceil(characters / 4)` consistently for comparison;
+these are rough estimates, not provider usage or model-specific tokenization.
+
+| Prompt | Characters | Estimated tokens |
+|---|---:|---:|
+| v10 at `54fed65` | 21,338 | 5,335 |
+| v11 | 23,406 | 5,852 |
+| v11 scene section only | 1,943 | 486 |
+
+The scene section derives field shapes and enums from the schema and includes
+configured limits. It uses compact notation instead of embedding full JSON
+Schemas. Universal content rules were not modified.
+
+## Remaining acceptance
+
+Offline checks verify deterministic contracts, source matching and failure
+handling, not pedagogical quality or all inferred relationships. After D,
+propose exactly one live run of the startup lesson for explicit user approval;
+review scene selection, captions, register/value fidelity and complete text.
+No live generation is included in this verification.

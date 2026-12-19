@@ -22,3 +22,13 @@ review_rounds    = 0         # automatic AI correction rounds. 0 = one request, 
 max_parallel_generate = 2    # reserved for the future job queue
 summary_min_source_words = 150  # keep a chapter summary only when its top-level chapter has >= this many source words or >= 2 subsections
 summary_copy_overlap = 0.70     # drop a summary bullet when token Jaccard overlap with one source sentence is >= this
+
+[scene]
+max_entities_per_scene = 24
+max_steps_per_scene = 24
+max_scenes_per_lesson = 12
+max_label_length = 160
+max_relations_per_scene = 64
+max_actions_per_step = 96
+max_caption_length = 480
+max_value_length = 240

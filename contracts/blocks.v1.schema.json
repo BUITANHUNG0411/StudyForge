@@ -54,7 +54,25 @@
           "title"
         ]
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      ]
     },
     "theory": {
       "type": "object",
@@ -97,7 +115,25 @@
         "level": [
           "title"
         ]
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      ]
     },
     "note": {
       "type": "object",
@@ -157,6 +193,22 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
         }
       ]
     },
@@ -211,7 +263,25 @@
         "level": [
           "title"
         ]
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      ]
     },
     "terminal": {
       "type": "object",
@@ -269,7 +339,25 @@
         "level": [
           "title"
         ]
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      ]
     },
     "table": {
       "type": "object",
@@ -326,7 +414,25 @@
         "level": [
           "title"
         ]
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      ]
     },
     "diagram": {
       "type": "object",
@@ -400,6 +506,22 @@
               "required": [
                 "asset_path"
               ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "level"
+            ]
+          },
+          "then": {
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
             }
           }
         }

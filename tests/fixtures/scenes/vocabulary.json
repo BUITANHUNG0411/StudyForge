@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "id": "vocabulary",
+  "kind": "scene",
+  "caption": "Startup snapshots",
+  "block_ids": [
+    "b"
+  ],
+  "provenance": "ai-inferred",
+  "entities": [
+    {
+      "id": "e0",
+      "kind": "file",
+      "label": "main.c",
+      "provenance": "source"
+    },
+    {
+      "id": "e1",
+      "kind": "tool",
+      "label": "GCC",
+      "provenance": "source"
+    },
+    {
+      "id": "e2",
+      "kind": "process",
+      "label": "Reset_Handler",
+      "provenance": "source"
+    },
+    {
+      "id": "e3",
+      "kind": "memory_region",
+      "label": "Flash",
+      "provenance": "source"
+    },
+    {
+      "id": "e4",
+      "kind": "register",
+      "label": "r0",
+      "provenance": "source"
+    },
+    {
+      "id": "e5",
+      "kind": "device",
+      "label": "CPU",
+      "provenance": "source"
+    },
+    {
+      "id": "e6",
+      "kind": "signal",
+      "label": "GPIO17",
+      "provenance": "source"
+    },
+    {
+      "id": "e7",
+      "kind": "section",
+      "label": ".data",
+      "provenance": "source"
+    },
+    {
+      "id": "e8",
+      "kind": "symbol",
+      "label": "Data",
+      "provenance": "source"
+    },
+    {
+      "id": "e9",
+      "kind": "file",
+      "label": "firmware.elf",
+      "provenance": "source"
+    },
+    {
+      "id": "e10",
+      "kind": "memory_region",
+      "label": "SRAM",
+      "provenance": "source"
+    },
+    {
+      "id": "e11",
+      "kind": "device",
+      "label": "LED",
+      "provenance": "source"
+    },
+    {
+      "id": "e12",
+      "kind": "process",
+      "label": "main",
+      "provenance": "source"
+    }
+  ],
+  "relations": [
+    {
+      "id": "r0",
+      "kind": "produces",
+      "from": "e1",
+      "to": "e9",
+      "provenance": "ai-inferred"
+    },
+    {
+      "id": "r1",
+      "kind": "reads",
+      "from": "e1",
+      "to": "e0",
+      "provenance": "ai-inferred"
+    },
+    {
+      "id": "r2",
+      "kind": "writes",
+      "from": "e2",
+      "to": "e10",
+      "provenance": "ai-inferred"
+    },
+    {
+      "id": "r3",
+      "kind": "contains",
+      "from": "e3",
+      "to": "e7",
+      "provenance": "ai-inferred"
+    },
+    {
+      "id": "r4",
+      "kind": "flows_to",
+      "from": "e6",
+      "to": "e11",
+      "provenance": "ai-inferred"
+    },
+    {
+      "id": "r5",
+      "kind": "configures",
+      "from": "e5",
+      "to": "e6",
+      "provenance": "ai-inferred"
+    },
+    {
+      "id": "r6",
+      "kind": "invokes",
+      "from": "e2",
+      "to": "e12",
+      "provenance": "ai-inferred"
+    },
+    {
+      "id": "r7",
+      "kind": "copies_to",
+      "from": "e3",
+      "to": "e10",
+      "provenance": "ai-inferred"
+    },
+    {
+      "id": "r8",
+      "kind": "maps_to",
+      "from": "e7",
+      "to": "e10",
+      "provenance": "ai-inferred"
+    }
+  ],
+  "steps": [
+    {
+      "caption": "Startup snapshots",
+      "provenance": "ai-inferred",
+      "actions": [
+        {
+          "action": "introduce",
+          "target": "e0"
+        },
+        {
+          "action": "introduce",
+          "target": "e1"
+        },
+        {
+          "action": "introduce",
+          "target": "e2"
+        },
+        {
+          "action": "introduce",
+          "target": "e3"
+        },
+        {
+          "action": "introduce",
+          "target": "e4"
+        },
+        {
+          "action": "introduce",
+          "target": "e5"
+        },
+        {
+          "action": "introduce",
+          "target": "e6"
+        },
+        {
+          "action": "introduce",
+          "target": "e7"
+        },
+        {
+          "action": "introduce",
+          "target": "e8"
+        },
+        {
+          "action": "introduce",
+          "target": "e9"
+        },
+        {
+          "action": "introduce",
+          "target": "e10"
+        },
+        {
+          "action": "introduce",
+          "target": "e11"
+        },
+        {
+          "action": "introduce",
+          "target": "e12"
+        },
+        {
+          "action": "introduce",
+          "target": "r0"
+        },
+        {
+          "action": "introduce",
+          "target": "r1"
+        },
+        {
+          "action": "introduce",
+          "target": "r2"
+        },
+        {
+          "action": "introduce",
+          "target": "r3"
+        },
+        {
+          "action": "introduce",
+          "target": "r4"
+        },
+        {
+          "action": "introduce",
+          "target": "r5"
+        },
+        {
+          "action": "introduce",
+          "target": "r6"
+        },
+        {
+          "action": "introduce",
+          "target": "r7"
+        },
+        {
+          "action": "introduce",
+          "target": "r8"
+        }
+      ]
+    },
+    {
+      "caption": "Data starts as 0xDEADBEEF, then becomes 0x2468ACE0.",
+      "provenance": "ai-inferred",
+      "actions": [
+        {
+          "action": "highlight",
+          "target": "e8"
+        },
+        {
+          "action": "change",
+          "target": "e8",
+          "value": "0x2468ACE0"
+        }
+      ]
+    },
+    {
+      "caption": "Startup snapshots",
+      "provenance": "ai-inferred",
+      "actions": [
+        {
+          "action": "remove",
+          "target": "r0"
+        },
+        {
+          "action": "remove",
+          "target": "r1"
+        },
+        {
+          "action": "remove",
+          "target": "r2"
+        },
+        {
+          "action": "remove",
+          "target": "r3"
+        },
+        {
+          "action": "remove",
+          "target": "r4"
+        },
+        {
+          "action": "remove",
+          "target": "r5"
+        },
+        {
+          "action": "remove",
+          "target": "r6"
+        },
+        {
+          "action": "remove",
+          "target": "r7"
+        },
+        {
+          "action": "remove",
+          "target": "r8"
+        },
+        {
+          "action": "remove",
+          "target": "e0"
+        },
+        {
+          "action": "remove",
+          "target": "e1"
+        },
+        {
+          "action": "remove",
+          "target": "e2"
+        },
+        {
+          "action": "remove",
+          "target": "e3"
+        },
+        {
+          "action": "remove",
+          "target": "e4"
+        },
+        {
+          "action": "remove",
+          "target": "e5"
+        },
+        {
+          "action": "remove",
+          "target": "e6"
+        },
+        {
+          "action": "remove",
+          "target": "e7"
+        },
+        {
+          "action": "remove",
+          "target": "e8"
+        },
+        {
+          "action": "remove",
+          "target": "e9"
+        },
+        {
+          "action": "remove",
+          "target": "e10"
+        },
+        {
+          "action": "remove",
+          "target": "e11"
+        },
+        {
+          "action": "remove",
+          "target": "e12"
+        }
+      ]
+    }
+  ]
+}

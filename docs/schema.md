@@ -14,10 +14,9 @@ and contain ordered introduce/highlight/change/remove actions and captions.
 IDs, provenance and versions are mandatory. See [the vocabulary mapping](scene-vocabulary.md).
 Visual degradation now runs before final document validation. Invalid diagrams
 and scenes become captioned placeholders with logged warnings, including visual
-security failures. Input/process security failures remain fatal. Scene semantic
-checks are delivered with prompt v11;
+security failures. Input/process security failures remain fatal. Source-aware scene checks run through the same gate;
 there is no viewer or TypeScript consumer yet. Future types must be generated
-from these schemas. The v10 prompt wording is retained until prompt v11.
+from these schemas. Prompt v11 describes the versioned envelope and compact scene contract.
 
 ## Block
 
@@ -90,7 +89,7 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
-## Strict JSON envelope (prompt v10)
+## Strict JSON envelope (prompt v11)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
@@ -132,3 +131,45 @@ new envelope and one source heading (`sf-heading-0`, level 1):
 “Bài 1: Điều khiển LED bằng GPIO”. It was an omitted ancestor of the existing
 sections. Existing blocks, IDs, prose and code are unchanged; no scene was
 invented for this fixture. Historical raw responses remain untouched.
+
+## Scene v1 semantics
+
+Each scene has `schema_version`, `id`, `kind: "scene"`, `caption`, `block_ids`,
+`provenance`, declared `entities`/`relations`, and ordered `steps`. Entities have
+`id`, `kind`, source-exact `label`, optional source-exact string `value`, and
+provenance. Relations have `id`, `kind`, `from`/`to` entity IDs, optional label,
+and provenance. Every step has a caption, provenance and ordered actions.
+
+Actions use `action` and `target`. Introduce activates a declared target;
+highlight, change and remove require an active target. Relations require active
+endpoints; remove incident relations before removing an entity. Change requires
+`label` and/or `value`; relations have no value. No action changes kinds or
+endpoints. Removed declarations can be introduced again. Duplicate declaration
+IDs, unknown vocabulary, unknown illustrated block IDs and dangling references
+are rejected. Referenced blocks are checked after normalization.
+
+Labels, values and changes must be literal source substrings with token
+boundaries (NFC and newline normalization only), never computed expressions.
+Commands placed in labels/values are matched in full. Captions must be plain
+text: source-exact wording can be `ai-inferred`; other wording requires
+`ai-generated`. As a conservative fidelity rule, even generated captions may
+only use lexical tokens present in the source, and command-like captions must
+match in full. Technical tokens cannot match a prefix of a different register,
+filename, decimal or hex value. Plain-text checks reject markup even if it
+appears in the lesson. Source filenames are matched only as data, never opened
+or executed from scene fields. SVG-only text is not a textual source.
+
+Scene/step/relation restructuring requires AI provenance. Entity labels copied
+from source can be `source`; a generated child requires scene-level
+`ai-generated` provenance too. Future viewers must mark every non-source
+scene element and step. There is no viewer in this change.
+
+Limits come exclusively from `[scene]` in `config.toml`: entities, relations,
+steps, actions, scenes per lesson, label/value/caption lengths. Excess scenes
+become placeholders; placeholders do not count as drawable scenes. The shape
+schema has no duplicated runtime limit constants. Unknown fields—including
+coordinates, sizes, colours, styles and markup payloads—are rejected.
+
+These mechanical checks establish traceability and consistent state transitions;
+they cannot prove that every inferred relationship is a faithful interpretation.
+Live teaching-quality review remains separate from offline contract acceptance.

@@ -10,8 +10,8 @@ PROVENANCE = contracts.enum("theory", "provenance")
 KINDS = contracts.enum("diagram", "kind")
 OUTPUT_STATES = contracts.enum("terminal", "output_state")
 NOTE_ROLES = {contracts.load("blocks.v2.schema.json")["$defs"]["note"]["properties"]["role"]["const"]}
-# Historical v10 wording stays byte-identical until the prompt-v11 commit.
-SCHEMA_TEXT = contracts.load("blocks.v1.schema.json")["description"]
+# Content guidance is stored alongside the structural contract.
+SCHEMA_TEXT = contracts.load("blocks.v2.schema.json")["description"]
 
 
 def parse_document(text):

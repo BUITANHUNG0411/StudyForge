@@ -4,7 +4,7 @@ Entry point and laws for coding agents in this repo. Detail lives in companion d
 
 ## Purpose
 
-Local desktop tool that turns study lessons (Markdown + optional code + SVG/PNG) into a validated block list (`blocks.json`) and, once the scene contract exists, step-by-step isometric (2.5D) scenes. A React viewer inside a Tauri desktop app will show them. Each user runs generation with an AI CLI already installed and logged in on their own machine.
+Local desktop tool that turns study lessons (Markdown + optional code + SVG/PNG) into a validated block list (`blocks.json`) and optional declarative scenes for a future step-by-step isometric (2.5D) viewer. A React viewer inside a Tauri desktop app will show them. Each user runs generation with an AI CLI already installed and logged in on their own machine.
 
 Subject-agnostic: coding is the first supported subject; others (math, science, ...) arrive as pluggable profiles.
 
@@ -41,7 +41,7 @@ Details: `docs/flow.md`, `docs/input.md`.
 
 ## Block format (summary)
 
-Ordered list of blocks: `heading | theory | code | terminal | diagram | table | note`, each with a required `provenance` (`source` | `ai-inferred` | `ai-generated`); `heading` blocks preserve source headings with no direct body content; a `note` may carry `role: "summary"` for the per-chapter `ai-generated` quick summary. `code`/`terminal` carry a language/shell label; `terminal` holds both input and output. A `diagram` has `kind`: `embedded` (with `asset_path`, the default) or `reference` (a captioned placeholder); embed usable source images, including photographs. Missing or unusable images get captioned placeholders. Full schema: `docs/schema.md`.
+Ordered list of blocks: `heading | theory | code | terminal | diagram | table | note`, each with a required `provenance` (`source` | `ai-inferred` | `ai-generated`); `heading` blocks preserve source headings with no direct body content; a `note` may carry `role: "summary"` for the per-chapter `ai-generated` quick summary. `code`/`terminal` carry a language/shell label; `terminal` holds both input and output. A `diagram` has `kind`: `embedded` (with `asset_path`, the default) or `reference` (a captioned placeholder); embed usable source images, including photographs. Missing or unusable images get captioned placeholders. Optional scenes reference the blocks they illustrate; the lesson remains complete without them. Versioned JSON Schemas live in `contracts/`; details: `docs/schema.md`.
 
 ## Universal content rules (all subjects)
 
