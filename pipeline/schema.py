@@ -244,15 +244,6 @@ def _silent_rules(profile_rules):
             if isinstance(executable, str) and executable and isinstance(names, list):
                 flags[executable.casefold()] = {name for name in names if isinstance(name, str) and name}
     return executables, flags
-_FAILURE_CONTEXT = re.compile(
-    r"(?i)(?:dự\s+kiến\s+lỗi|phép\s+thử\s+(?:dự\s+kiến\s+lỗi|âm\s+tính)|dự\s+kiến\s+thất\s+bại|"
-    r"cố\s+ý\s+không\s+đủ\s+chỗ|quá\s+nhỏ\s+để\s+xem\s+linker\s+báo\s+lỗi|"
-    r"phải\s+báo\s+(?:undefined|thiếu\s+symbol|lỗi|section|vùng)|linker\s+(?:phải|sẽ)\s+báo|"
-    r"undefined\s+reference|vùng\s+FLASH\s+bị\s+overflow|không\s+vừa\s+vùng|"
-    r"expected\s+(?:to\s+)?fail|expect(?:s|ed)?\s+(?:an?\s+)?(?:error|failure)|"
-    r"must\s+report\s+(?:an?\s+)?(?:error|undefined|overflow)|error\s+or\s+warning)")
-
-
 def _logical_commands(command):
     logical, current = [], ""
     for line in str(command).replace("\r\n", "\n").split("\n"):
@@ -317,50 +308,6 @@ def is_non_linux_terminal(block):
     return bool(_NON_LINUX_CMD.search(str(block.get("input", ""))))
 
 
-def _context_expects_failure(blocks, index, source_texts=None):
-    """True when neighbouring prose or the source around a command expects an
-    error/warning (negative test); such commands must not claim known-empty
-    success output."""
-    block = blocks[index]
-    texts = [str(block.get("title", ""))]
-    for j in (index - 1, index + 1):
-        if 0 <= j < len(blocks) and isinstance(blocks[j], dict):
-            other = blocks[j]
-            if other.get("type") in ("theory", "note", "heading"):
-                texts.append(str(other.get("title", "")))
-                texts.append(str(other.get("text", "")))
-    if source_texts:
-        command = _lines(block.get("input", ""))
-        if command:
-            for source in source_texts.values():
-                pos = source.find(command)
-                if pos < 0:
-                    continue
-                lines = source.splitlines(keepends=True)
-                starts, offset = [], 0
-                for line in lines:
-                    starts.append(offset)
-                    offset += len(line)
-                line_idx = next((i for i, start in enumerate(starts)
-                                 if start <= pos < start + len(lines[i])), len(lines) - 1)
-                open_idx = line_idx
-                while open_idx > 0 and not lines[open_idx].lstrip().startswith("```"):
-                    open_idx -= 1
-                close_idx = next((i for i in range(line_idx, len(lines))
-                                  if lines[i].lstrip().startswith("```") and i >= open_idx), None)
-                if lines[open_idx].lstrip().startswith("```") and close_idx is not None:
-                    fence_start = starts[open_idx]
-                    fence_end = starts[close_idx] + len(lines[close_idx])
-                    before = re.split(r"\n\s*\n", source[max(0, fence_start - 300):fence_start])[-1]
-                    after = re.split(r"\n\s*\n", source[fence_end:fence_end + 400].lstrip("\n"), maxsplit=1)[0]
-                    texts.extend([before, after])
-                else:
-                    texts.append(source[max(0, pos - 300):pos])
-                    texts.append(source[pos + len(command):pos + len(command) + 300])
-                break
-    return any(_FAILURE_CONTEXT.search(unicodedata.normalize("NFC", text)) for text in texts if text)
-
-
 def sanitize_blocks(blocks, source_texts=None, profile_rules=None):
     """Deterministic normalization with no extra AI request: drop placeholder-only
     lines from AI terminal outputs (or mark output unknown when nothing real remains),
@@ -386,12 +333,11 @@ def sanitize_blocks(blocks, source_texts=None, profile_rules=None):
             if not str(block.get("output", "")).strip():
                 state = block.get("output_state")
                 known_ok = (block.get("provenance") == "source"
-                            and is_silent_on_success(block.get("input", ""), profile_rules)
-                            and not _context_expects_failure(blocks, index, source_texts))
+                            and is_silent_on_success(block.get("input", ""), profile_rules))
                 if state == "known_empty" and not known_ok:
                     block = dict(block, output_state="unknown")
                 elif state not in OUTPUT_STATES:
-                    block = dict(block, output_state="known_empty" if known_ok else "unknown")
+                    block = dict(block, output_state="unknown")
         out.append(block)
     return out
 
@@ -839,8 +785,6 @@ def validate(blocks, lesson_dir, source_texts, warnings=None, *, profile_rules=N
                 errs.append(f"{w}: output_state is only valid when output is empty")
             elif state == "known_empty" and not is_silent_on_success(b.get("input", ""), profile_rules):
                 errs.append(f"{w}: output_state 'known_empty' requires a silent-on-success command; use 'unknown'")
-            elif state == "known_empty" and _context_expects_failure(blocks, i, source_texts):
-                errs.append(f"{w}: output_state 'known_empty' not allowed when surrounding context expects an error/warning")
         if t == "terminal" and b.get("provenance") != "source" and isinstance(b.get("output"), str) and not b["output"].strip():
             errs.append(f"{w}: empty output needs provenance 'source' (nothing was generated)")
         if t == "terminal" and b.get("provenance") != "source" and has_placeholder_lines(b.get("output", "")):

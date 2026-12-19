@@ -59,9 +59,8 @@ class ReplayCToElf(unittest.TestCase):
                              if b.get("type") == "terminal" and b.get("provenance") != "source"))
         known_empty = [b for b in blocks if b.get("type") == "terminal" and b.get("output_state") == "known_empty"]
         unknown = [b for b in blocks if b.get("type") == "terminal" and b.get("output_state") == "unknown"]
-        self.assertEqual(len(known_empty), 9)
-        self.assertEqual(len(unknown), 27)
-        self.assertTrue(all(schema.is_silent_on_success(b["input"], CODING_RULES) for b in known_empty))
+        self.assertEqual(known_empty, [])
+        self.assertEqual(len(unknown), 36)
         self.assertTrue(any("pwd" in b["input"] for b in unknown))
         by_id = {b["id"]: b for b in blocks}
         self.assertEqual(by_id["b139"].get("output_state"), "unknown")

@@ -159,7 +159,7 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(len(validate["warnings"]), 2)
         self.assertEqual(validate["summaries_kept"], 0)
         self.assertEqual(validate["summaries_dropped"], 0)
-        self.assertEqual(validate["output_states"], {"known_empty": 9, "unknown": 36})
+        self.assertEqual(validate["output_states"], {"known_empty": 10, "unknown": 35})
         self.assert_blocks(events, blocks_path, V7, "BAI_02_C_TO_ELF.md")
 
     def test_validation_failure_marks_validate_step_and_persists_message(self):

@@ -38,3 +38,16 @@
 
 - Do not run further broad documentation contradiction sweeps. Record any other
   inconsistency noticed during later work here instead of fixing it incidentally.
+
+## Known limitations
+
+- **Expected-error terminal prose is not inferred by the validator:** the
+  deterministic gate validates `known_empty` only against the selected
+  profile's silent-on-success rules and defaults missing empty-output state to
+  `unknown`; it no longer guesses from source or neighbouring prose whether a
+  silent command is a negative test expecting an error/warning. The prompt tells
+  the model to use `unknown` and keep source error text for expected errors, but
+  a model that mislabels such a command as `known_empty` can pass validation.
+  This risk is accepted. The evaluation set includes a command lesson with an
+  expected error (`samples/eval/03-git-linux.md`) to watch for wrong
+  `known_empty` labels.

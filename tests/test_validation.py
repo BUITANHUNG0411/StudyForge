@@ -199,11 +199,11 @@ class SanitizeBlocks(unittest.TestCase):
         self.assertTrue(any("output_state" in e for e in schema.validate(
             [dict(base, output="x", output_state="unknown")], Path("."), self.SRC2, profile_rules=CODING_RULES)))
         inferred = schema.sanitize_blocks([dict(base)], None, CODING_RULES)[0]
-        self.assertEqual(inferred["output_state"], "known_empty")
-        inferred_unknown = schema.sanitize_blocks([dict(base, input="pwd")], None, CODING_RULES)[0]
-        self.assertEqual(inferred_unknown["output_state"], "unknown")
+        self.assertEqual(inferred["output_state"], "unknown")
+        kept = schema.sanitize_blocks([dict(base, output_state="known_empty")], None, CODING_RULES)[0]
+        self.assertEqual(kept["output_state"], "known_empty")
 
-    def test_negative_test_context_downgrades_known_empty_to_unknown(self):
+    def test_general_silent_rules_replace_prose_guessing(self):
         src = {"lesson.md": "# T\n```sh\narm-none-eabi-ld -T a.ld a.o -o missing.elf\n```\n"
                            "Đây là phép thử dự kiến lỗi: linker phải báo undefined reference.\n"}
         previous = blk(id="p", text="Đây là phép thử dự kiến lỗi.")
@@ -211,13 +211,23 @@ class SanitizeBlocks(unittest.TestCase):
                     "input": "arm-none-eabi-ld -T a.ld a.o -o missing.elf", "output": "",
                     "output_state": "known_empty"}
         following = blk(id="n", text="Linker phải báo undefined reference.")
+        # Explicit known_empty for a profile silent command is no longer prose-guessed.
         errs = schema.validate([previous, terminal, following], Path("."), src, profile_rules=CODING_RULES)
-        self.assertTrue(any("surrounding context" in e for e in errs))
+        self.assertEqual(errs, [])
         clean = schema.sanitize_blocks([previous, terminal, following], src, CODING_RULES)
-        self.assertEqual(clean[1]["output_state"], "unknown")
-        # Source context alone also downgrades when neighbour prose is absent.
-        source_only = schema.sanitize_blocks([dict(terminal)], src, CODING_RULES)
-        self.assertEqual(source_only[0]["output_state"], "unknown")
+        self.assertEqual(clean[1]["output_state"], "known_empty")
+        # Missing output_state defaults to unknown even for a silent profile command.
+        no_state = dict(terminal); no_state.pop("output_state")
+        self.assertEqual(schema.sanitize_blocks([no_state], src, CODING_RULES)[0]["output_state"], "unknown")
+        # A different profile's silent rules are honored instead of coding's list.
+        other = {"schema_version": 1, "profile": "other", "command_words": [], "scene_command_words": [],
+                 "silent_on_success": {"executables": ["custom-tool"], "with_any_flag": {}}}
+        self.assertTrue(schema.is_silent_on_success("custom-tool --flag", other))
+        self.assertFalse(schema.is_silent_on_success("custom-tool --flag", CODING_RULES))
+        self.assertEqual(schema.sanitize_blocks(
+            [dict(terminal, input="custom-tool --flag")], None, other)[0]["output_state"], "known_empty")
+        self.assertEqual(schema.sanitize_blocks(
+            [dict(terminal, input="custom-tool --flag")], None, CODING_RULES)[0]["output_state"], "unknown")
 
     def test_summary_validation_drops_invalid_and_duplicate_with_warnings(self):
         md = ("# Tài liệu\n## Chương A\n" + " ".join(["nội dung"] * 160)

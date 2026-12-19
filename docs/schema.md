@@ -30,7 +30,7 @@ Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Option
 | `heading` | `title` (exact source heading, provenance `source` only; no body) |
 | `theory`, `note` | text (inline Markdown subset: `code`, bold/italic, `[label](url)` links, and lists kept one item per line). A `note` may set optional `role: "summary"` for the per-chapter quick summary; summary notes require provenance `ai-generated`, 3–5 bullet lines and no source-absent numbers/hex/registers/file names/code identifiers. Summaries are kept only when the top-level chapter has at least `[flow].summary_min_source_words` source words or two subsections; meta bullets about the lesson/document/figures/images are dropped, near-copy bullets (token Jaccard ≥ `[flow].summary_copy_overlap` to a source sentence) are dropped, and fewer than 3 remaining bullets drops the summary. Invalid, duplicate, meta/near-copy-trimmed-to-fewer-than-3 or low-content summaries are dropped with a warning (no retry); summary block titles must not be treated as source headings by consumers. |
 | `code` | `lang`, `source_file`, `text` |
-| `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; consumers must show the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success (mkdir, cp, gcc -E/-S/-c, ld, objcopy) AND the surrounding source/block prose expects success (not a negative test expecting an error/warning), rendering "(no output)"; `unknown` means the source did not provide output or the command is a negative test (e.g. linker missing object/overflow exercise) and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source. If the source gives expected error text, keep it as source output |
+| `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; consumers must show the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success AND the selected profile's rules identify the command as silent-on-success (coding examples live in `profiles/coding.md` and machine rules in `profiles/coding.rules.v1.json`), rendering "(no output)"; `unknown` means the source did not provide output, no state was supplied, or the model expects an error/warning negative test, and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source. The validator does not guess expected-error prose in any language: it enforces the selected profile's silent-command rules, while prompt guidance tells the model to use `unknown` for expected errors and keep source error text as output. If the source gives expected error text, keep it as source output |
 | `table` | header + rows |
 | `diagram` | `kind`, non-empty `caption`, see below |
 
@@ -46,7 +46,7 @@ Required enum: `source` | `ai-inferred` | `ai-generated`. Consumers must show on
 
 ## Verbatim code check (finding 16)
 
-Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Before validation, normalization repairs a code block that differs from a source fenced block only in horizontal whitespace (spaces/tabs inside lines, trailing spaces, alignment padding) by replacing its text with the exact source text and emitting the info warning `code block <id> restored from source (whitespace)`; any token or line-structure difference still fails as `code is not verbatim`. Terminal `input` from the source is checked the same way. Missing source output is represented explicitly: `output_state: "known_empty"` only for a silent-on-success command (allowlist checked; `mkdir`, `cp`, `gcc -E/-S/-c`, `ld`, `objcopy`), otherwise `output_state: "unknown"` with empty output and provenance `source`; never emit placeholder-only illustrative output or `<...>` template tokens. When the source has both a Linux and a Windows/MSYS/PowerShell/cmd variant, only the Linux variant is kept (deterministic sanitization drops non-Linux variants when a Linux variant exists, and raw validation flags them); a non-Linux-only source command is preserved verbatim and displays “Needs verification” independently of its provenance. AI-generated terminal `output` is exempt from verbatim matching but must carry `ai-generated` provenance and a visible marker; placeholder template lines inside AI outputs are dropped from real values by sanitization (or the output becomes `unknown` when nothing real remains).
+Every `code` block must be an exact substring (or hash match after newline normalization) of its `source_file`. Before validation, normalization repairs a code block that differs from a source fenced block only in horizontal whitespace (spaces/tabs inside lines, trailing spaces, alignment padding) by replacing its text with the exact source text and emitting the info warning `code block <id> restored from source (whitespace)`; any token or line-structure difference still fails as `code is not verbatim`. Terminal `input` from the source is checked the same way. Missing source output is represented explicitly: `output_state: "known_empty"` only when the response marks it and the command matches the selected profile's silent-on-success rules, otherwise missing or invalid state becomes `output_state: "unknown"` with empty output and provenance `source`; never emit placeholder-only illustrative output or `<...>` template tokens. When the source has both a Linux and a Windows/MSYS/PowerShell/cmd variant, only the Linux variant is kept (deterministic sanitization drops non-Linux variants when a Linux variant exists, and raw validation flags them); a non-Linux-only source command is preserved verbatim and displays “Needs verification” independently of its provenance. AI-generated terminal `output` is exempt from verbatim matching but must carry `ai-generated` provenance and a visible marker; placeholder template lines inside AI outputs are dropped from real values by sanitization (or the output becomes `unknown` when nothing real remains).
 
 ## What "validate" checks (finding 18)
 
@@ -69,15 +69,16 @@ Semantic:
   prose; fewer than 8 remaining natural words warns instead of failing. A
   Vietnamese prose source span translated to English prose still fails.
 - Terminal outputs reject placeholder template lines; `output_state` is only
-  valid with empty output and `known_empty` requires a silent-on-success command
-  whose source/neighbouring prose does not expect an error or warning (negative
-  tests such as exercise 7 missing-object link and 11.3 Flash-too-small link are
-  downgraded to `unknown`). Non-Linux OS variants are rejected when a Linux
-  variant exists. `schema.sanitize_blocks` runs before validation in the
-  pipeline/replay path and drops placeholder lines from AI outputs (real values
-  kept; empty remainder becomes `unknown`), downgrades negative-test
-  `known_empty` to `unknown`, or drops non-Linux variants when Linux exists,
-  without another AI request. `schema.normalize_lesson_blocks` then enforces
+  valid with empty output and `known_empty` requires a command in the selected
+  profile's silent-on-success rules; missing state and non-matching commands are
+  normalized to `unknown`. The validator does not infer expected-error prose in
+  any language (accepted limitation recorded in `docs/BACKLOG.md`). Non-Linux OS
+  variants are rejected when a Linux variant exists. `schema.sanitize_blocks`
+  runs before validation in the pipeline/replay path and drops placeholder lines
+  from AI outputs (real values kept; empty remainder becomes `unknown`), keeps
+  explicit `known_empty` only for profile silent-on-success commands and
+  otherwise normalizes missing or non-matching state to `unknown`, or drops
+  non-Linux variants when Linux exists, without another AI request. `schema.normalize_lesson_blocks` then enforces
   summary notes deterministically (at most one per top-level `##` chapter,
   3–5 bullet lines, `ai-generated`, every number/hex/register/file/code token
   present in the source, chapter content threshold from
@@ -92,7 +93,7 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
-## Strict JSON envelope (prompt v14)
+## Strict JSON envelope (prompt v16)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
