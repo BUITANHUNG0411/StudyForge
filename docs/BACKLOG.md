@@ -61,3 +61,7 @@
 - **Summary near-copy trimming still occurs occasionally:** the deterministic
   near-copy filter still trims an occasional summary bullet (observed in a
   `06-long-lab` prompt-v16 rerun).
+- **Viewer memory use needs watching:** the throwaway Tauri/WebKitGTK spike
+  measured about 430 MiB peak RSS for the app process tree on the reference
+  machine (`spikes/webkitgtk/REPORT.md`). Set and check a real viewer memory
+  budget before release.
