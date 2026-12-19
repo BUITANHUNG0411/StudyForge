@@ -90,8 +90,8 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual(again, clean)
         self.assertEqual(warnings, [])
 
-    def test_v14_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "14")
+    def test_v15_prompt_contract_teaches_and_preserves_headings(self):
+        self.assertEqual(stages.PROMPT_VERSION, "15")
         self.assertEqual(schema.KINDS, {"embedded", "reference"})
         self.assertNotIn("tikz", schema.SCHEMA_TEXT.lower())
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)
@@ -134,7 +134,7 @@ class HeadingSchema(unittest.TestCase):
         master_text = (Path(__file__).resolve().parents[1] / "pipeline" / "stages.py").read_text()
         self.assertNotIn("prose_ratio_max", master_text)
 
-    def test_v14_prompt_uses_config_summary_thresholds_and_own_words(self):
+    def test_v15_prompt_uses_config_summary_thresholds_and_own_words(self):
         coding = stages.load_scene_profile("coding")
         cfg = stages.effective_config({})
         master = stages.master_prompt("U", "P", cfg, coding)

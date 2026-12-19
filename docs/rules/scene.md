@@ -25,8 +25,8 @@ Scenes turn part of a lesson into a step-by-step isometric (2.5D) structure the 
 
 ## Fidelity
 
-- Every entity label, value, number, hex value, register, file name and command in a scene must appear in the lesson source. The validator checks this mechanically, the same way it checks verbatim code.
-- A scene or step that restructures source content is `ai-inferred`; any wording not traceable to the source makes it `ai-generated`. Both show the AI marker in the viewer.
+- Entity labels and values are facts and must appear verbatim in the lesson source. Relation labels are optional. Every technical token anywhere in a scene (number, hex value, register, file name, command, code identifier) must appear in the lesson source. The validator checks this mechanically, the same way it checks verbatim code.
+- Step captions and relation labels are explanations: ordinary words in the lesson language need not appear in the source, while technical tokens inside them still must. A step or relation whose wording is not traceable to the source uses `ai-inferred` or `ai-generated`, never `source`; a source-labelled caption must be an exact source sentence. Restructuring source content is `ai-inferred`; newly composed wording is `ai-generated`. Both show the AI marker in the viewer.
 - A process described only in text becomes a scene, not a reference diagram. A reference diagram placeholder remains for an unusable image or for a text-described visual that cannot be expressed with the scene vocabulary.
 - Caption provenance: only an exact source sentence is `source`; a caption that restates or combines source prose is `ai-inferred`; new wording is `ai-generated`. The same rule applies to diagram captions.
 - A scene never adds facts absent from the lesson. When the lesson does not describe a process clearly enough, emit no scene; the text blocks remain the complete lesson.

@@ -7,6 +7,7 @@ from pipeline import contracts, schema, visuals
 # A complete token includes signs/paths/flags and decimal/hex values. Boundaries
 # prevent accepting r1 inside r10 or 0x04 inside 0x0400. No expression is evaluated.
 TOKEN = re.compile(r'[\w./$#:+-]+', re.UNICODE)
+_COMMAND_WORDS = schema._CLI_COMMANDS | {'stepi', 'continue', 'load', 'thbreak', 'watch', 'monitor', 'print', 'info'}
 
 
 def normalized(text: str) -> str:
@@ -24,6 +25,29 @@ def appears(value: str, sources: tuple[str, ...]) -> bool:
     return any(re.search(left + re.escape(value) + right, source) for source in sources)
 
 
+def _is_technical_token(token: str) -> bool:
+    """Technical tokens anywhere in a scene must come from the lesson source;
+    ordinary prose words in the lesson language may be explanations."""
+    if not token:
+        return False
+    if any(ch.isdigit() for ch in token):
+        return True
+    if any(ch in './_$#:+-' for ch in token):
+        return True
+    if re.search(r'[a-z][A-Z]|[A-Z][A-Z]', token):
+        return True
+    return token in _COMMAND_WORDS
+
+
+def missing_technical_tokens(text: str, sources: tuple[str, ...]) -> list[str]:
+    missing = []
+    for raw_token in TOKEN.findall(normalized(text)):
+        token = raw_token.rstrip('.:')
+        if _is_technical_token(token) and not appears(token, sources) and token not in missing:
+            missing.append(token)
+    return missing
+
+
 def caption_errors(text: str, provenance: str, sources: tuple[str, ...]) -> list[str]:
     if not visuals.plain_text(text):
         return ['caption markup/control characters rejected']
@@ -32,19 +56,14 @@ def caption_errors(text: str, provenance: str, sources: tuple[str, ...]) -> list
         return [] if exact else ['source caption must be an exact source sentence']
     if exact:
         return []
-    # Restatements/combinations of source prose remain source-traceable; accept
-    # ai-inferred or ai-generated only with source vocabulary.
-    for token in TOKEN.findall(text):
-        token = token.rstrip('.:')
-        if token and not appears(token, sources):
-            return ['caption token absent from source']
+    errors = [f'caption token absent from source: {token}'
+              for token in missing_technical_tokens(text, sources)]
     # Commands belong in source-exact labels/values. Do not allow a newly composed
     # command in prose even when its individual tokens occur elsewhere in source.
-    command_words = schema._CLI_COMMANDS | {'stepi', 'continue', 'load', 'thbreak', 'watch', 'monitor', 'print', 'info'}
-    if any(word in command_words or word.startswith('-') or '/' in word
-           for word in TOKEN.findall(text)):
-        return ['command-like caption must be verbatim from source']
-    return []
+    if any(word in _COMMAND_WORDS or word.startswith('-') or '/' in word
+           for word in TOKEN.findall(normalized(text))):
+        errors.append('command-like caption must be verbatim from source')
+    return errors
 
 
 def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurrence: int = 0,
@@ -81,12 +100,22 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
                 errors.append('duplicate declared ID')
             ids.add(item['id'])
             target[item['id']] = item
-            for key in ('label', 'value'):
-                if key in item:
-                    if len(item[key]) > limits['max_label_length' if key == 'label' else 'max_value_length']:
-                        errors.append(f'{key} length limit exceeded')
-                    if not visuals.plain_text(item[key]) or not appears(item[key], sources):
-                        errors.append(f'{key} absent from source or contains markup')
+            if collection is scene['entities']:
+                for key in ('label', 'value'):
+                    if key in item:
+                        if len(item[key]) > limits['max_label_length' if key == 'label' else 'max_value_length']:
+                            errors.append(f'{key} length limit exceeded')
+                        if not visuals.plain_text(item[key]) or not appears(item[key], sources):
+                            errors.append(f'{key} absent from source or contains markup')
+            else:
+                label = item.get('label')
+                if label is not None:
+                    if len(label) > limits['max_label_length']:
+                        errors.append('label length limit exceeded')
+                    if not visuals.plain_text(label):
+                        errors.append('relation label markup/control characters rejected')
+                    errors.extend(f'relation label token absent from source: {token}'
+                                  for token in missing_technical_tokens(label, sources))
     for relation in relations.values():
         if relation['from'] not in entities or relation['to'] not in entities:
             errors.append('relation endpoint is not a declared entity')

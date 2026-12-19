@@ -1,0 +1,411 @@
+<<<BLOCKS
+{
+  "schema_version": 2,
+  "blocks": [
+    {
+      "id": "h1",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Bài 1: Điều khiển LED bằng GPIO",
+      "level": 1
+    },
+    {
+      "id": "h2-kn",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Khái niệm",
+      "level": 2
+    },
+    {
+      "id": "b-kn",
+      "type": "theory",
+      "provenance": "source",
+      "text": "GPIO (General Purpose Input/Output) là chân vào/ra đa dụng của vi điều khiển. Mỗi chân có thể được cấu hình làm đầu vào hoặc đầu ra. Khi đặt mức cao (1), chân cấp điện áp 3,3 V; khi đặt mức thấp (0), chân về 0 V."
+    },
+    {
+      "id": "h2-circuit",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Sơ đồ mạch",
+      "level": 2
+    },
+    {
+      "id": "d-led",
+      "type": "diagram",
+      "provenance": "source",
+      "kind": "embedded",
+      "asset_path": "assets/led-circuit.svg",
+      "caption": "Mạch LED"
+    },
+    {
+      "id": "d-board",
+      "type": "diagram",
+      "provenance": "source",
+      "kind": "reference",
+      "caption": "Ảnh bảng mạch thực tế"
+    },
+    {
+      "id": "b-circuit",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Chân GPIO17 nối qua điện trở 330 Ω tới LED, đầu còn lại của LED nối đất."
+    },
+    {
+      "id": "h2-code",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Mã nguồn",
+      "level": 2
+    },
+    {
+      "id": "code-led",
+      "type": "code",
+      "provenance": "source",
+      "lang": "python",
+      "source_file": "lesson.md",
+      "text": "import RPi.GPIO as GPIO\n\n# Cấu hình chân 17 làm đầu ra\nGPIO.setmode(GPIO.BCM)\nGPIO.setup(17, GPIO.OUT)\nGPIO.output(17, GPIO.HIGH)  # bật đèn LED"
+    },
+    {
+      "id": "h2-run",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Chạy chương trình",
+      "level": 2
+    },
+    {
+      "id": "term-run",
+      "type": "terminal",
+      "provenance": "source",
+      "shell": "bash",
+      "input": "python3 led.py",
+      "output": "",
+      "output_state": "unknown"
+    },
+    {
+      "id": "h2-reg",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Thanh ghi",
+      "level": 2
+    },
+    {
+      "id": "reg-table",
+      "type": "table",
+      "provenance": "source",
+      "header": [
+        "Thanh ghi",
+        "Địa chỉ",
+        "Chức năng"
+      ],
+      "rows": [
+        [
+          "GPFSEL1",
+          "0x04",
+          "Chọn chức năng chân 10–19"
+        ],
+        [
+          "GPSET0",
+          "0x1C",
+          "Đặt chân lên mức cao"
+        ],
+        [
+          "GPCLR0",
+          "0x28",
+          "Đưa chân về mức thấp"
+        ]
+      ]
+    },
+    {
+      "id": "h2-seq",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Sơ đồ trình tự",
+      "level": 2
+    },
+    {
+      "id": "b-seq",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Chương trình gọi `setup`, thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra, sau đó `output` ghi vào GPSET0 để chân lên mức cao và đèn sáng. Không có hình minh họa cho quy trình này."
+    }
+  ],
+  "scenes": [
+    {
+      "schema_version": 1,
+      "id": "s-seq",
+      "kind": "scene",
+      "caption": "Chương trình gọi setup, thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra, sau đó output ghi vào GPSET0 để chân lên mức cao và đèn sáng.",
+      "block_ids": [
+        "b-seq"
+      ],
+      "provenance": "ai-inferred",
+      "entities": [
+        {
+          "id": "e-prog",
+          "provenance": "source",
+          "kind": "process",
+          "label": "Chương trình"
+        },
+        {
+          "id": "e-lib",
+          "provenance": "source",
+          "kind": "actor",
+          "label": "thư viện"
+        },
+        {
+          "id": "e-setup",
+          "provenance": "source",
+          "kind": "symbol",
+          "label": "setup"
+        },
+        {
+          "id": "e-gpfsel1",
+          "provenance": "source",
+          "kind": "register",
+          "label": "GPFSEL1"
+        },
+        {
+          "id": "e-output",
+          "provenance": "source",
+          "kind": "symbol",
+          "label": "output"
+        },
+        {
+          "id": "e-gpset0",
+          "provenance": "source",
+          "kind": "register",
+          "label": "GPSET0"
+        },
+        {
+          "id": "e-pin17",
+          "provenance": "source",
+          "kind": "signal",
+          "label": "chân 17"
+        },
+        {
+          "id": "e-led",
+          "provenance": "source",
+          "kind": "device",
+          "label": "LED"
+        }
+      ],
+      "relations": [
+        {
+          "id": "r-call-setup",
+          "provenance": "ai-inferred",
+          "kind": "invokes",
+          "from": "e-prog",
+          "to": "e-setup",
+          "label": "gọi"
+        },
+        {
+          "id": "r-write-gpfsel1",
+          "provenance": "ai-inferred",
+          "kind": "writes",
+          "from": "e-lib",
+          "to": "e-gpfsel1",
+          "label": "ghi vào"
+        },
+        {
+          "id": "r-cfg-pin17",
+          "provenance": "ai-inferred",
+          "kind": "configures",
+          "from": "e-gpfsel1",
+          "to": "e-pin17",
+          "label": "đặt chân 17 làm đầu ra"
+        },
+        {
+          "id": "r-call-output",
+          "provenance": "ai-inferred",
+          "kind": "invokes",
+          "from": "e-prog",
+          "to": "e-output",
+          "label": "gọi"
+        },
+        {
+          "id": "r-write-gpset0",
+          "provenance": "ai-inferred",
+          "kind": "writes",
+          "from": "e-output",
+          "to": "e-gpset0",
+          "label": "ghi vào"
+        },
+        {
+          "id": "r-set-high",
+          "provenance": "ai-inferred",
+          "kind": "configures",
+          "from": "e-gpset0",
+          "to": "e-pin17",
+          "label": "đặt chân lên mức cao"
+        },
+        {
+          "id": "r-light-led",
+          "provenance": "ai-inferred",
+          "kind": "flows_to",
+          "from": "e-pin17",
+          "to": "e-led",
+          "label": "làm đèn sáng"
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Giới thiệu chương trình, thư viện, các lệnh setup và output, hai thanh ghi GPFSEL1 và GPSET0, chân 17 và LED.",
+          "provenance": "ai-inferred",
+          "actions": [
+            {
+              "action": "introduce",
+              "target": "e-prog"
+            },
+            {
+              "action": "introduce",
+              "target": "e-lib"
+            },
+            {
+              "action": "introduce",
+              "target": "e-setup"
+            },
+            {
+              "action": "introduce",
+              "target": "e-gpfsel1"
+            },
+            {
+              "action": "introduce",
+              "target": "e-output"
+            },
+            {
+              "action": "introduce",
+              "target": "e-gpset0"
+            },
+            {
+              "action": "introduce",
+              "target": "e-pin17"
+            },
+            {
+              "action": "introduce",
+              "target": "e-led"
+            },
+            {
+              "action": "introduce",
+              "target": "r-call-setup"
+            },
+            {
+              "action": "introduce",
+              "target": "r-write-gpfsel1"
+            },
+            {
+              "action": "introduce",
+              "target": "r-cfg-pin17"
+            },
+            {
+              "action": "introduce",
+              "target": "r-call-output"
+            },
+            {
+              "action": "introduce",
+              "target": "r-write-gpset0"
+            },
+            {
+              "action": "introduce",
+              "target": "r-set-high"
+            },
+            {
+              "action": "introduce",
+              "target": "r-light-led"
+            }
+          ]
+        },
+        {
+          "caption": "Chương trình gọi setup; thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra.",
+          "provenance": "ai-inferred",
+          "actions": [
+            {
+              "action": "highlight",
+              "target": "e-prog"
+            },
+            {
+              "action": "highlight",
+              "target": "e-setup"
+            },
+            {
+              "action": "highlight",
+              "target": "e-lib"
+            },
+            {
+              "action": "highlight",
+              "target": "e-gpfsel1"
+            },
+            {
+              "action": "highlight",
+              "target": "e-pin17"
+            },
+            {
+              "action": "highlight",
+              "target": "r-call-setup"
+            },
+            {
+              "action": "highlight",
+              "target": "r-write-gpfsel1"
+            },
+            {
+              "action": "highlight",
+              "target": "r-cfg-pin17"
+            }
+          ]
+        },
+        {
+          "caption": "Chương trình gọi output; output ghi vào GPSET0.",
+          "provenance": "ai-inferred",
+          "actions": [
+            {
+              "action": "highlight",
+              "target": "e-prog"
+            },
+            {
+              "action": "highlight",
+              "target": "e-output"
+            },
+            {
+              "action": "highlight",
+              "target": "e-gpset0"
+            },
+            {
+              "action": "highlight",
+              "target": "r-call-output"
+            },
+            {
+              "action": "highlight",
+              "target": "r-write-gpset0"
+            }
+          ]
+        },
+        {
+          "caption": "GPSET0 đặt chân 17 lên mức cao và đèn sáng.",
+          "provenance": "ai-inferred",
+          "actions": [
+            {
+              "action": "highlight",
+              "target": "e-gpset0"
+            },
+            {
+              "action": "highlight",
+              "target": "e-pin17"
+            },
+            {
+              "action": "highlight",
+              "target": "e-led"
+            },
+            {
+              "action": "highlight",
+              "target": "r-set-high"
+            },
+            {
+              "action": "highlight",
+              "target": "r-light-led"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+BLOCKS>>>

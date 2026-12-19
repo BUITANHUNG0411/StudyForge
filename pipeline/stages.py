@@ -11,7 +11,7 @@ PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
 _PROFILE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "14"
+PROMPT_VERSION = "15"
 # Fixed layer order composed by master_prompt(), reported in pipeline step events.
 PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile", "contract", "scene_vocabulary")
 

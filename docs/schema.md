@@ -19,7 +19,7 @@ Visual degradation now runs before final document validation. Invalid diagrams
 and scenes become captioned placeholders with logged warnings, including visual
 security failures. Input/process security failures remain fatal. Source-aware scene checks run through the same gate;
 there is no viewer or TypeScript consumer yet. Future types must be generated
-from these schemas. Prompt v14 describes the versioned envelope and compact core-plus-profile scene vocabulary.
+from these schemas. Prompt v15 describes the versioned envelope and compact core-plus-profile scene vocabulary.
 
 ## Block
 
@@ -154,12 +154,15 @@ are rejected. Referenced blocks are checked after normalization.
 
 Labels, values and changes must be literal source substrings with token
 boundaries (NFC and newline normalization only), never computed expressions.
-Commands placed in labels/values are matched in full. Captions must be plain
-text: only an exact source sentence may use provenance `source`; a caption that
+Commands placed in labels/values are matched in full. Entity labels and values
+must appear verbatim in the source; every technical token anywhere in a scene
+(number, hex value, register, file name, command, code identifier) must appear
+in the source. Relation labels are optional; ordinary words in captions and
+relation labels need not appear in the source. Captions must be plain text:
+only an exact source sentence may use provenance `source`; a caption that
 restates or combines source prose is `ai-inferred`; new wording requires
 `ai-generated`. The same caption provenance rule applies to diagram captions.
-As a conservative fidelity rule, even generated captions may only use lexical
-tokens present in the source, and command-like captions must match in full. Technical tokens cannot match a prefix of a different register,
+Command-like captions must match in full. Technical tokens cannot match a prefix of a different register,
 filename, decimal or hex value. Plain-text checks reject markup even if it
 appears in the lesson. Source filenames are matched only as data, never opened
 or executed from scene fields. SVG-only text is not a textual source.

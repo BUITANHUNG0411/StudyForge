@@ -109,5 +109,5 @@ def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) ->
                     'kind': 'placeholder', 'caption': fallback_caption(md_text),
                     'block_ids': refs, 'provenance': 'ai-generated'})
         # Schema errors can contain the rejected payload: never echo it in warnings.
-        warnings.append(f'scene[{index}] dropped: {errors[0]}; captioned placeholder inserted')
+        warnings.append(f'scene[{index}] dropped: {'; '.join(errors)}; captioned placeholder inserted')
     return out, warnings

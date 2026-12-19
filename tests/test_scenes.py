@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-from pipeline import contracts, scenes, stages
+from pipeline import contracts, scenes, schema, stages
 
 FIXTURE = Path(__file__).parent / 'fixtures/scenes'
 SOURCE = (FIXTURE / 'lesson.md').read_text(encoding='utf-8')
@@ -187,7 +187,7 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(relation_profile, {
             'reads': 'uses', 'writes': 'flows_to', 'invokes': 'uses',
             'copies_to': 'transforms', 'maps_to': 'flows_to'})
-        self.assertEqual(stages.PROMPT_VERSION, '14')
+        self.assertEqual(stages.PROMPT_VERSION, '15')
         prompt = contracts.scene_prompt(self.limits, profile)
         self.assertTrue(all(k in prompt for k in contracts.CORE_ENTITY_KINDS | contracts.CORE_RELATION_KINDS))
         self.assertIn('file:item', prompt)
@@ -227,8 +227,8 @@ class SceneValidation(unittest.TestCase):
         self.assertEqual(self.errors(register_scene), [])
         self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic))
 
-    def test_prompt_v14_contract_is_compact_and_deterministic(self):
-        self.assertEqual(stages.PROMPT_VERSION, '14')
+    def test_prompt_v15_contract_is_compact_and_deterministic(self):
+        self.assertEqual(stages.PROMPT_VERSION, '15')
         cfg = stages.effective_config({})
         section = contracts.scene_prompt(cfg['scene'], stages.load_scene_profile('coding'))
         self.assertLess(len(section), 3500)
@@ -243,7 +243,7 @@ class SceneValidation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stages.effective_config({'scene': {'max_steps_per_scene': value}})
 
-    def test_v14_scene_trigger_example_precedence_and_leak_check(self):
+    def test_v15_scene_trigger_example_precedence_and_leak_check(self):
         cfg = stages.effective_config({})
         cfg['backend']['model'] = None
         profile = stages.load_scene_profile('coding')
@@ -253,8 +253,12 @@ class SceneValidation(unittest.TestCase):
         self.assertIn('Emit no scene when the lesson does not describe the process clearly', prompt)
         self.assertIn('A process described only in text becomes a scene, not a reference diagram', prompt)
         self.assertIn('cannot be expressed with the vocabulary', prompt)
-        self.assertIn('An exact source sentence may use provenance source', prompt)
-        self.assertIn('restates or combines source prose is ai-inferred', prompt)
+        self.assertIn('Relation labels optional', prompt)
+        self.assertIn('ordinary lesson-language words', prompt)
+        self.assertIn('technical tokens must be in source', prompt)
+        self.assertIn('only exact source sentences may be provenance source', prompt)
+        self.assertIn('restating/combining source prose is ai-inferred', prompt)
+        self.assertNotIn('source-only vocabulary', prompt)
         self.assertIn(contracts.SCENE_EXAMPLE, prompt)
         example = json.loads(contracts.SCENE_EXAMPLE)
         self.assertEqual(contracts.errors(example, 'scene.v1.schema.json'), [])
@@ -268,3 +272,78 @@ class SceneValidation(unittest.TestCase):
             with self.subTest(path=path.name):
                 source = path.read_text(encoding='utf-8')
                 stages.stage1(source, Path('.'), {'lesson.md': source}, cfg, docs, lambda *_: None)
+
+class RecordedV14GpioScene(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1]
+        cls.fixture = root / 'tests' / 'fixtures' / 'vi_gpio_v14_live' / 'attempt0.raw.txt'
+        cls.lesson_dir = root / 'samples' / 'vi-gpio'
+        cls.md = (cls.lesson_dir / 'lesson.md').read_text(encoding='utf-8')
+        cls.profile = stages.load_scene_profile('coding')
+        cls.raw_doc = schema.parse_document(cls.fixture.read_text(encoding='utf-8'))
+
+    def validate_doc(self, doc):
+        raw = '<<<BLOCKS' + json.dumps(doc, ensure_ascii=False) + 'BLOCKS>>>'
+        out = {}
+        blocks, errors, warnings, facts = stages.validate_response(
+            raw, self.md, self.lesson_dir, {'lesson.md': self.md}, {}, document_out=out,
+            scene_profile=self.profile)
+        self.assertEqual(errors, [])
+        return out, warnings
+
+    def test_recorded_scene_validates_is_kept_and_relation_labels_are_optional(self):
+        out, warnings = self.validate_doc(copy.deepcopy(self.raw_doc))
+        self.assertEqual(out['scenes'][0]['kind'], 'scene')
+        self.assertEqual(out['scenes'][0]['id'], 's-seq')
+        self.assertFalse(any('scene[0] dropped' in warning for warning in warnings))
+        no_labels = copy.deepcopy(self.raw_doc)
+        for relation in no_labels['scenes'][0]['relations']:
+            relation.pop('label', None)
+        out, warnings = self.validate_doc(no_labels)
+        self.assertEqual(out['scenes'][0]['kind'], 'scene')
+        self.assertFalse(any('scene[0] dropped' in warning for warning in warnings))
+
+    def test_technical_token_absent_in_relation_label_or_step_caption_drops_scene(self):
+        for token in ('GPIO99', '0x1FF', 'missing_ident'):
+            for where in ('relation', 'step'):
+                with self.subTest(token=token, where=where):
+                    doc = copy.deepcopy(self.raw_doc)
+                    scene = doc['scenes'][0]
+                    if where == 'relation':
+                        scene['relations'][0]['label'] = f'gọi {token}'
+                    else:
+                        scene['steps'][0]['caption'] = f'Chương trình gọi setup; output ghi vào GPSET0 {token}.'
+                    out, warnings = self.validate_doc(doc)
+                    self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
+                    self.assertTrue(any('scene[0] dropped' in warning and token in warning
+                                        for warning in warnings))
+                    self.assertTrue(scenes.validate(scene, {'lesson.md': self.md},
+                                                    stages.effective_config({})['scene'],
+                                                    profile=self.profile))
+
+    def test_non_verbatim_caption_labelled_source_is_dropped(self):
+        doc = copy.deepcopy(self.raw_doc)
+        step = doc['scenes'][0]['steps'][0]
+        step['caption'] = 'Chương trình bắt đầu và cấu hình chân 17.'
+        step['provenance'] = 'source'
+        out, warnings = self.validate_doc(doc)
+        self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
+        warning = next(w for w in warnings if 'scene[0] dropped' in w)
+        self.assertIn('source caption must be an exact source sentence', warning)
+
+    def test_scene_drop_logs_every_validation_error(self):
+        doc = copy.deepcopy(self.raw_doc)
+        scene = doc['scenes'][0]
+        scene['relations'][0]['label'] = 'gọi GPIO99'
+        scene['steps'][0]['caption'] = 'Chương trình gọi setup; output ghi vào GPSET0 0x1FF.'
+        errors = scenes.validate(scene, {'lesson.md': self.md},
+                                 stages.effective_config({})['scene'], profile=self.profile)
+        self.assertGreaterEqual(len(errors), 2)
+        self.assertTrue(any('relation label token absent from source: GPIO99' in error for error in errors))
+        self.assertTrue(any('caption token absent from source: 0x1FF' in error for error in errors))
+        out, warnings = self.validate_doc(doc)
+        self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
+        warning = next(w for w in warnings if 'scene[0] dropped' in w)
+        self.assertIn('relation label token absent from source: GPIO99', warning)
+        self.assertIn('caption token absent from source: 0x1FF', warning)

@@ -124,12 +124,12 @@ def enum(definition: str, field: str, *, scene: bool = False) -> set[str]:
 SCENE_EXAMPLE = (
     '{"schema_version":1,"id":"s","kind":"scene","caption":"Feature merges into main.",'
     '"block_ids":["b"],"provenance":"ai-inferred","entities":['
-    '{"id":"e1","kind":"container","label":"main","provenance":"source"},'
-    '{"id":"e2","kind":"container","label":"feature","provenance":"source"}],'
-    '"relations":[{"id":"r1","kind":"flows_to","from":"e2","to":"e1","provenance":"ai-inferred"}],'
+    '{"id":"a","kind":"container","label":"main","provenance":"source"},'
+    '{"id":"b","kind":"container","label":"feature","provenance":"source"}],'
+    '"relations":[{"id":"r","kind":"flows_to","from":"b","to":"a","provenance":"ai-inferred"}],'
     '"steps":[{"caption":"Feature merges into main.","provenance":"ai-inferred","actions":['
-    '{"action":"introduce","target":"e1"},{"action":"introduce","target":"e2"},'
-    '{"action":"introduce","target":"r1"}]}]}'
+    '{"action":"introduce","target":"a"},{"action":"introduce","target":"b"},'
+    '{"action":"introduce","target":"r"}]}]}'
 )
 
 
@@ -161,13 +161,13 @@ def scene_prompt(limits: dict, profile: dict) -> str:
         'profile_entity.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(entity_profile.items())),
         'profile_relation.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(relation_profile.items())),
     ))
-    return """Scenes (meaning only): no coordinates, sizes, angles, colours, styles, icons, drawing code or markup.
-When the lesson clearly describes an ordered process or structure with at least three steps and named participants (for example a boot sequence, compile/link chain, register setup sequence, or memory copy/clear loop), you MUST emit a scene for it. Emit no scene when the lesson does not describe the process clearly.
-A process described only in text becomes a scene, not a reference diagram; reference placeholders remain for unusable images and for text-described visuals that cannot be expressed with the vocabulary. Keep all text blocks complete.
-Fields below use compact notation (? means optional); emit literal JSON objects, never this notation:
+    return """Scenes (meaning only): no coordinates, sizes, angles, colours, styles, icons, code or markup.
+When the lesson clearly describes an ordered process or structure with at least three steps and named participants (e.g. boot sequence, compile/link chain, register setup, or copy/clear loop), you MUST emit a scene for it. Emit no scene when the lesson does not describe the process clearly.
+A process described only in text becomes a scene, not a reference diagram; reference placeholders remain for unusable images and text-described visuals that cannot be expressed with the vocabulary. Keep all text blocks complete.
+Fields use compact notation (? optional); emit literal JSON, never this notation:
 """ + '\n'.join(rows) + """
-Use core kinds and only the selected profile's kinds. Each profile kind maps to exactly one core parent shown after ':'.
-Unique IDs; block_ids reference illustrated blocks. Steps are ordered; introduce endpoints before relations. Highlight/change/remove only active declared targets; remove incident relations before entities. Only change accepts label/value; relations have no value. Copy every label/value/command verbatim from source, never compute values. Captions are plain text. An exact source sentence may use provenance source; a caption that restates or combines source prose is ai-inferred. New wording requires ai-generated provenance and source-only vocabulary; command-like captions must be verbatim. Restructured steps/relations use ai-inferred or ai-generated; any generated child requires ai-generated scene provenance. Never emit placeholders yourself.
-Worked example (core kinds only):
+Use core kinds and only the selected profile's kinds; each profile kind maps to one core parent shown after ':'.
+Unique IDs; block_ids reference illustrated blocks. Steps ordered; introduce endpoints before relations. Highlight/change/remove need active targets; remove incident relations before entities. Only change accepts label/value; relations have no value. Entity labels/values are verbatim facts; every technical token anywhere (numbers, hex, registers, file names, commands, code identifiers) must appear in source; never compute. Relation labels optional; captions and relation labels may use ordinary lesson-language words, but technical tokens must be in source. Captions are plain text: only exact source sentences may be provenance source; non-verbatim step/relation wording is ai-inferred or ai-generated; restating/combining source prose is ai-inferred; new wording is ai-generated; command-like captions must be verbatim. Any generated child requires scene provenance ai-generated; never emit placeholders.
+Example (core kinds):
 """ + SCENE_EXAMPLE + """
 Limits from config.toml: """ + ', '.join(f'{key}={value}' for key, value in limits.items())
