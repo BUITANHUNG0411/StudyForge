@@ -19,11 +19,45 @@ Classify every task before editing and state the tier in your first message. Whe
 3. Never hardcode a sample result, mask a failure, skip a failing test or weaken an assertion to get green.
 4. Report results by kind and keep them separate: static checks, unit tests, recorded-response tests, UI tests, live-provider runs, end-to-end. State the commands and counts. A check that did not run is reported as not run, never as passed.
 5. Commit verified work locally with focused staging and a concise imperative subject. Inspect the staged diff. Keep secrets, personal lessons, caches, build output and `out/` artifacts out of commits. Never rewrite history or push without the user’s explicit approval.
-6. Update `TASKS.md` and `docs/CHECKPOINT.md` when a task starts, finishes or gets blocked. Keep `CHECKPOINT.md` short: current state, last verified commit, open blockers. History belongs in git.
+6. Update `TASKS.md` and `docs/CHECKPOINT.md` when a task starts, finishes or gets blocked. Keep `CHECKPOINT.md` short (at most about 30 lines): current state, last verified commit and result, open blockers, decisions taken without the maintainer, and next task. Put per-task verification details in the commit message body; do not create or extend running verification log files. The historical record is archived at `docs/archive/contracts-verification-2026-12.md`.
 
 ## T2 review
 
 Give a fresh session (a different agent or a new session with no shared context) the task goal, the exact commit, the relevant contracts, the acceptance criteria and the exact commands. Ask for PASS or FAIL with reproduced evidence from reading the source, not from your summary. Fix findings, then re-run the full suite on the new commit. If the same failure persists, or quota or prerequisites block verification, mark the task BLOCKED with the evidence and what would unblock it.
+
+## Autonomous mode
+
+Active only when a task explicitly says "autonomous"; it is not the default.
+
+Loop:
+
+1. Implement the scoped work in focused local commits.
+2. Run one fresh independent review session on the final commit. The reviewer checks generality, honesty, safety and consistency, and returns PASS or FAIL with reproduced evidence.
+3. Fix every finding in a new commit and send it back to the reviewer for re-review; at most 3 review rounds.
+4. Record results only after the reviewer returns them. On PASS, update docs with the results as returned, commit, and push without force; stop if `main` is behind or diverged.
+5. Finish with one short final report: commits, measurable results, decisions, what was skipped and any risk.
+
+Decision delegation: when you would otherwise ask the maintainer to choose between options, write down the question, the options and the facts that matter (what each option changes, risks, costs, reversibility). Launch a fresh advisor session with only that write-up plus `AGENTS.md`, `CLAUDE.md` and `docs/rules/`. Ask it to pick one option or propose a better one, judged by: follows the rules; safest and most reversible; keeps the product general (not fitted to one lesson, language or subject); stays inside the task scope; least new dependencies. Follow its pick unless it breaks a rule or a hard stop; if you disagree, run one more fresh session with both arguments and follow that verdict. Record every delegated decision in `docs/CHECKPOINT.md` under "Decisions taken without the maintainer": question, chosen option, reason, how to undo it. Keep going.
+
+Hard stops (always ask the maintainer; never delegate):
+
+- live provider requests or cost beyond what the task approved;
+- `sudo`, system package installs, or any change outside the repository;
+- downloading or running binaries or libraries from outside the official package managers already approved;
+- deleting data, force-pushing, rewriting history, or pushing when `main` is behind or diverged;
+- changing `CLAUDE.md`'s "## Universal content rules (all subjects)", `docs/rules/`, contract major versions, or scope beyond the task.
+
+## Prompt and content-rule changes
+
+- Any prompt or content-rule change must first be checked offline against `samples/eval/` with the leakage and generality tests (`tests/test_eval_samples.py`, `tests/test_generality.py`).
+- Judge live quality only by repeated runs per lesson. State the number of runs per lesson and the total request count in the plan, and get the maintainer’s approval before running. Never tune a prompt from a single run.
+- Every evaluation lesson keeps its expected outcome in `samples/eval/NOTES.txt`.
+
+## Spikes
+
+- Spikes live in `spikes/<name>/`, answer one question stated up front, and end when that question is answered.
+- Each spike finishes with a `REPORT.md` carry-over list (what carries over and what must be redesigned).
+- Product code never imports from `spikes/`; carried-over code is rewritten under the product rules.
 
 ## End-to-end check (T2 and before any release)
 

@@ -5,12 +5,13 @@ Start with `git status`, branch and HEAD, then read `docs/CHECKPOINT.md` and `TA
 ## Where the rules are
 
 - `CLAUDE.md`: product purpose and invariants, and the universal content rules that `pipeline/run.py` parses into the prompt.
-- `docs/rules/workflow.md`: tiers, verification, review, commits, README updates.
+- `docs/rules/workflow.md`: tiers, autonomous mode, verification, review, prompt/content-rule evaluation, spikes, commits, README updates.
 - `docs/rules/engineering.md`: architecture, contracts, Python, CLI adapters, configuration.
 - `docs/rules/security.md`: trust boundaries for lessons, model output, CLI execution, local API, shell and viewer.
 - `docs/rules/scene.md`: rules for the isometric scene contract.
-- `docs/rules/frontend.md`: React viewer, design tokens, performance on WebKitGTK, accessibility, UI testing.
+- `docs/rules/frontend.md`: React viewer, scene visual language, design tokens, performance on WebKitGTK, accessibility, Fedora UI testing.
 - Contract details: `docs/schema.md`, `docs/flow.md`, `docs/input.md`. Decisions: `docs/decisions.md`. Open gaps: `docs/BACKLOG.md`.
+- Archive: `docs/archive/contracts-verification-2026-12.md` (historical verification record; per-task verification now goes in commit messages).
 
 ## Commands (backend)
 
@@ -33,6 +34,7 @@ Run static checks, the focused module, then the full suite. Tests are offline an
 - `profiles/`: self-contained subject rules (only `coding.md` exists).
 - `samples/`, `tests/fixtures/`: sample lessons, golden output and recorded responses. Keep fixtures outside the ignored `out/`.
 - `contracts/`: versioned block and scene JSON Schemas; Python structural validation derives from them.
+- `spikes/<name>/`: throwaway experiments answering one stated question, each ending with a `REPORT.md` carry-over list; product code never imports from `spikes/`.
 - Planned: `api/` (local HTTP API), `ui/` (React viewer) with `ui/src-tauri/` (Tauri shell).
 - Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
 

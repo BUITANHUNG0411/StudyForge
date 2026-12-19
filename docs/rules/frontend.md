@@ -13,8 +13,21 @@ Rules for the React viewer in `ui/` and its Tauri shell. Target platform: Linux 
 - `ui/src/` holds the viewer. Keep it independent of Tauri: all shell features (file picker, window, sidecar port and token) go through one small `platform` module with a browser fallback for development (a typed local path, accepted only by an API started with the development flag; see `security.md`).
 - One API client module talks to `api/`. Components never call `fetch` directly.
 - Contract types are imported from the types generated from `contracts/`.
-- Scene components live in one folder, one component per vocabulary kind, plus the generic fallback. The layout function is pure and has unit tests.
+- Scene components live in one folder: one shape per core entity kind and one drawing style per core relation kind, with profile kinds inheriting their core parent. Layout and routing are pure functions with unit tests.
 - UI strings live in one strings file. The AI markers are exactly `AI-generated, unverified` (English) and `Do AI tạo, chưa kiểm chứng` (Vietnamese), chosen by lesson language.
+
+## Scene visual language
+
+Carry-over rules from the WebKitGTK spike (`spikes/webkitgtk/REPORT.md`; product code is rewritten under these rules, never imported from `spikes/`):
+
+- Compute layout and obstacle-aware routing on a flat orthogonal grid, then project the plane, tile footprints, routes and arrowheads together through one affine isometric transform defined once in tokens/shapes (`projectFlatPoint`). Grid-aligned routes become isometric diagonals while the flat no-crossing and tile-clearance guarantees still hold on projected geometry.
+- Layered layout is deterministic and follows step introduction order (`entityOrderByLayer`, layer/row ordering).
+- There are no edge crossings and no edge passes through a tile: routes use turn/crossing/overlap penalties and footprint-boundary trimming, and arrowheads stay attached to projected route endpoints.
+- Labels stay upright and readable after projection, attach to their own edge without overlapping tiles, other labels or edges, and only current-step new relation labels are shown.
+- One shape per core entity kind, mapped through profile parents (profile kinds inherit their core parent's shape), uses the projected top-face plus visible-side-face tile architecture and plane slab; one drawing style per core relation kind (direction, line pattern, arrowhead) is defined in tokens, with screen arrows at projected endpoints.
+- Current-step additions are highlighted (for example slight lift plus accent outline) and earlier elements are dimmed; one localized AI marker is shown per scene, covering its non-source elements and steps.
+- Carry over the flat helper library (`flatRoundedRectPoints`, `flatRoundedPolygonPoints`, `flatCirclePoints`, `convexHull`, projection/translation/path helpers), projected-geometry regression tests, and the tokens/strings file split.
+- Redesign before product UI rather than copying: generalize flat spacing/plane fitting with real UI budgets, node-label typography/plaques with bundled fonts, active-step/DOM-aware near-edge label placement, shape-aware arrow clipping, resizable/virtualized layout, and shape/focus/glow polish.
 
 ## Look and feel
 
@@ -25,7 +38,7 @@ Rules for the React viewer in `ui/` and its Tauri shell. Target platform: Linux 
 
 ## Performance
 
-The reference machine is the maintainer's ThinkPad X13 Gen 6 running Fedora with KDE Plasma (Wayland). Measure performance budgets and the WebKitGTK spike on this machine.
+The reference machine is the maintainer's ThinkPad X13 Gen 6 running Fedora with KDE Plasma (Wayland). Measure performance budgets on this machine and check them before release.
 
 WebKitGTK is slower than Chromium, so design for it:
 
@@ -42,6 +55,6 @@ WebKitGTK is slower than Chromium, so design for it:
 ## Testing
 
 - Unit tests (Vitest) for the layout function, API client, contract parsing and provenance-marker logic.
-- UI tests with Playwright against the viewer served by Vite with a recorded-response API. Run them in WebKit to stay close to WebKitGTK, and in Chromium as a second check.
+- UI tests with Playwright against the viewer served by Vite with a recorded-response API, using Playwright Chromium as the second check. Run the primary WebKit check against system WebKitGTK on Fedora via `WebKitWebDriver` or `tauri-driver`; Playwright's bundled WebKit does not run on the reference Fedora machine.
 - Screenshot tests for every scene kind, both themes, and Vietnamese text. Update baselines only when the visual change is intended, and say so in the commit.
 - A smoke test launches the packaged Tauri app, opens a sample lesson and closes cleanly, with the sidecar stopped.
