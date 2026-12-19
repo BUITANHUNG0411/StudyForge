@@ -10,7 +10,7 @@ Rules for the React viewer in `ui/` and its Tauri shell. Target platform: Linux 
 
 ## Structure
 
-- `ui/src/` holds the viewer. Keep it independent of Tauri: all shell features (file picker, window, sidecar port and token) go through one small `platform` module with a browser fallback for development.
+- `ui/src/` holds the viewer. Keep it independent of Tauri: all shell features (file picker, window, sidecar port and token) go through one small `platform` module with a browser fallback for development (a typed local path, accepted only by an API started with the development flag; see `security.md`).
 - One API client module talks to `api/`. Components never call `fetch` directly.
 - Contract types are imported from the types generated from `contracts/`.
 - Scene components live in one folder, one component per vocabulary kind, plus the generic fallback. The layout function is pure and has unit tests.

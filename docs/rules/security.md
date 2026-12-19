@@ -14,7 +14,8 @@ Lesson files, model output, CLI output and anything the UI sends are untrusted. 
 - Type-check decoded model output before using any field. Enforce schema, provenance, exact source matching, IDs and ordering at one shared gate for every caller.
 - A model string may name a file, asset or URL only after the shared gate has matched it to a known source value: an existing lesson file for `source_file`, an existing lesson asset for `asset_path`, or a URL present in the lesson for a Markdown link. Code then uses the matched source value, never the raw model string. Model strings are never commands, CSS values, HTML or SVG markup.
 - Model text reaches the UI only as text, or through the viewer’s escaped renderer for the inline Markdown subset in `docs/schema.md`. Link targets from the source are handled in three ways: `http(s)` URLs open in the system browser; an in-lesson anchor (`#...`) that matches a source heading becomes navigation to that heading inside the viewer; every other target (relative paths, unmatched anchors, other schemes) displays as plain text.
-- Stop on a security, schema, source-integrity or provenance failure. Preserve the rejected attempt and its reasons. Any retry revalidates from scratch.
+- Stop the run on a security failure, or on a schema, source-integrity or provenance failure in the block list. Preserve the rejected attempt and its reasons. Any retry revalidates from scratch.
+- A scene (or diagram) that fails those same checks is not displayed: it is dropped with a logged warning and a captioned placeholder, as `scene.md` requires, and the run continues. Dropping is the only allowed outcome; a failed scene is never repaired or shown.
 
 ## CLI execution
 
@@ -25,7 +26,7 @@ Lesson files, model output, CLI output and anything the UI sends are untrusted. 
 ## Local API
 
 - Bind to `127.0.0.1` only, on a port chosen at launch. Require the per-launch random token on every request. No wildcard CORS; allow only the viewer’s own origin.
-- Accept lesson paths only from the native file picker or drag-and-drop handled by the shell, then apply the input rules above. The API never serves files outside the run directories it created.
+- In the packaged app, accept lesson paths only from the native file picker or drag-and-drop handled by the shell. During development the viewer runs in a browser, where the `platform` module’s fallback may send a typed local path; the API accepts that only when started from source with an explicit development flag, never in a packaged build. Every path then goes through the input rules above. The API never serves files outside the run directories it created.
 - Never put secrets, tokens or full local paths in logs shown in the UI.
 
 ## Desktop shell and viewer
