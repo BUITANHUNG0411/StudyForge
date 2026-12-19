@@ -103,7 +103,7 @@ class ReplayV7LiveFixture(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             blocks_path = run._write_validated_blocks(Path(directory), lambda _m: None, blocks)
             self.assertTrue(blocks_path.is_file())
-            self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"blocks": blocks})
+            self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": blocks})
 
 
 class ReplayV9StartupFixture(unittest.TestCase):

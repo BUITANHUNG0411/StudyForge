@@ -132,14 +132,14 @@ class InputTests(unittest.TestCase):
             Image.new("RGB", (2, 2), color).save(folder / "same.png")
 
         with patch.object(run.stages, "stage1", return_value=("prompt", dict(session_id="a", context_window=1000))), \
-             patch.object(run.stages, "stage2_and_gate", return_value=([], 0, {})), \
+             patch.object(run.stages, "stage2_and_gate", side_effect=lambda *a, **kw: (kw["state"].update(document={"schema_version": 2, "blocks": []}) or [], 0, {})), \
              contextlib.redirect_stdout(io.StringIO()):
             paths = run.main(source, output_root=self.root / "runs")
         self.assertEqual(len(set(paths)), 2)
         for name, blocks_path in zip(("a", "z"), paths, strict=True):
             self.assertEqual(blocks_path.name, "blocks.json")
             self.assertTrue(blocks_path.is_file())
-            self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"blocks": []})
+            self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": []})
             self.assertEqual((blocks_path.parent / "assets" / name / "same.png").read_bytes(), (source / name / "same.png").read_bytes())
             meta = json.loads((blocks_path.parent / "meta.json").read_text())
             self.assertEqual(meta["lessons"], ["a/a.md", "z/z.md"])

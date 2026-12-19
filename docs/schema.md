@@ -1,6 +1,20 @@
 # Block schema
 
-Single source of truth. Define the schema ONCE in code (e.g. JSON Schema); the review gate, prompts, and consumers derive from it. Field names below are the contract; keep them in one file.
+`contracts/` is the structural source of truth (JSON Schema draft 2020-12).
+`blocks.v1.schema.json` accepts historical documents without `schema_version`
+(as version 1) and explicit version 1. `blocks.v2.schema.json` requires
+`schema_version: 2`; new output uses this envelope with `blocks` and optional
+`scenes`. Unknown versions fail clearly. V1 retains historical extra-field
+compatibility; v2 rejects unknown fields. Existing source-aware semantic checks
+remain mandatory in Python. Schema references resolve only from bundled files.
+
+`scene.v1.schema.json` defines version 1 scenes and captioned placeholders.
+Scenes declare typed entities and relations, reference illustrated block IDs,
+and contain ordered introduce/highlight/change/remove actions and captions.
+IDs, provenance and versions are mandatory. See [the vocabulary mapping](scene-vocabulary.md).
+Scene semantic checks and degradation are delivered in the following commits;
+there is no viewer or TypeScript consumer yet. Future types must be generated
+from these schemas. The v10 prompt wording is retained until prompt v11.
 
 ## Block
 

@@ -1,0 +1,447 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studyforge.local/contracts/blocks.v2.schema.json",
+  "description": "Ordered lesson blocks and optional semantic scenes.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/block"
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "$ref": "scene.v1.schema.json"
+      }
+    }
+  },
+  "required": [
+    "blocks",
+    "schema_version"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "heading": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "heading"
+        },
+        "provenance": {
+          "const": "source"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "role": false
+      },
+      "required": [
+        "id",
+        "type",
+        "provenance",
+        "title"
+      ],
+      "dependentRequired": {
+        "level": [
+          "title"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "theory": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "theory"
+        },
+        "provenance": {
+          "enum": [
+            "source",
+            "ai-inferred",
+            "ai-generated"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": false
+      },
+      "required": [
+        "id",
+        "type",
+        "provenance",
+        "text"
+      ],
+      "dependentRequired": {
+        "level": [
+          "title"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "note": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "note"
+        },
+        "provenance": {
+          "enum": [
+            "source",
+            "ai-inferred",
+            "ai-generated"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "const": "summary"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "provenance",
+        "text"
+      ],
+      "dependentRequired": {
+        "level": [
+          "title"
+        ]
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "provenance": {
+                "const": "ai-generated"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "code": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "code"
+        },
+        "provenance": {
+          "enum": [
+            "source",
+            "ai-inferred",
+            "ai-generated"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "lang": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": false
+      },
+      "required": [
+        "id",
+        "type",
+        "provenance",
+        "lang",
+        "text",
+        "source_file"
+      ],
+      "dependentRequired": {
+        "level": [
+          "title"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "terminal": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "terminal"
+        },
+        "provenance": {
+          "enum": [
+            "source",
+            "ai-inferred",
+            "ai-generated"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "shell": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input": {
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "type": "string"
+        },
+        "output_state": {
+          "enum": [
+            "known_empty",
+            "unknown"
+          ]
+        },
+        "role": false
+      },
+      "required": [
+        "id",
+        "type",
+        "provenance",
+        "shell",
+        "input",
+        "output"
+      ],
+      "dependentRequired": {
+        "level": [
+          "title"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "table": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "table"
+        },
+        "provenance": {
+          "enum": [
+            "source",
+            "ai-inferred",
+            "ai-generated"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "header": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "role": false
+      },
+      "required": [
+        "id",
+        "type",
+        "provenance",
+        "header",
+        "rows"
+      ],
+      "dependentRequired": {
+        "level": [
+          "title"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "diagram": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "const": "diagram"
+        },
+        "provenance": {
+          "enum": [
+            "source",
+            "ai-inferred",
+            "ai-generated"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "kind": {
+          "enum": [
+            "embedded",
+            "reference"
+          ]
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 1
+        },
+        "asset_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": false
+      },
+      "required": [
+        "id",
+        "type",
+        "provenance",
+        "kind",
+        "caption"
+      ],
+      "dependentRequired": {
+        "level": [
+          "title"
+        ]
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "embedded"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "asset_path"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "asset_path"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "block": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/heading"
+        },
+        {
+          "$ref": "#/$defs/theory"
+        },
+        {
+          "$ref": "#/$defs/note"
+        },
+        {
+          "$ref": "#/$defs/code"
+        },
+        {
+          "$ref": "#/$defs/terminal"
+        },
+        {
+          "$ref": "#/$defs/table"
+        },
+        {
+          "$ref": "#/$defs/diagram"
+        }
+      ]
+    }
+  }
+}

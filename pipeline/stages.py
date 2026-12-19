@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 from backends import opencode as backend
-from pipeline import schema
+from pipeline import schema, contracts
 
 ROOT_DOCS = None  # set by run.py
 
@@ -228,13 +228,14 @@ def _output_states(blocks):
     return counts
 
 
-def validate_response(text, md_text, lesson_dir, source_texts, cfg):
+def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_out=None):
     """Shared deterministic post-response work: parse, sanitize, normalize and
     validate one model response. Returns (blocks, errors, warnings, facts)."""
     warnings = []
     before_summaries = 0
     try:
-        blocks = schema.parse_blocks(text)
+        document = schema.parse_document(text)
+        blocks = document["blocks"]
         blocks = schema.sanitize_blocks(blocks, source_texts)
         before_summaries = sum(1 for b in blocks if isinstance(b, dict)
                                and b.get("type") == "note" and b.get("role") == "summary")
@@ -246,6 +247,12 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg):
         language_warnings = []
         errors = schema.validate(blocks, lesson_dir, source_texts, warnings=language_warnings) \
             + schema.check_heading_order(blocks, md_text)
+        document = dict(document, blocks=blocks)
+        errors += contracts.document_errors(document)
+        if document_out is not None and not errors:
+            document_out.update(schema_version=2, blocks=blocks)
+            if document.get("scenes"):
+                document_out["scenes"] = document["scenes"]
         warnings = warnings + language_warnings
     except Exception as exc:
         blocks, errors, warnings = None, [f"parse error: {exc}"], []
@@ -297,13 +304,15 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
         (out_dir / f"attempt{attempt}.raw.txt").write_text(redact(r["text"]), encoding="utf-8")
         if on_step is not None:
             on_step.start("validate")
+        document = {}
         blocks, errs, warnings, validate_facts = validate_response(
-            r["text"], md_text, lesson_dir, source_texts, cfg)
+            r["text"], md_text, lesson_dir, source_texts, cfg, document_out=document)
         for warning in warnings:
             log("WARNING: " + warning)
         if state is not None:
             state["validation_errors"] = list(errs)
             state["fix_rounds"] = attempt
+            state["document"] = document
         if not errs:
             if on_step is not None:
                 on_step.finish("validate", warnings=list(warnings), **{

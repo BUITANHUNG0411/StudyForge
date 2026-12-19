@@ -28,7 +28,7 @@ class SourceMetadataTests(unittest.TestCase):
     def test_file_and_folder_meta_record_source_path_and_hashes(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(run.stages, "stage1", return_value=("p", {"session_id": "a", "context_window": 1000})), \
-                patch.object(run.stages, "stage2_and_gate", return_value=([], 0, {})), \
+                patch.object(run.stages, "stage2_and_gate", side_effect=lambda *a, **kw: (kw["state"].update(document={"schema_version": 2, "blocks": []}) or [], 0, {})), \
                 contextlib.redirect_stdout(io.StringIO()):
             base = Path(directory)
             source = base / "src"

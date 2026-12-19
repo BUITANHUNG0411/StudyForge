@@ -22,4 +22,7 @@
 ## Next task
 
 - Contracts: block/scene JSON Schemas, prompt update and required visual-failure policy (see `TASKS.md`).
-- This is T2: obtain approval of a short plan before implementation.
+- T2 plan approved with fixture vocabulary mapping, prompt size reporting and stable IDs.
+- Baseline at `54fed65`: compilation and 88 offline tests passed.
+- Commit A complete: schemas, derived validation and v1 compatibility; compilation, 42 focused tests and 93 full offline tests passed.
+- Next: B visual degradation, C heading restoration, D scene semantics/prompt v11, independent review.

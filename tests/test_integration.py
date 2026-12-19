@@ -87,7 +87,7 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(blocks_path.is_file())
         self.assertEqual(blocks_path.name, "blocks.json")
         for path in (blocks_path, repeated):
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"blocks": [block]})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": [block]})
 
     def test_provider_error_is_terminal_and_private(self):
         private = "private-account-diagnostic"

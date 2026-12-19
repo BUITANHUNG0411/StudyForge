@@ -69,7 +69,7 @@ class FixtureStepEvents(unittest.TestCase):
             (fixture / "attempt0.raw.txt").read_text(encoding="utf-8"),
             lesson.sources[md_name], fixture / "lesson", lesson.sources, cfg)
         self.assertEqual(errors, [])
-        self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"blocks": expected})
+        self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": expected})
 
     def assert_finalized(self, events, summary):
         done = [{

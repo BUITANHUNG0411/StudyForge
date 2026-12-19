@@ -6,7 +6,7 @@ is a validated `blocks.json`. A web viewer and local API are future work.
 ## Setup
 
 Use Python 3.11+ and the packages in `requirements.txt` (`markdown-it-py` and
-`Pillow`). Use the existing `.venv`; recreate it only when needed:
+`Pillow` and `jsonschema`). Use the existing `.venv`; recreate it only when needed:
 
 ```sh
 python3 -m venv --system-site-packages .venv
@@ -118,3 +118,15 @@ before generation. No UI or packaging is provided by this checkout.
 - [decisions.md](decisions.md): product decisions.
 - [TASKS.md](../TASKS.md), [CHECKPOINT.md](CHECKPOINT.md): current status.
 - [BACKLOG.md](BACKLOG.md): deferred work and historical notes.
+
+## Contract dependency
+
+`jsonschema>=4.18,<5` executes the versioned draft-2020-12 contracts instead of
+a second handwritten structural validator. On this Fedora host,
+`dnf repoquery --latest-limit 1 --qf '%{name} %{version}-%{release}' python3-jsonschema`
+reported `4.26.0-10.fc45`; `rpm -q python3-jsonschema` found no installed package.
+The existing system-site-packages venv initially could not import it. Installed
+4.26.0 in that venv; the requirement range also accepts Fedora's offered version.
+Reproduce with `.venv/bin/python -m pip install -r requirements.txt`, then
+`.venv/bin/python -m unittest tests.test_contracts -v`. That checks the bundled
+schemas, version handling and local-only resolution.

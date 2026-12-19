@@ -368,9 +368,9 @@ def _stage_assets(lesson, out):
     return lesson_dir
 
 
-def _write_validated_blocks(out, log, blocks):
+def _write_validated_blocks(out, log, blocks, *, document=None):
     blocks_path = out / "blocks.json"
-    blocks_path.write_text(json.dumps({"blocks": blocks}, ensure_ascii=False, indent=1), encoding="utf-8")
+    blocks_path.write_text(json.dumps(document if document is not None else {"schema_version": 2, "blocks": blocks}, ensure_ascii=False, indent=1), encoding="utf-8")
     log(f"BLOCKS: {blocks_path}")
     return blocks_path
 
@@ -421,7 +421,7 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
         state=state, on_step=steps)
     if state.get("fix_rounds") is None:
         state["fix_rounds"] = rounds
-    blocks_path = _write_validated_blocks(out, log, blocks)
+    blocks_path = _write_validated_blocks(out, log, blocks, document=state["document"])
     _log_usage(log, cfg, state, model, rounds)
     return blocks_path
 
@@ -551,8 +551,9 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 steps.finish("generate", reused=True, skipped=True, request_sent=False,
                              tokens=None, tokens_reported=False)
                 steps.start("validate")
+                document = {}
                 blocks, errs, warnings, validate_facts = stages.validate_response(
-                    raw_text, md_text, lesson_dir, sources, cfg)
+                    raw_text, md_text, lesson_dir, sources, cfg, document_out=document)
                 for warning in warnings:
                     log("WARNING: " + warning)
                 state["validation_errors"] = list(errs)
@@ -566,7 +567,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 steps.finish("validate", warnings=list(warnings), **{
                     key: value for key, value in validate_facts.items() if key != "warnings"})
                 log("Review gate passed after 0 fix round(s)")
-                blocks_path = _write_validated_blocks(out, log, blocks)
+                blocks_path = _write_validated_blocks(out, log, blocks, document=document)
                 _log_usage(log, cfg, state, cfg["backend"]["model"], 0)
             except Exception as exc:
                 print(redact(f"ERROR [{stage}]: {exc}"), file=stream, flush=True)

@@ -3,31 +3,18 @@ import re
 import unicodedata
 from pathlib import Path
 
-TYPES = {"theory", "code", "terminal", "diagram", "table", "note", "heading"}
-PROVENANCE = {"source", "ai-inferred", "ai-generated"}
-KINDS = {"embedded", "reference"}
-OUTPUT_STATES = {"known_empty", "unknown"}
-NOTE_ROLES = {"summary"}
+from pipeline import contracts
 
-SCHEMA_TEXT = """Return ONE strict, literal JSON object between the delimiters <<<BLOCKS and BLOCKS>>> and nothing else outside them:
-<<<BLOCKS
-{"blocks": [ ... ]}
-BLOCKS>>>
-The envelope MUST be valid standard JSON that a strict JSON parser accepts literally: double-quoted keys and strings, commas between elements, no trailing commas, and no comments. Output data only, not code. Do NOT use JavaScript expressions or executable syntax anywhere in the JSON, including method calls such as .map(), functions or arrow functions, template literals, comments, variables, or evaluated expressions. Do not return anything outside the delimiters.
-Every block has: "id" (unique string), "type", "provenance" ("source" | "ai-inferred" | "ai-generated"). Optional on any block: "title" (a source heading copied verbatim from the heading it belongs to; put it on the first block of that section) and "level" (integer 1-6, the source Markdown heading depth: #=1, ##=2, ###=3, ...). Preserve every source heading and its hierarchy in source order; never invent headings and never drop a parent heading. If a source heading has no directly owned body content before its first child heading, emit a heading block such as {"id":"h1","type":"heading","provenance":"source","title":"1. Chuẩn bị...","level":2} so the parent heading is represented.
-Types and extra fields:
-- heading: "title" (required exact source heading) and optional "level" (1-6); provenance MUST be "source"; carries no body content.
-- theory / note: "text" (inline Markdown subset only: `code`, **bold**, *italic*, [label](url) links, and lists). Keep lists as one item per line using `- ` for bullets or `1. ` / `1) ` for numbered items; never collapse list items into one paragraph. Preserve Markdown links: relative lesson/repo paths render as plain text, external http(s) URLs as hyperlinks (reference tables also show the URL visibly). A sentence ending with ":" or "ví dụ" must be immediately followed by the code/terminal/table/list block it introduces; never leave a dangling lead-in.
-- note summary role: optional "role": "summary" on a note block only, provenance MUST be "ai-generated". Emit exactly one summary note at the start of each top-level chapter (immediately after its chapter heading): 3–5 short bullet lines (`- ...`, one bullet per line) restating what the chapter teaches, restating only facts already in the source. Summary bullets state knowledge only: never write meta bullets about the lesson or document itself, figures/images, attached or missing assets, or availability of illustrations (for example avoid "lesson", "bài này", "hình minh họa"). Never introduce a number, hex value, register, file name or code identifier absent from the source lesson; invalid, duplicate, meta/near-copy, or low-content summaries are dropped with a warning.
-- code: "lang", "source_file" (e.g. "lesson.md"), "text" (verbatim)
-- terminal: "shell", "input" (command, verbatim), "output" (string), optional "output_state" ("known_empty" | "unknown", only with empty output). Never fabricate a missing result: if the source supplies a real output, keep it; if the source states the command is silent on success (e.g. mkdir, cp, gcc -E/-S/-c, ld, objcopy) and the surrounding context expects success (not a expected-failure/error/warning negative test), use "output": "", "output_state": "known_empty", provenance "source" (rendered as no output). If the command is a negative test or the source does not provide output, use "output": "", "output_state": "unknown", provenance "source": never claim the command produces no output and never emit placeholder-only output or <...> template tokens such as "<kích thước>" or "<ngày giờ>"; unknown output renders a neutral "run the command to see its output" line, never "no output". When the source itself describes a genuinely needed concrete result, a clearly illustrative non-placeholder output with provenance "ai-generated" is allowed (rendered with the unverified marker, with no invented versions, absolute paths, timings or device IDs). Mixed-OS tie-break: if the source has both a Linux variant and a Windows/MSYS/PowerShell/cmd variant, emit only the Linux variant and keep the surrounding explanation consistent (do not refer to a dropped variant as if present); if only a non-Linux variant exists, keep it verbatim (rendered with the needs-verification label) and never invent a Linux translation or parallel non-Linux variant.
-- table: "header" (list of strings), "rows" (list of lists of strings). Every row must be written as a nested JSON array of literal strings; never use pipes, ".map()", or JavaScript to split rows. Concise valid table block example:
-  {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
-- diagram: "kind" + "caption". kind "embedded": "asset_path" (an asset that exists, relative to the lesson). kind "reference": for a missing/unusable image or a text-described diagram without a usable source image: caption only, no asset_path.
-Provenance: "source" for content copied or faithfully condensed from the lesson; "ai-generated" for content you write; "ai-inferred" for trivial restructuring wording. Supplementary explanation channel: a "theory" or "note" block with provenance "ai-generated" that clarifies or connects concepts the lesson already raises. It renders with a visible unverified marker, so keep it clearly separate from source material. It must NEVER introduce facts, specifications, measurements, register values, versions, or source references absent from the lesson, and must never be attributed to the source. The other allowed non-source content is an explicitly illustrative terminal output. Give a supplementary block its own short "title" (not a source heading); keep source blocks under their source headings in source order."""
+TYPES = set(contracts.load("blocks.v2.schema.json")["$defs"]) - {"block"}
+PROVENANCE = contracts.enum("theory", "provenance")
+KINDS = contracts.enum("diagram", "kind")
+OUTPUT_STATES = contracts.enum("terminal", "output_state")
+NOTE_ROLES = {contracts.load("blocks.v2.schema.json")["$defs"]["note"]["properties"]["role"]["const"]}
+# Historical v10 wording stays byte-identical until the prompt-v11 commit.
+SCHEMA_TEXT = contracts.load("blocks.v1.schema.json")["description"]
 
 
-def parse_blocks(text):
+def parse_document(text):
     m = re.search(r"<<<BLOCKS\s*(.*?)\s*BLOCKS>>>", text, re.S)
     if not m:
         raise ValueError("no <<<BLOCKS ... BLOCKS>>> region found")
@@ -36,7 +23,15 @@ def parse_blocks(text):
     obj = json.loads(body)
     if not isinstance(obj, dict) or not isinstance(obj.get("blocks"), list):
         raise ValueError('top level must be {"blocks": [...]}')
-    return obj["blocks"]
+    errors = contracts.envelope_errors(obj)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return obj
+
+
+def parse_blocks(text):
+    """Compatibility reader for callers that only need the ordered block list."""
+    return parse_document(text)["blocks"]
 
 def _norm(s):
     return re.sub(r"\s+", " ", s.replace("\r\n", "\n")).strip()
@@ -760,38 +755,16 @@ def validate(blocks, lesson_dir, source_texts, warnings=None):
         t = b.get("type")
         if not isinstance(t, str) or t not in TYPES: errs.append(f"{w}: invalid type {t!r}"); continue
         if not isinstance(b.get("provenance"), str) or b.get("provenance") not in PROVENANCE: errs.append(f"{w}: invalid provenance {b.get('provenance')!r}")
-        need = {"theory": ["text"], "note": ["text"], "code": ["lang", "text", "source_file"],
-                "terminal": ["shell", "input"], "table": ["header", "rows"], "diagram": ["kind", "caption"],
-                "heading": ["title"]}[t]
-        for f in need:
-            if not b.get(f): errs.append(f"{w}: missing or empty field {f!r}")
-            elif f in ("header", "rows"):
-                if not isinstance(b[f], list): errs.append(f"{w}: field {f!r} must be a list")
-            elif not isinstance(b[f], str): errs.append(f"{w}: field {f!r} must be a string")
-        if t == "table" and isinstance(b.get("header"), list) and isinstance(b.get("rows"), list):
-            cells = b["header"] + [c for r in b["rows"] if isinstance(r, list) for c in r]
-            if any(not isinstance(r, list) for r in b["rows"]) or any(not isinstance(c, str) for c in cells):
-                errs.append(f"{w}: table cells must be strings in lists")
-        if "title" in b and not isinstance(b["title"], str): errs.append(f"{w}: title must be a string")
-        if "role" in b:
-            if t != "note" or b.get("role") not in NOTE_ROLES:
-                errs.append(f"{w}: role must be 'summary' and is only valid on note blocks")
+        structural = contracts.block_errors(b)
+        if structural:
+            errs.extend(f"{w}: {error}" for error in structural)
+            continue
         if t == "note" and b.get("role") == "summary":
             if b.get("provenance") != "ai-generated":
                 errs.append(f"{w}: summary note provenance must be 'ai-generated'")
             bullets = _summary_bullets(b.get("text", "")) if isinstance(b.get("text"), str) else None
             if bullets is None or not 3 <= len(bullets) <= 5:
                 errs.append(f"{w}: summary note must contain 3-5 bullet lines")
-        if "level" in b:
-            lvl = b["level"]
-            if not isinstance(lvl, int) or isinstance(lvl, bool) or not 1 <= lvl <= 6:
-                errs.append(f"{w}: level must be an integer from 1 to 6")
-            elif not isinstance(b.get("title"), str) or not b["title"].strip():
-                errs.append(f"{w}: level requires a non-empty source title")
-        if t == "heading" and b.get("provenance") != "source":
-            errs.append(f"{w}: heading blocks must have provenance 'source'")
-        if t == "terminal" and not isinstance(b.get("output"), str):
-            errs.append(f"{w}: terminal needs an 'output' string (empty string if the command prints nothing)")
         if t == "terminal" and "output_state" in b:
             state = b.get("output_state")
             if state not in OUTPUT_STATES:
