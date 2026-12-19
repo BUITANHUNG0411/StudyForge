@@ -44,9 +44,16 @@
 - `613de5b` and `26bc1ad` fixed the three observed validator issues: profile command-word-only caption detection (maths minus isn't a flag), path-bearing safe schema errors logging every error without payload/property-key echo, and restored chapter headings inserted before matching summary notes. Prompt contract/example already show every required scene field including `kind`; `PROMPT_VERSION` stays 16. Recorded 03/04/06 fixtures and 7 eval-regression tests added; `samples/eval/NOTES.txt` marks 03 scene optional.
 - Compilation and all 139 offline tests pass (132 before); independent review PASS on `26bc1ad` after payload-echo fix.
 
+## Latest live eval reruns (prompt v16, 3 separate commands)
+
+- All three completed with 1 request, 0 fix rounds, no validation errors, reported cost 0.0 and unreported actual model:
+  - `03-git-linux.md`: 16 source blocks (4 heading, 6 theory, 6 terminal), tokens 17,435/627/2,144/768, no scenes kept/dropped, summaries 0/0, no warnings — matches NOTES (scene optional; no scene emitted). Expected-error `cp missing.txt backup.txt` kept its source error output and had no `output_state`, not `known_empty`.
+  - `04-maths-formulas.md`: 13 blocks (7 heading, 5 theory, 1 summary note; 12 source + 1 AI), tokens 8,731/793/1,446/9,600, no scenes kept/dropped (model emitted no scene), summaries 1/0, no warnings — summary expectation met, but expected scene is not kept because none was produced.
+  - `06-long-lab.md`: 15 blocks (8 heading, 5 theory, 1 note, 1 table; 14 source + 1 AI), tokens 17,641/2,556/11,335/768, summaries 1/0 (one near-copy bullet trimmed), no scene kept and 1 dropped: `scene_procedure` was schema-valid but dropped for `restructured relation requires AI provenance; restructured step requires AI provenance` (eight relations and one step labelled `source`); placeholder inserted. Explicit `h2_procedure` heading sits before summary `b_summary_procedure`; no heading restoration occurred live.
+
 ## Next task / open blockers
 
-- No remaining implementation blocker. Three live reruns (`03-git-linux.md`, `04-maths-formulas.md`, `06-long-lab.md`; expected 3 requests total) are proposed for explicit user approval; none has been run.
+- No remaining implementation blocker. Live rerun observations to review: 04 produced no scene despite the expected-scene note; 06 marked restructured relations and a step with `source` provenance (correctly dropped) and trimmed one near-copy summary bullet; 03 split one source command fence into separate terminal blocks.
 - Accepted limitation: expected-error terminal prose is no longer inferred (`docs/BACKLOG.md`).
 - Broader multi-subject live quality and provider billing acceptance remain unverified.
 - WebKitGTK spike, API and viewer work remain separate tasks.
