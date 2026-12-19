@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import scenesData from "./data/scenes.json";
-import { layoutScene, stateAtStep, wrapLabel, type SceneLayout } from "./layout.ts";
+import { layoutScene, stateAtStep, wrapLabel } from "./layout.ts";
 import { median, percentile, summarizeFrames } from "./metrics.ts";
 import { tokens } from "./tokens.ts";
 import { coreEntityKind, coreRelationKind, CORE_RELATION_KINDS } from "./vocabulary.ts";
 import type { Scene } from "./types.ts";
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 const sceneCases = (scenesData as { scenes: Array<{ key: string; scene: Scene }> }).scenes;
 
@@ -47,54 +52,84 @@ const sampleScene: Scene = {
   ],
 };
 
-function boxesOverlap(
-  a: { x: number; y: number; width: number; height: number },
-  b: { x: number; y: number; width: number; height: number },
-): boolean {
+function boxesOverlap(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) {
   return (
     Math.max(a.x, b.x) < Math.min(a.x + a.width, b.x + b.width) &&
     Math.max(a.y, b.y) < Math.min(a.y + a.height, b.y + b.height)
   );
 }
 
-function pointOfBox(x: number, y: number) {
-  return { x, y };
+function pointOnSegment(point: Point, a: Point, b: Point): boolean {
+  const cross = (point.x - a.x) * (b.y - a.y) - (point.y - a.y) * (b.x - a.x);
+  if (Math.abs(cross) > 1e-6) return false;
+  const dot = (point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y);
+  if (dot < -1e-6) return false;
+  return dot <= (b.x - a.x) ** 2 + (b.y - a.y) ** 2 + 1e-6;
 }
 
-function orientation(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }) {
+function pointInPolygon(point: Point, polygon: readonly Point[]): boolean {
+  let inside = false;
+  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+    const a = polygon[previous];
+    const b = polygon[index];
+    if (pointOnSegment(point, a, b)) return true;
+    const crosses = a.y > point.y !== b.y > point.y && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+function orientation(a: Point, b: Point, c: Point) {
   return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
 
-function properCrossing(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  c: { x: number; y: number },
-  d: { x: number; y: number },
-): boolean {
+function properCrossing(a: Point, b: Point, c: Point, d: Point): boolean {
   return orientation(a, b, c) * orientation(a, b, d) < 0 && orientation(c, d, a) * orientation(c, d, b) < 0;
 }
 
-function segmentIntersectsBox(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  box: { x: number; y: number; width: number; height: number },
-): boolean {
-  const minX = box.x;
-  const maxX = box.x + box.width;
-  const minY = box.y;
-  const maxY = box.y + box.height;
-  if (Math.max(a.x, b.x) < minX || Math.min(a.x, b.x) > maxX) return false;
-  if (Math.max(a.y, b.y) < minY || Math.min(a.y, b.y) > maxY) return false;
-  if (Math.abs(b.y - a.y) < 1e-9) return a.y > minY && a.y < maxY;
-  if (Math.abs(b.x - a.x) < 1e-9) return a.x > minX && a.x < maxX;
-  return true;
+function segmentsCrossInclusive(a: Point, b: Point, c: Point, d: Point): boolean {
+  if (properCrossing(a, b, c, d)) return true;
+  return pointOnSegment(a, c, d) || pointOnSegment(b, c, d) || pointOnSegment(c, a, b) || pointOnSegment(d, a, b);
 }
 
-function pointToSegmentDistance(
-  point: { x: number; y: number },
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-): number {
+function segmentIntersectsPolygon(a: Point, b: Point, polygon: readonly Point[]): boolean {
+  if (pointInPolygon(a, polygon) || pointInPolygon(b, polygon)) return true;
+  for (let index = 0; index < polygon.length; index += 1) {
+    if (segmentsCrossInclusive(a, b, polygon[index], polygon[(index + 1) % polygon.length])) return true;
+  }
+  return false;
+}
+
+function segmentCrossesRect(a: Point, b: Point, rect: { x: number; y: number; width: number; height: number }): boolean {
+  const corners: Point[] = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y + rect.height },
+    { x: rect.x, y: rect.y + rect.height },
+  ];
+  if (pointInPolygon(a, corners) || pointInPolygon(b, corners)) return true;
+  for (let index = 0; index < 4; index += 1) {
+    if (segmentsCrossInclusive(a, b, corners[index], corners[(index + 1) % 4])) return true;
+  }
+  return false;
+}
+
+function polygonIntersectsRect(polygon: readonly Point[], rect: { x: number; y: number; width: number; height: number }): boolean {
+  const corners: Point[] = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y + rect.height },
+    { x: rect.x, y: rect.y + rect.height },
+  ];
+  if (polygon.some((point) => pointInPolygon(point, corners))) return true;
+  if (corners.some((corner) => pointInPolygon(corner, polygon))) return true;
+  for (let index = 0; index < polygon.length; index += 1) {
+    if (segmentCrossesRect(polygon[index], polygon[(index + 1) % polygon.length], rect)) return true;
+  }
+  return false;
+}
+
+function pointToSegmentDistance(point: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lengthSquared = dx * dx + dy * dy || 1;
@@ -102,18 +137,12 @@ function pointToSegmentDistance(
   return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
 }
 
-function nodeBoxes(layout: SceneLayout) {
-  return new Map(
-    layout.nodes.map((node) => [
-      node.entity.id,
-      {
-        x: node.x - tokens.layout.nodeHalfWidth,
-        y: node.y - tokens.layout.nodeTop,
-        width: tokens.layout.nodeHalfWidth * 2,
-        height: tokens.layout.nodeTop + tokens.layout.nodeBottom,
-      },
-    ]),
-  );
+function distanceToPolyline(point: Point, points: readonly Point[]): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    best = Math.min(best, pointToSegmentDistance(point, points[index], points[index + 1]));
+  }
+  return best;
 }
 
 test("core parents follow the coding profile map", () => {
@@ -125,7 +154,7 @@ test("core parents follow the coding profile map", () => {
   assert.equal(coreRelationKind("configures"), "configures");
 });
 
-test("layout is deterministic, follows introduction order and fits the plane", () => {
+test("layout is deterministic, follows introduction order and projects onto the isometric plane", () => {
   const first = layoutScene(sampleScene);
   const second = layoutScene(sampleScene);
   assert.deepEqual(first, second);
@@ -139,11 +168,9 @@ test("layout is deterministic, follows introduction order and fits the plane", (
   assert.ok(first.byId.c.x > first.byId.b.x);
   assert.equal(first.viewBox.x, 0);
   assert.equal(first.viewBox.y, 0);
+  assert.ok(first.plane.depth > 0);
   for (const node of first.nodes) {
-    assert.ok(node.x - tokens.layout.nodeHalfWidth >= first.plane.x);
-    assert.ok(node.x + tokens.layout.nodeHalfWidth <= first.plane.x + first.plane.width);
-    assert.ok(node.y - tokens.layout.nodeTop >= first.plane.y);
-    assert.ok(node.y + tokens.layout.nodeBottom <= first.plane.y + first.plane.height);
+    for (const corner of node.footprint) assert.equal(pointInPolygon(corner, first.plane.polygon), true);
   }
   for (const edge of first.edges) {
     assert.match(edge.path, /^M /);
@@ -151,7 +178,7 @@ test("layout is deterministic, follows introduction order and fits the plane", (
   }
 });
 
-test("edge routing avoids other tiles and relation styles use tokens", () => {
+test("edge routing avoids other tiles on projected geometry and relation styles use tokens", () => {
   const chain: Scene = {
     schema_version: 2,
     id: "chain",
@@ -174,14 +201,15 @@ test("edge routing avoids other tiles and relation styles use tokens", () => {
     ],
   };
   const layout = layoutScene(chain);
-  const boxes = nodeBoxes(layout);
   for (const edge of layout.edges) {
     for (let index = 0; index < edge.points.length - 1; index += 1) {
-      const p = edge.points[index];
-      const q = edge.points[index + 1];
-      for (const [id, box] of boxes) {
-        if (id === edge.fromId || id === edge.toId) continue;
-        assert.equal(segmentIntersectsBox(p, q, box), false, `${edge.relation.id} crosses ${id}`);
+      for (const node of layout.nodes) {
+        if (node.entity.id === edge.fromId || node.entity.id === edge.toId) continue;
+        assert.equal(
+          segmentIntersectsPolygon(edge.points[index], edge.points[index + 1], node.footprint),
+          false,
+          `${edge.relation.id} crosses ${node.entity.id}`,
+        );
       }
     }
   }
@@ -199,49 +227,44 @@ test("edge routing avoids other tiles and relation styles use tokens", () => {
   assert.equal(new Set(styles).size, CORE_RELATION_KINDS.length);
 });
 
-test("recorded scenes route around tiles without crossing edges and place labels cleanly", () => {
+test("recorded scenes keep projected crossings, tile intersections, labels and arrows clean", () => {
   for (const sceneCase of sceneCases) {
     const scene = sceneCase.scene;
     const layout = layoutScene(scene);
-    const first = layoutScene(scene);
-    assert.deepEqual(layout, first);
-    const boxes = nodeBoxes(layout);
+    assert.deepEqual(layout, layoutScene(scene));
     for (const node of layout.nodes) {
-      const box = boxes.get(node.entity.id);
-      assert.ok(box);
-      assert.ok(box.x >= layout.plane.x);
-      assert.ok(box.y >= layout.plane.y);
-      assert.ok(box.x + box.width <= layout.plane.x + layout.plane.width);
-      assert.ok(box.y + box.height <= layout.plane.y + layout.plane.height);
+      for (const corner of node.footprint) {
+        assert.equal(pointInPolygon(corner, layout.plane.polygon), true, `${sceneCase.key} ${node.entity.id} leaves plane`);
+      }
     }
     for (const edge of layout.edges) {
       for (let index = 0; index < edge.points.length - 1; index += 1) {
         const p = edge.points[index];
         const q = edge.points[index + 1];
-        for (const [id, box] of boxes) {
-          if (id === edge.fromId || id === edge.toId) continue;
-          assert.equal(segmentIntersectsBox(p, q, box), false, `${sceneCase.key} ${edge.relation.id} crosses ${id}`);
+        const dx = q.x - p.x;
+        const dy = q.y - p.y;
+        if (Math.hypot(dx, dy) > 0.5) {
+          const slope = Math.abs(dy / dx);
+          assert.ok(Math.abs(slope - Math.tan(Math.PI / 6)) < 0.03, `${sceneCase.key} ${edge.relation.id} is not an isometric diagonal`);
+        }
+        for (const node of layout.nodes) {
+          if (node.entity.id === edge.fromId || node.entity.id === edge.toId) continue;
+          assert.equal(
+            segmentIntersectsPolygon(p, q, node.footprint),
+            false,
+            `${sceneCase.key} ${edge.relation.id} crosses ${node.entity.id}`,
+          );
         }
       }
-      const arrow = edge.style.arrowhead === "none" ? null : edge.style.direction;
-      if (arrow === "forward" || arrow === "both") assert.ok(edge.endArrow, `${sceneCase.key} missing end arrow`);
+      const direction = edge.style.arrowhead === "none" ? null : edge.style.direction;
+      if (direction === "forward" || direction === "both") assert.ok(edge.endArrow, `${sceneCase.key} missing end arrow`);
       else assert.equal(edge.endArrow, null);
-      if (arrow === "reverse" || arrow === "both") assert.ok(edge.startArrow, `${sceneCase.key} missing start arrow`);
+      if (direction === "reverse" || direction === "both") assert.ok(edge.startArrow, `${sceneCase.key} missing start arrow`);
       else assert.equal(edge.startArrow, null);
       for (const geometry of [edge.startArrow, edge.endArrow]) {
         if (!geometry) continue;
-        let distance = Infinity;
-        for (let index = 0; index < edge.points.length - 1; index += 1) {
-          distance = Math.min(
-            distance,
-            pointToSegmentDistance(
-              { x: geometry.tipX, y: geometry.tipY },
-              edge.points[index],
-              edge.points[index + 1],
-            ),
-          );
-        }
-        assert.ok(distance < 1e-3, `${sceneCase.key} ${edge.relation.id} arrow detached by ${distance}`);
+        const tip = { x: geometry.tipX, y: geometry.tipY };
+        assert.ok(distanceToPolyline(tip, edge.points) < 1e-3, `${sceneCase.key} ${edge.relation.id} arrow detached`);
       }
     }
     for (let i = 0; i < layout.edges.length; i += 1) {
@@ -251,12 +274,7 @@ test("recorded scenes route around tiles without crossing edges and place labels
         for (let a = 0; a < firstEdge.points.length - 1; a += 1) {
           for (let b = 0; b < secondEdge.points.length - 1; b += 1) {
             assert.equal(
-              properCrossing(
-                firstEdge.points[a],
-                firstEdge.points[a + 1],
-                secondEdge.points[b],
-                secondEdge.points[b + 1],
-              ),
+              properCrossing(firstEdge.points[a], firstEdge.points[a + 1], secondEdge.points[b], secondEdge.points[b + 1]),
               false,
               `${sceneCase.key} ${firstEdge.relation.id} crosses ${secondEdge.relation.id}`,
             );
@@ -276,20 +294,30 @@ test("recorded scenes route around tiles without crossing edges and place labels
         width: label.width,
         height: label.height,
       };
-      assert.ok(rect.x >= layout.plane.x);
-      assert.ok(rect.y >= layout.plane.y);
-      assert.ok(rect.x + rect.width <= layout.plane.x + layout.plane.width);
-      assert.ok(rect.y + rect.height <= layout.plane.y + layout.plane.height);
-      for (const box of boxes.values()) assert.equal(boxesOverlap(rect, box), false, `${sceneCase.key} label overlaps tile`);
+      for (const corner of [
+        { x: rect.x, y: rect.y },
+        { x: rect.x + rect.width, y: rect.y },
+        { x: rect.x + rect.width, y: rect.y + rect.height },
+        { x: rect.x, y: rect.y + rect.height },
+      ]) {
+        assert.equal(pointInPolygon(corner, layout.plane.polygon), true, `${sceneCase.key} label leaves plane`);
+      }
+      for (const node of layout.nodes) {
+        assert.equal(polygonIntersectsRect(node.footprint, rect), false, `${sceneCase.key} label overlaps tile ${node.entity.id}`);
+      }
       for (const edgeItem of layout.edges) {
         for (let index = 0; index < edgeItem.points.length - 1; index += 1) {
           assert.equal(
-            segmentIntersectsBox(edgeItem.points[index], edgeItem.points[index + 1], rect),
+            segmentCrossesRect(edgeItem.points[index], edgeItem.points[index + 1], rect),
             false,
             `${sceneCase.key} label overlaps edge ${edgeItem.relation.id}`,
           );
         }
       }
+      assert.ok(
+        distanceToPolyline({ x: label.x, y: label.y }, edge.points) <= tokens.layout.relationLabelMaxDistance + 1e-6,
+        `${sceneCase.key} ${edge.relation.id} label is far from its edge`,
+      );
       return rect;
     });
     for (let i = 0; i < labelRects.length; i += 1) {
@@ -313,11 +341,7 @@ test("step state follows introduce, highlight, change and current-step additions
 });
 
 test("wrapping and frame statistics are deterministic", () => {
-  assert.deepEqual(wrapLabel("200 mL of room-temperature water"), [
-    "200 mL of",
-    "room-temperature",
-    "water",
-  ]);
+  assert.deepEqual(wrapLabel("200 mL of room-temperature water"), ["200 mL of", "room-temperature", "water"]);
   assert.equal(median([1, 3, 2]), 2);
   assert.equal(percentile([1, 2, 3, 4, 5], 0.95), 5);
   const summary = summarizeFrames([16, 17, 40], 16.666);

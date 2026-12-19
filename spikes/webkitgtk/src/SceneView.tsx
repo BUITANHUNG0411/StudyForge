@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { EntityShape } from "./EntityShape";
 import { layoutScene, stateAtStep, wrapLabel, type ArrowGeometry } from "./layout";
+import { formatPoint, translatePoints } from "./shapes";
 import { strings } from "./strings";
 import { tokens } from "./tokens";
 import type { ArrowheadKind } from "./tokens";
@@ -17,6 +18,10 @@ interface ArrowHeadProps {
   geometry: ArrowGeometry | null;
   kind: ArrowheadKind;
   color: string;
+}
+
+function pointsAttribute(points: Array<{ x: number; y: number }>): string {
+  return points.map(formatPoint).join(" ");
 }
 
 function ArrowHead({ geometry, kind, color }: ArrowHeadProps) {
@@ -90,6 +95,8 @@ export function SceneView({ fixture, stepIndex, language, reducedMotion }: Scene
     ? "none"
     : `transform ${tokens.motion.stepMs}ms ${tokens.motion.ease}, opacity ${tokens.motion.stepMs}ms ${tokens.motion.ease}`;
   const { plane, viewBox } = layout;
+  const planeBottom = translatePoints(plane.polygon, 0, plane.depth);
+  const tileHeight = tokens.layout.tileHeight;
 
   return (
     <svg
@@ -101,51 +108,20 @@ export function SceneView({ fixture, stepIndex, language, reducedMotion }: Scene
       data-step-index={stepIndex}
     >
       <g className="scene-plane">
-        <rect
-          x={plane.x}
-          y={plane.y + 6}
-          width={plane.width}
-          height={plane.height}
-          rx={plane.radius}
+        <polygon
+          points={pointsAttribute(planeBottom)}
           fill={tokens.colors.planeSide}
+          stroke={tokens.colors.planeSide}
+          strokeWidth={1}
+          strokeLinejoin="round"
         />
-        <rect
-          x={plane.x}
-          y={plane.y}
-          width={plane.width}
-          height={plane.height}
-          rx={plane.radius}
+        <polygon
+          points={pointsAttribute(plane.polygon)}
           fill={tokens.colors.planeFill}
           stroke={tokens.colors.floorLine}
-          strokeWidth={1.5}
+          strokeWidth={1.6}
+          strokeLinejoin="round"
         />
-      </g>
-      <g className="highlight-rings">
-        {layout.nodes.map((node) => {
-          const visible = state.active.has(node.entity.id);
-          const emphasized =
-            visible && (state.added.has(node.entity.id) || state.highlights.has(node.entity.id));
-          return (
-            <g key={`ring-${node.entity.id}`} transform={`translate(${node.x} ${node.y})`}>
-              <ellipse
-                cx={0}
-                cy={4}
-                rx={tokens.layout.shapeHalfWidth + 6}
-                ry={tokens.layout.shapeHalfHeight + 8}
-                fill="none"
-                stroke={tokens.colors.accent}
-                strokeWidth={2.2}
-                style={{
-                  opacity: emphasized ? tokens.opacity.full : tokens.opacity.hidden,
-                  transition: reducedMotion
-                    ? "none"
-                    : `opacity ${tokens.motion.stepMs}ms ${tokens.motion.ease}`,
-                  pointerEvents: "none",
-                }}
-              />
-            </g>
-          );
-        })}
       </g>
       <g className="relations">
         {layout.edges.map((edge) => {
@@ -162,7 +138,11 @@ export function SceneView({ fixture, stepIndex, language, reducedMotion }: Scene
               ? tokens.opacity.full
               : tokens.opacity.dimmedEdge;
           const color =
-            emphasized && isHighlighted && !isNew ? tokens.colors.focus : isNew ? tokens.colors.relationNew : tokens.colors.relation;
+            emphasized && isHighlighted && !isNew
+              ? tokens.colors.focus
+              : isNew
+                ? tokens.colors.relationNew
+                : tokens.colors.relation;
           const label = isNew ? edge.label : null;
           const dash = tokens.relationLinePatterns[edge.style.line];
           return (
@@ -236,9 +216,9 @@ export function SceneView({ fixture, stepIndex, language, reducedMotion }: Scene
             const lines = wrapLabel(value !== undefined ? `${label} = ${value}` : label);
             const lineHeight = tokens.layout.relationLabelLineHeight;
             const transform = !visible
-              ? "translateY(10px) scale(0.94)"
+              ? "translateY(8px) scale(0.94)"
               : emphasized
-                ? "translateY(-2px) scale(1.045)"
+                ? "translateY(-4px) scale(1.03)"
                 : "translateY(0) scale(1)";
             return (
               <g key={node.entity.id} transform={`translate(${node.x} ${node.y})`}>
@@ -255,7 +235,7 @@ export function SceneView({ fixture, stepIndex, language, reducedMotion }: Scene
                     pointerEvents: visible ? "auto" : "none",
                   }}
                 >
-                  <EntityShape coreKind={node.coreKind} />
+                  <EntityShape coreKind={node.coreKind} highlighted={emphasized} />
                   <text
                     x={0}
                     y={0}
@@ -268,7 +248,11 @@ export function SceneView({ fixture, stepIndex, language, reducedMotion }: Scene
                       <tspan
                         key={`${node.entity.id}-line-${index}`}
                         x={0}
-                        y={(index - (lines.length - 1) / 2) * lineHeight + 4}
+                        y={
+                          -tileHeight +
+                          (index - (lines.length - 1) / 2) * lineHeight +
+                          4
+                        }
                       >
                         {line}
                       </tspan>

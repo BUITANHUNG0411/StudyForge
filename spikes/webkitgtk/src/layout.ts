@@ -1,5 +1,14 @@
 import { tokens, type RelationStyle } from "./tokens";
-import { formatPoint, type Point, type Rect } from "./shapes";
+import {
+  convexHull,
+  flatRoundedRectPoints,
+  formatPoint,
+  projectFlatPoint,
+  projectLocalPoints,
+  translatePoints,
+  type Point,
+  type Rect,
+} from "./shapes";
 import type { Entity, EntityCoreKind, Relation, RelationCoreKind, Scene } from "./types";
 import { coreEntityKind, coreRelationKind } from "./vocabulary";
 
@@ -26,9 +35,11 @@ export interface PlacedNode {
   coreKind: EntityCoreKind;
   layer: number;
   row: number;
+  flat: Point;
   x: number;
   y: number;
   lines: string[];
+  footprint: Point[];
 }
 
 export interface PlacedEdge {
@@ -45,8 +56,9 @@ export interface PlacedEdge {
   label: LabelPlacement | null;
 }
 
-export interface LayoutPlane extends Rect {
-  radius: number;
+export interface LayoutPlane {
+  polygon: Point[];
+  depth: number;
 }
 
 export interface SceneLayout {
@@ -68,11 +80,17 @@ export interface StepState {
   relationLabels: Map<string, string>;
 }
 
-interface NodeBox extends Rect {
-  id: string;
+interface FlatNode {
+  entity: Entity;
+  index: number;
+  coreKind: EntityCoreKind;
+  layer: number;
+  row: number;
+  flat: Point;
+  lines: string[];
 }
 
-export function wrapLabel(text: string, maxChars = L.labelChars): string[] {
+export function wrapLabel(text: string, maxChars: number = L.labelChars): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [""];
   const lines: string[] = [];
@@ -119,13 +137,30 @@ function entityOrderByLayer(scene: Scene): Array<{ entity: Entity; layer: number
   );
 }
 
-function boxOfNode(node: PlacedNode): NodeBox {
+const FOOTPRINT_LOCAL_FLAT = convexHull(
+  [
+    { x: -L.tileHalfFlat, y: -L.tileHalfFlat },
+    { x: L.tileHalfFlat, y: -L.tileHalfFlat },
+    { x: L.tileHalfFlat, y: L.tileHalfFlat },
+    { x: -L.tileHalfFlat, y: L.tileHalfFlat },
+    { x: -L.tileHalfFlat - L.tileHeight, y: -L.tileHalfFlat - L.tileHeight },
+    { x: L.tileHalfFlat - L.tileHeight, y: -L.tileHalfFlat - L.tileHeight },
+    { x: L.tileHalfFlat - L.tileHeight, y: L.tileHalfFlat - L.tileHeight },
+    { x: -L.tileHalfFlat - L.tileHeight, y: L.tileHalfFlat - L.tileHeight },
+  ],
+);
+
+function footprintFlatPolygon(center: Point): Point[] {
+  return translatePoints(FOOTPRINT_LOCAL_FLAT, center.x, center.y);
+}
+
+function nodeObstacleBoxFlat(center: Point): Rect {
+  const half = L.tileHalfFlat;
   return {
-    id: node.entity.id,
-    x: node.x - L.nodeHalfWidth,
-    y: node.y - L.nodeTop,
-    width: L.nodeHalfWidth * 2,
-    height: L.nodeTop + L.nodeBottom,
+    x: center.x - half - L.tileHeight,
+    y: center.y - half - L.tileHeight,
+    width: half * 2 + L.tileHeight,
+    height: half * 2 + L.tileHeight,
   };
 }
 
@@ -142,48 +177,93 @@ function pointStrictlyInside(px: number, py: number, rect: Rect): boolean {
   return px > rect.x && px < rect.x + rect.width && py > rect.y && py < rect.y + rect.height;
 }
 
-function uniqueSorted(values: number[]): number[] {
-  const sorted = [...values].sort((a, b) => a - b);
-  const unique: number[] = [];
-  for (const value of sorted) {
-    if (unique.length === 0 || Math.abs(unique[unique.length - 1] - value) > 1e-6) {
-      unique.push(value);
-    }
-  }
-  return unique;
+function pointOnSegment(point: Point, a: Point, b: Point): boolean {
+  const cross = (point.x - a.x) * (b.y - a.y) - (point.y - a.y) * (b.x - a.x);
+  if (Math.abs(cross) > 1e-6) return false;
+  const dot = (point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y);
+  if (dot < -1e-6) return false;
+  const lengthSquared = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+  return dot <= lengthSquared + 1e-6;
 }
 
-interface RoutingGrid {
-  xs: number[];
-  ys: number[];
-  width: number;
-  height: number;
+function pointInPolygon(point: Point, polygon: readonly Point[]): boolean {
+  let inside = false;
+  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+    const a = polygon[previous];
+    const b = polygon[index];
+    if (pointOnSegment(point, a, b)) return true;
+    const crosses =
+      a.y > point.y !== b.y > point.y &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
 }
 
-function buildRoutingGrid(plane: LayoutPlane, nodes: PlacedNode[]): RoutingGrid {
-  const minX = plane.x + L.routeInset;
-  const maxX = plane.x + plane.width - L.routeInset;
-  const minY = plane.y + L.routeInset;
-  const maxY = plane.y + plane.height - L.routeInset;
-  const xs: number[] = [minX, maxX];
-  const ys: number[] = [minY, maxY];
-  for (const node of nodes) {
-    const left = node.x - L.nodeHalfWidth - L.routeClearance;
-    const centerX = node.x;
-    const right = node.x + L.nodeHalfWidth + L.routeClearance;
-    const top = node.y - L.nodeTop - L.routeClearance;
-    const centerY = node.y;
-    const bottom = node.y + L.nodeBottom + L.routeClearance;
-    for (const value of [left, centerX, right]) {
-      if (value >= minX - 1e-6 && value <= maxX + 1e-6) xs.push(value);
-    }
-    for (const value of [top, centerY, bottom]) {
-      if (value >= minY - 1e-6 && value <= maxY + 1e-6) ys.push(value);
-    }
+function properIntersection(
+  a: Point,
+  b: Point,
+  c: Point,
+  d: Point,
+): { t: number; u: number } | null {
+  const rX = b.x - a.x;
+  const rY = b.y - a.y;
+  const sX = d.x - c.x;
+  const sY = d.y - c.y;
+  const denominator = rX * sY - rY * sX;
+  if (Math.abs(denominator) < 1e-9) return null;
+  const t = ((c.x - a.x) * sY - (c.y - a.y) * sX) / denominator;
+  const u = ((c.x - a.x) * rY - (c.y - a.y) * rX) / denominator;
+  if (t < -1e-6 || t > 1 + 1e-6 || u < -1e-6 || u > 1 + 1e-6) return null;
+  return { t, u };
+}
+
+function segmentsIntersectInclusive(a: Point, b: Point, c: Point, d: Point): boolean {
+  if (properIntersection(a, b, c, d) !== null) return true;
+  return (
+    pointOnSegment(a, c, d) ||
+    pointOnSegment(b, c, d) ||
+    pointOnSegment(c, a, b) ||
+    pointOnSegment(d, a, b)
+  );
+}
+
+function segmentCrossesRect(a: Point, b: Point, rect: Rect): boolean {
+  const corners: Point[] = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y + rect.height },
+    { x: rect.x, y: rect.y + rect.height },
+  ];
+  if (pointInPolygon(a, corners) || pointInPolygon(b, corners)) return true;
+  for (let index = 0; index < 4; index += 1) {
+    if (segmentsIntersectInclusive(a, b, corners[index], corners[(index + 1) % 4])) return true;
   }
-  const uniqueXs = uniqueSorted(xs);
-  const uniqueYs = uniqueSorted(ys);
-  return { xs: uniqueXs, ys: uniqueYs, width: uniqueXs.length, height: uniqueYs.length };
+  return false;
+}
+
+function polygonIntersectsRect(polygon: readonly Point[], rect: Rect): boolean {
+  if (polygon.some((point) => pointInPolygon(point, [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y + rect.height },
+    { x: rect.x, y: rect.y + rect.height },
+  ]))) {
+    return true;
+  }
+  const corners: Point[] = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y },
+    { x: rect.x + rect.width, y: rect.y + rect.height },
+    { x: rect.x, y: rect.y + rect.height },
+  ];
+  if (corners.some((corner) => pointInPolygon(corner, polygon))) return true;
+  for (let index = 0; index < polygon.length; index += 1) {
+    const a = polygon[index];
+    const b = polygon[(index + 1) % polygon.length];
+    if (segmentCrossesRect(a, b, rect)) return true;
+  }
+  return false;
 }
 
 function segmentIntersectsBox(a: Point, b: Point, box: Rect): boolean {
@@ -198,37 +278,91 @@ function segmentIntersectsBox(a: Point, b: Point, box: Rect): boolean {
   return true;
 }
 
-function routeEdge(
+function uniqueSorted(values: number[]): number[] {
+  const sorted = [...values].sort((a, b) => a - b);
+  const unique: number[] = [];
+  for (const value of sorted) {
+    if (unique.length === 0 || Math.abs(unique[unique.length - 1] - value) > 1e-6) unique.push(value);
+  }
+  return unique;
+}
+
+interface RoutingGrid {
+  xs: number[];
+  ys: number[];
+  width: number;
+  height: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+function buildFlatRoutingGrid(plane: Rect, nodes: FlatNode[]): RoutingGrid {
+  const minX = plane.x + L.routeInsetFlat;
+  const maxX = plane.x + plane.width - L.routeInsetFlat;
+  const minY = plane.y + L.routeInsetFlat;
+  const maxY = plane.y + plane.height - L.routeInsetFlat;
+  const xs: number[] = [minX, maxX];
+  const ys: number[] = [minY, maxY];
+  for (const node of nodes) {
+    const box = expandRect(nodeObstacleBoxFlat(node.flat), L.routeClearanceFlat);
+    for (const value of [box.x, node.flat.x, box.x + box.width]) {
+      if (value >= minX - 1e-6 && value <= maxX + 1e-6) xs.push(value);
+    }
+    for (const value of [box.y, node.flat.y, box.y + box.height]) {
+      if (value >= minY - 1e-6 && value <= maxY + 1e-6) ys.push(value);
+    }
+  }
+  const uniqueXs = uniqueSorted(xs);
+  const uniqueYs = uniqueSorted(ys);
+  return { xs: uniqueXs, ys: uniqueYs, width: uniqueXs.length, height: uniqueYs.length, minX, maxX, minY, maxY };
+}
+
+function simplifyFlatPoints(points: Point[]): Point[] {
+  if (points.length <= 2) return points;
+  const unique: Point[] = [];
+  for (const point of points) {
+    const last = unique[unique.length - 1];
+    if (!last || Math.abs(last.x - point.x) > 1e-6 || Math.abs(last.y - point.y) > 1e-6) unique.push(point);
+  }
+  if (unique.length <= 2) return unique;
+  const simplified: Point[] = [unique[0]];
+  for (let index = 1; index < unique.length - 1; index += 1) {
+    const previous = simplified[simplified.length - 1];
+    const current = unique[index];
+    const next = unique[index + 1];
+    const horizontal = Math.abs(previous.y - current.y) < 1e-6 && Math.abs(current.y - next.y) < 1e-6;
+    const vertical = Math.abs(previous.x - current.x) < 1e-6 && Math.abs(current.x - next.x) < 1e-6;
+    if (!horizontal && !vertical) simplified.push(current);
+  }
+  simplified.push(unique[unique.length - 1]);
+  return simplified;
+}
+
+function routeFlatEdge(
   grid: RoutingGrid,
-  blockers: NodeBox[],
-  source: PlacedNode,
-  target: PlacedNode,
+  nodes: FlatNode[],
+  source: FlatNode,
+  target: FlatNode,
   usedEdges: Set<string>,
   usedNodes: Set<number>,
 ): Point[] {
-  const startIx = grid.xs.findIndex((value) => Math.abs(value - source.x) < 1e-6);
-  const startIy = grid.ys.findIndex((value) => Math.abs(value - source.y) < 1e-6);
-  const goalIx = grid.xs.findIndex((value) => Math.abs(value - target.x) < 1e-6);
-  const goalIy = grid.ys.findIndex((value) => Math.abs(value - target.y) < 1e-6);
+  const startIx = grid.xs.findIndex((value) => Math.abs(value - source.flat.x) < 1e-6);
+  const startIy = grid.ys.findIndex((value) => Math.abs(value - source.flat.y) < 1e-6);
+  const goalIx = grid.xs.findIndex((value) => Math.abs(value - target.flat.x) < 1e-6);
+  const goalIy = grid.ys.findIndex((value) => Math.abs(value - target.flat.y) < 1e-6);
   if (startIx < 0 || startIy < 0 || goalIx < 0 || goalIy < 0) {
-    return [
-      { x: source.x, y: source.y },
-      { x: target.x, y: target.y },
-    ];
+    return [source.flat, target.flat];
   }
   const pointIndex = (ix: number, iy: number) => iy * grid.width + ix;
   const startPointIndex = pointIndex(startIx, startIy);
   const goalPointIndex = pointIndex(goalIx, goalIy);
-  if (startPointIndex === goalPointIndex) {
-    return [
-      { x: source.x, y: source.y },
-      { x: target.x, y: target.y },
-    ];
-  }
+  if (startPointIndex === goalPointIndex) return [source.flat, target.flat];
   const ignoredIds = new Set([source.entity.id, target.entity.id]);
-  const blockingBoxes = blockers
-    .filter((box) => !ignoredIds.has(box.id))
-    .map((box) => expandRect(box, L.routeBlockedInset));
+  const blockingBoxes = nodes
+    .filter((node) => !ignoredIds.has(node.entity.id))
+    .map((node) => expandRect(nodeObstacleBoxFlat(node.flat), L.routeClearanceFlat));
   const pointFree = (px: number, py: number): boolean =>
     blockingBoxes.every((box) => !pointStrictlyInside(px, py, box));
   const segmentFree = (a: Point, b: Point): boolean =>
@@ -317,9 +451,7 @@ function routeEdge(
       if (closed[neighborState]) continue;
       let cost =
         Math.abs(neighborPoint.x - currentPoint.x) + Math.abs(neighborPoint.y - currentPoint.y);
-      if (previousDirection !== 4 && previousDirection !== direction) {
-        cost += L.routeTurnPenalty;
-      }
+      if (previousDirection !== 4 && previousDirection !== direction) cost += L.routeTurnPenalty;
       const edgeKey = `${Math.min(point, neighborPointIndex)}-${Math.max(point, neighborPointIndex)}`;
       if (usedEdges.has(edgeKey)) cost += L.routeOverlapPenalty;
       if (
@@ -333,20 +465,11 @@ function routeEdge(
       if (tentative < gScore[neighborState]) {
         gScore[neighborState] = tentative;
         cameFrom[neighborState] = state;
-        push({
-          f: tentative + heuristic(nx, ny),
-          order: orderCounter++,
-          state: neighborState,
-        });
+        push({ f: tentative + heuristic(nx, ny), order: orderCounter++, state: neighborState });
       }
     }
   }
-  if (solvedState === -1) {
-    return [
-      { x: source.x, y: source.y },
-      { x: target.x, y: target.y },
-    ];
-  }
+  if (solvedState === -1) return [source.flat, target.flat];
   const reversedStates: number[] = [];
   let cursor = solvedState;
   while (cursor !== -1) {
@@ -357,13 +480,11 @@ function routeEdge(
   const states = reversedStates.reverse();
   const gridPoints: Point[] = states.map((state) => {
     const point = Math.floor(state / 5);
-    return {
-      x: grid.xs[point % grid.width],
-      y: grid.ys[Math.floor(point / grid.width)],
-    };
+    return { x: grid.xs[point % grid.width], y: grid.ys[Math.floor(point / grid.width)] };
   });
+  const nodeBoxes = nodes.map((node) => nodeObstacleBoxFlat(node.flat));
   const usedPointInsideAnyNode = (point: Point): boolean =>
-    blockers.some((box) => pointStrictlyInside(point.x, point.y, box));
+    nodeBoxes.some((box) => pointStrictlyInside(point.x, point.y, box));
   for (let index = 0; index < gridPoints.length; index += 1) {
     const point = gridPoints[index];
     const pointId = pointIndex(
@@ -382,28 +503,56 @@ function routeEdge(
       }
     }
   }
-  return simplifyPoints(gridPoints);
+  return simplifyFlatPoints(gridPoints);
 }
 
-function simplifyPoints(points: Point[]): Point[] {
-  if (points.length <= 2) return points;
-  const unique: Point[] = [];
-  for (const point of points) {
-    const last = unique[unique.length - 1];
-    if (!last || Math.abs(last.x - point.x) > 1e-6 || Math.abs(last.y - point.y) > 1e-6) unique.push(point);
+function segmentPolygonExit(inside: Point, outside: Point, polygon: readonly Point[]): Point {
+  let bestT = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < polygon.length; index += 1) {
+    const a = polygon[index];
+    const b = polygon[(index + 1) % polygon.length];
+    const hit = properIntersection(inside, outside, a, b);
+    if (hit && hit.t >= -1e-6 && hit.t <= 1 + 1e-6 && hit.t < bestT) bestT = hit.t;
   }
-  if (unique.length <= 2) return unique;
-  const simplified: Point[] = [unique[0]];
-  for (let index = 1; index < unique.length - 1; index += 1) {
-    const previous = simplified[simplified.length - 1];
-    const current = unique[index];
-    const next = unique[index + 1];
-    const horizontal = Math.abs(previous.y - current.y) < 1e-6 && Math.abs(current.y - next.y) < 1e-6;
-    const vertical = Math.abs(previous.x - current.x) < 1e-6 && Math.abs(current.x - next.x) < 1e-6;
-    if (!horizontal && !vertical) simplified.push(current);
+  if (!Number.isFinite(bestT)) return outside;
+  const t = Math.max(0, Math.min(1, bestT));
+  return { x: inside.x + (outside.x - inside.x) * t, y: inside.y + (outside.y - inside.y) * t };
+}
+
+function trimFlatToFootprints(
+  points: Point[],
+  sourcePolygon: Point[],
+  targetPolygon: Point[],
+): Point[] {
+  if (points.length < 2) return points;
+  let startIndex = -1;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    if (pointInPolygon(points[index], sourcePolygon) && !pointInPolygon(points[index + 1], sourcePolygon)) {
+      startIndex = index;
+      break;
+    }
   }
-  simplified.push(unique[unique.length - 1]);
-  return simplified;
+  let endIndex = -1;
+  for (let index = points.length - 2; index >= 0; index -= 1) {
+    if (!pointInPolygon(points[index], targetPolygon) && pointInPolygon(points[index + 1], targetPolygon)) {
+      endIndex = index;
+      break;
+    }
+  }
+  if (startIndex < 0 || endIndex < 0) return points;
+  const startExit = segmentPolygonExit(points[startIndex], points[startIndex + 1], sourcePolygon);
+  const endEntry = segmentPolygonExit(points[endIndex + 1], points[endIndex], targetPolygon);
+  const visible: Point[] = [startExit];
+  for (let index = startIndex + 1; index <= endIndex; index += 1) {
+    const point = points[index];
+    if (!pointInPolygon(point, sourcePolygon) && !pointInPolygon(point, targetPolygon)) {
+      const last = visible[visible.length - 1];
+      if (Math.hypot(point.x - last.x, point.y - last.y) > 1e-6) visible.push(point);
+    }
+  }
+  const last = visible[visible.length - 1];
+  if (Math.hypot(endEntry.x - last.x, endEntry.y - last.y) > 1e-6) visible.push(endEntry);
+  return visible.length >= 2 ? simplifyFlatPoints(visible) : points;
 }
 
 function roundedEdgePath(points: Point[]): string {
@@ -431,70 +580,6 @@ function roundedEdgePath(points: Point[]): string {
   }
   path += ` L ${formatPoint(points[points.length - 1])}`;
   return path;
-}
-
-function arrowBoundaryRect(node: PlacedNode): Rect {
-  return {
-    x: node.x - L.arrowBoundaryHalfWidth,
-    y: node.y - L.arrowBoundaryTop,
-    width: L.arrowBoundaryHalfWidth * 2,
-    height: L.arrowBoundaryTop + L.arrowBoundaryBottom,
-  };
-}
-
-function isOutsideRect(point: Point, rect: Rect): boolean {
-  return (
-    point.x < rect.x ||
-    point.x > rect.x + rect.width ||
-    point.y < rect.y ||
-    point.y > rect.y + rect.height
-  );
-}
-
-function exitPoint(inside: Point, outside: Point, rect: Rect): Point {
-  const dx = outside.x - inside.x;
-  const dy = outside.y - inside.y;
-  let t = 1;
-  if (dx > 1e-9) t = Math.min(t, (rect.x + rect.width - inside.x) / dx);
-  else if (dx < -1e-9) t = Math.min(t, (rect.x - inside.x) / dx);
-  if (dy > 1e-9) t = Math.min(t, (rect.y + rect.height - inside.y) / dy);
-  else if (dy < -1e-9) t = Math.min(t, (rect.y - inside.y) / dy);
-  t = Math.max(0, Math.min(1, t));
-  return { x: inside.x + dx * t, y: inside.y + dy * t };
-}
-
-function trimToBoundaries(points: Point[], source: PlacedNode, target: PlacedNode): Point[] {
-  if (points.length < 2) return points;
-  const sourceRect = arrowBoundaryRect(source);
-  const targetRect = arrowBoundaryRect(target);
-  let startIndex = -1;
-  for (let index = 0; index < points.length - 1; index += 1) {
-    if (!isOutsideRect(points[index], sourceRect) && isOutsideRect(points[index + 1], sourceRect)) {
-      startIndex = index;
-      break;
-    }
-  }
-  let endIndex = -1;
-  for (let index = points.length - 2; index >= 0; index -= 1) {
-    if (isOutsideRect(points[index], targetRect) && !isOutsideRect(points[index + 1], targetRect)) {
-      endIndex = index;
-      break;
-    }
-  }
-  if (startIndex < 0 || endIndex < 0) return points;
-  const startExit = exitPoint(points[startIndex], points[startIndex + 1], sourceRect);
-  const endEntry = exitPoint(points[endIndex + 1], points[endIndex], targetRect);
-  const visible: Point[] = [startExit];
-  for (let index = startIndex + 1; index <= endIndex; index += 1) {
-    const point = points[index];
-    if (isOutsideRect(point, sourceRect) && isOutsideRect(point, targetRect)) {
-      const last = visible[visible.length - 1];
-      if (Math.hypot(point.x - last.x, point.y - last.y) > 1e-6) visible.push(point);
-    }
-  }
-  const last = visible[visible.length - 1];
-  if (Math.hypot(endEntry.x - last.x, endEntry.y - last.y) > 1e-6) visible.push(endEntry);
-  return visible.length >= 2 ? visible : points;
 }
 
 function computeArrows(
@@ -538,36 +623,6 @@ function overlapArea(a: Rect, b: Rect): number {
   return width * height;
 }
 
-function orientation(a: Point, b: Point, c: Point): number {
-  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-
-function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
-  const o1 = orientation(a, b, c);
-  const o2 = orientation(a, b, d);
-  const o3 = orientation(c, d, a);
-  const o4 = orientation(c, d, b);
-  return o1 * o2 < 0 && o3 * o4 < 0;
-}
-
-function segmentCrossesRect(a: Point, b: Point, rect: Rect): boolean {
-  const corners: Point[] = [
-    { x: rect.x, y: rect.y },
-    { x: rect.x + rect.width, y: rect.y },
-    { x: rect.x + rect.width, y: rect.y + rect.height },
-    { x: rect.x, y: rect.y + rect.height },
-  ];
-  for (let index = 0; index < 4; index += 1) {
-    if (segmentsCross(a, b, corners[index], corners[(index + 1) % 4])) return true;
-  }
-  const pointInRect = (point: Point) =>
-    point.x >= rect.x &&
-    point.x <= rect.x + rect.width &&
-    point.y >= rect.y &&
-    point.y <= rect.y + rect.height;
-  return pointInRect(a) || pointInRect(b);
-}
-
 function distancePointToSegment(point: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -576,27 +631,38 @@ function distancePointToSegment(point: Point, a: Point, b: Point): number {
   return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
 }
 
+function distanceToPolyline(point: Point, points: readonly Point[]): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    best = Math.min(best, distancePointToSegment(point, points[index], points[index + 1]));
+  }
+  return best;
+}
+
 function placeEdgeLabel(
   edge: PlacedEdge,
-  nodeBoxes: NodeBox[],
+  nodeFootprints: Point[][],
   placedLabels: Rect[],
   allEdgeSegments: Array<{ a: Point; b: Point }>,
-  plane: LayoutPlane,
+  planePolygon: Point[],
 ): LabelPlacement | null {
   const text = edge.relation.label;
   if (!text) return null;
-  const lines = [text];
+  const lines = wrapLabel(text, L.relationLabelChars);
   const size = labelSize(lines);
-  const segments: Array<{ a: Point; b: Point; length: number }> = [];
-  for (let index = 0; index < edge.points.length - 1; index += 1) {
-    const a = edge.points[index];
-    const b = edge.points[index + 1];
-    segments.push({ a, b, length: Math.hypot(b.x - a.x, b.y - a.y) });
-  }
-  segments.sort((left, right) => right.length - left.length);
-  const nodeAvoid = nodeBoxes.map((box) => expandRect(box, 4));
   const placedAvoid = placedLabels.map((box) => expandRect(box, 3));
-  const margin = 4;
+  const footprintBoxes = nodeFootprints.map((polygon) => {
+    const xs = polygon.map((point) => point.x);
+    const ys = polygon.map((point) => point.y);
+    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  });
+  const segmentBoxes = allEdgeSegments.map((segment) => ({
+    segment,
+    x: Math.min(segment.a.x, segment.b.x),
+    y: Math.min(segment.a.y, segment.b.y),
+    width: Math.abs(segment.a.x - segment.b.x),
+    height: Math.abs(segment.a.y - segment.b.y),
+  }));
   const isFree = (centerX: number, centerY: number): boolean => {
     const rect: Rect = {
       x: centerX - size.width / 2,
@@ -604,71 +670,61 @@ function placeEdgeLabel(
       width: size.width,
       height: size.height,
     };
-    if (
-      rect.x < plane.x + margin ||
-      rect.y < plane.y + margin ||
-      rect.x + rect.width > plane.x + plane.width - margin ||
-      rect.y + rect.height > plane.y + plane.height - margin
-    ) {
-      return false;
+    const corners: Point[] = [
+      { x: rect.x, y: rect.y },
+      { x: rect.x + rect.width, y: rect.y },
+      { x: rect.x + rect.width, y: rect.y + rect.height },
+      { x: rect.x, y: rect.y + rect.height },
+    ];
+    if (!corners.every((corner) => pointInPolygon(corner, planePolygon))) return false;
+    for (let index = 0; index < nodeFootprints.length; index += 1) {
+      if (overlapArea(rect, footprintBoxes[index]) <= 0) continue;
+      if (polygonIntersectsRect(nodeFootprints[index], rect)) return false;
     }
-    for (const box of nodeAvoid) if (overlapArea(rect, box) > 0) return false;
     for (const box of placedAvoid) if (overlapArea(rect, box) > 0) return false;
     const segmentAvoid = expandRect(rect, 2);
-    for (const segment of allEdgeSegments) {
-      if (segmentCrossesRect(segment.a, segment.b, segmentAvoid)) return false;
+    for (const item of segmentBoxes) {
+      if (overlapArea(segmentAvoid, item) <= 0) continue;
+      if (segmentCrossesRect(item.segment.a, item.segment.b, segmentAvoid)) return false;
     }
     return true;
   };
-  const baseOffset = size.height / 2 + 8;
-  const distances = [baseOffset, baseOffset + 12, baseOffset + 26, baseOffset + 42, baseOffset + 60];
-  for (const segment of segments) {
-    if (segment.length < 6) continue;
-    const ux = (segment.b.x - segment.a.x) / segment.length;
-    const uy = (segment.b.y - segment.a.y) / segment.length;
-    const perpendicularX = -uy;
-    const perpendicularY = ux;
-    for (const fraction of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-      const baseX = segment.a.x + (segment.b.x - segment.a.x) * fraction;
-      const baseY = segment.a.y + (segment.b.y - segment.a.y) * fraction;
-      for (const side of [1, -1]) {
-        for (const distance of distances) {
-          const x = baseX + perpendicularX * distance * side;
-          const y = baseY + perpendicularY * distance * side;
-          if (isFree(x, y)) {
-            const placement = { x, y, width: size.width, height: size.height, lines };
-            placedLabels.push({
-              x: x - size.width / 2,
-              y: y - size.height / 2,
-              width: size.width,
-              height: size.height,
-            });
-            return placement;
-          }
-        }
+  let minOwnDistance = 0;
+  for (let index = 0; index < edge.points.length - 1; index += 1) {
+    const a = edge.points[index];
+    const b = edge.points[index + 1];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length < 1e-6) continue;
+    const normalX = -(b.y - a.y) / length;
+    const normalY = (b.x - a.x) / length;
+    const halfExtent = (size.width / 2) * Math.abs(normalX) + (size.height / 2) * Math.abs(normalY);
+    minOwnDistance = Math.max(minOwnDistance, halfExtent + 2);
+  }
+  const xs = edge.points.map((point) => point.x);
+  const ys = edge.points.map((point) => point.y);
+  const minX = Math.min(...xs) - L.relationLabelMaxDistance;
+  const maxX = Math.max(...xs) + L.relationLabelMaxDistance;
+  const minY = Math.min(...ys) - L.relationLabelMaxDistance;
+  const maxY = Math.max(...ys) + L.relationLabelMaxDistance;
+  const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const midY = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const scan = (step: number): { x: number; y: number; score: number } | null => {
+    let best: { x: number; y: number; score: number } | null = null;
+    for (let y = minY; y <= maxY + 1e-6; y += step) {
+      for (let x = minX; x <= maxX + 1e-6; x += step) {
+        const distance = distanceToPolyline({ x, y }, edge.points);
+        if (distance > L.relationLabelMaxDistance + 1e-6) continue;
+        if (distance < minOwnDistance) continue;
+        if (best && distance > best.score + 0.75) continue;
+        if (!isFree(x, y)) continue;
+        const score = distance + Math.hypot(x - midX, y - midY) * 0.01;
+        if (!best || score < best.score) best = { x, y, score };
       }
     }
-  }
-  // Fallback: find the closest collision-free spot anywhere in the padded plane.
-  let best: { x: number; y: number; distance: number } | null = null;
-  const scanStep = 6;
-  const minCenterX = plane.x + margin + size.width / 2;
-  const maxCenterX = plane.x + plane.width - margin - size.width / 2;
-  const minCenterY = plane.y + margin + size.height / 2;
-  const maxCenterY = plane.y + plane.height - margin - size.height / 2;
-  for (let y = minCenterY; y <= maxCenterY + 1e-6; y += scanStep) {
-    for (let x = minCenterX; x <= maxCenterX + 1e-6; x += scanStep) {
-      if (!isFree(x, y)) continue;
-      let distance = Number.POSITIVE_INFINITY;
-      for (let index = 0; index < edge.points.length - 1; index += 1) {
-        distance = Math.min(
-          distance,
-          distancePointToSegment({ x, y }, edge.points[index], edge.points[index + 1]),
-        );
-      }
-      if (!best || distance < best.distance) best = { x, y, distance };
-    }
-  }
+    return best;
+  };
+  let best = scan(4);
+  if (!best) best = scan(2);
   if (!best) return null;
   const placement = { x: best.x, y: best.y, width: size.width, height: size.height, lines };
   placedLabels.push({
@@ -682,7 +738,27 @@ function placeEdgeLabel(
 
 export function layoutScene(scene: Scene): SceneLayout {
   const ordered = entityOrderByLayer(scene);
-  const rawNodes: PlacedNode[] = ordered.map((entry, index) => {
+  const layerCount = Math.max(1, ...ordered.map((entry) => entry.layer + 1));
+  const rowCount = Math.max(1, ...ordered.map((entry) => entry.rowCount));
+  const boxSpan = L.tileHalfFlat * 2 + L.tileHeight;
+  const minFlatSum = (layerCount - 1) * L.layerPitchMinFlat + (rowCount - 1) * L.rowPitchMinFlat;
+  const flatBudget = Math.max(
+    minFlatSum,
+    (L.targetViewBoxWidth - L.viewBoxPadding * 2) / L.isoX -
+      L.planePaddingFlat * 4 -
+      boxSpan * 2,
+  );
+  const hasRelationLabels = scene.relations.some((relation) => relation.label !== undefined);
+  let rowExtraSum = 0;
+  let layerExtraSum = 0;
+  if (hasRelationLabels) {
+    const desiredRowExtra = Math.max(0, (L.rowPitchLabelFlat - L.rowPitchMinFlat) * (rowCount - 1));
+    rowExtraSum = Math.min(flatBudget - minFlatSum, desiredRowExtra);
+    layerExtraSum = flatBudget - minFlatSum - rowExtraSum;
+  }
+  const rowPitch = L.rowPitchMinFlat + (rowCount > 1 ? rowExtraSum / (rowCount - 1) : 0);
+  const layerPitch = L.layerPitchMinFlat + (layerCount > 1 ? layerExtraSum / (layerCount - 1) : 0);
+  const flatNodes: FlatNode[] = ordered.map((entry, index) => {
     const centeredRow = entry.row - (entry.rowCount - 1) / 2;
     return {
       entity: entry.entity,
@@ -690,95 +766,123 @@ export function layoutScene(scene: Scene): SceneLayout {
       coreKind: coreEntityKind(entry.entity.kind),
       layer: entry.layer,
       row: entry.row,
-      x: entry.layer * L.layerStepX + centeredRow * L.rowStepX,
-      y: entry.layer * L.layerStepY + centeredRow * L.rowStepY,
+      flat: {
+        x: entry.layer * layerPitch,
+        y: centeredRow * rowPitch,
+      },
       lines: wrapLabel(entry.entity.label, L.labelChars),
     };
   });
-  const nodeBoxesRaw = rawNodes.map(boxOfNode);
-  const minX = Math.min(...nodeBoxesRaw.map((box) => box.x));
-  const maxX = Math.max(...nodeBoxesRaw.map((box) => box.x + box.width));
-  const minY = Math.min(...nodeBoxesRaw.map((box) => box.y));
-  const maxY = Math.max(...nodeBoxesRaw.map((box) => box.y + box.height));
-  const planeRaw: LayoutPlane = {
-    x: minX - L.planePadding,
-    y: minY - L.planePadding,
-    width: maxX - minX + L.planePadding * 2,
-    height: maxY - minY + L.planePadding * 2,
-    radius: L.planeRadius,
+  const nodeBoxesFlat = flatNodes.map((node) => nodeObstacleBoxFlat(node.flat));
+  const contentMinX = Math.min(...nodeBoxesFlat.map((box) => box.x));
+  const contentMaxX = Math.max(...nodeBoxesFlat.map((box) => box.x + box.width));
+  const contentMinY = Math.min(...nodeBoxesFlat.map((box) => box.y));
+  const contentMaxY = Math.max(...nodeBoxesFlat.map((box) => box.y + box.height));
+  const planeFlat: Rect = {
+    x: contentMinX - L.planePaddingFlat,
+    y: contentMinY - L.planePaddingFlat,
+    width: contentMaxX - contentMinX + L.planePaddingFlat * 2,
+    height: contentMaxY - contentMinY + L.planePaddingFlat * 2,
   };
-  const viewBoxRaw: Rect = {
-    x: planeRaw.x - L.viewBoxPadding,
-    y: planeRaw.y - L.viewBoxPadding,
-    width: planeRaw.width + L.viewBoxPadding * 2,
-    height: planeRaw.height + L.viewBoxPadding * 2,
+  const planeCenterFlat = {
+    x: planeFlat.x + planeFlat.width / 2,
+    y: planeFlat.y + planeFlat.height / 2,
   };
-  const shiftX = -viewBoxRaw.x;
-  const shiftY = -viewBoxRaw.y;
-  const nodes: PlacedNode[] = rawNodes.map((node) => ({
-    ...node,
-    x: node.x + shiftX,
-    y: node.y + shiftY,
-  }));
-  const byId: Record<string, PlacedNode> = Object.fromEntries(
-    nodes.map((node) => [node.entity.id, node]),
+  const planeLocalFlat = flatRoundedRectPoints(
+    planeFlat.width / 2,
+    planeFlat.height / 2,
+    L.planeCornerRadiusFlat,
+    4,
   );
-  const plane: LayoutPlane = {
-    ...planeRaw,
-    x: planeRaw.x + shiftX,
-    y: planeRaw.y + shiftY,
+  const planeCenterProjectedRaw = projectFlatPoint(planeCenterFlat);
+  const planeTopRaw = projectLocalPoints(planeLocalFlat).map((point) => ({
+    x: point.x + planeCenterProjectedRaw.x,
+    y: point.y + planeCenterProjectedRaw.y,
+  }));
+  const rawMinX = Math.min(...planeTopRaw.map((point) => point.x));
+  const rawMaxX = Math.max(...planeTopRaw.map((point) => point.x));
+  const rawMinY = Math.min(...planeTopRaw.map((point) => point.y));
+  const rawMaxY = Math.max(...planeTopRaw.map((point) => point.y)) + L.planeDepth;
+  const viewBox: Rect = {
+    x: 0,
+    y: 0,
+    width: rawMaxX - rawMinX + L.viewBoxPadding * 2,
+    height: rawMaxY - rawMinY + L.viewBoxPadding * 2,
   };
-  const viewBox: Rect = { x: 0, y: 0, width: viewBoxRaw.width, height: viewBoxRaw.height };
-  const nodeBoxes = nodes.map(boxOfNode);
-  const grid = buildRoutingGrid(plane, nodes);
+  const shiftX = -rawMinX + L.viewBoxPadding;
+  const shiftY = -rawMinY + L.viewBoxPadding;
+  const project = (flatPoint: Point): Point => {
+    const projected = projectFlatPoint(flatPoint);
+    return { x: projected.x + shiftX, y: projected.y + shiftY };
+  };
+  const planePolygon = planeTopRaw.map((point) => ({ x: point.x + shiftX, y: point.y + shiftY }));
+  const nodes: PlacedNode[] = flatNodes.map((node) => {
+    const screenCenter = project(node.flat);
+    const footprintAbsFlat = footprintFlatPolygon(node.flat);
+    return {
+      entity: node.entity,
+      index: node.index,
+      coreKind: node.coreKind,
+      layer: node.layer,
+      row: node.row,
+      flat: node.flat,
+      x: screenCenter.x,
+      y: screenCenter.y,
+      lines: node.lines,
+      footprint: footprintAbsFlat.map(project),
+    };
+  });
+  const byId: Record<string, PlacedNode> = Object.fromEntries(nodes.map((node) => [node.entity.id, node]));
+  const flatById = new Map(flatNodes.map((node) => [node.entity.id, node]));
+  const grid = buildFlatRoutingGrid(planeFlat, flatNodes);
   const usedEdges = new Set<string>();
   const usedNodes = new Set<number>();
-  const routed: Array<{ edge: PlacedEdge; points: Point[] }> = [];
+  const routed: PlacedEdge[] = [];
   scene.relations.forEach((relation, index) => {
-    const source = byId[relation.from];
-    const target = byId[relation.to];
+    const source = flatById.get(relation.from);
+    const target = flatById.get(relation.to);
     if (!source || !target) return;
     const coreKind = coreRelationKind(relation.kind);
     const style = tokens.relationStyles[coreKind];
-    const rawPoints = routeEdge(grid, nodeBoxes, source, target, usedEdges, usedNodes);
-    const points = trimToBoundaries(rawPoints, source, target);
+    const rawFlatPoints = routeFlatEdge(grid, flatNodes, source, target, usedEdges, usedNodes);
+    const sourcePolygon = footprintFlatPolygon(source.flat);
+    const targetPolygon = footprintFlatPolygon(target.flat);
+    const visibleFlat = trimFlatToFootprints(rawFlatPoints, sourcePolygon, targetPolygon);
+    const points = visibleFlat.map(project);
     const path = roundedEdgePath(points);
     const { startArrow, endArrow } = computeArrows(points, style);
     routed.push({
-      edge: {
-        relation,
-        index,
-        coreKind,
-        style,
-        fromId: relation.from,
-        toId: relation.to,
-        points,
-        path,
-        startArrow,
-        endArrow,
-        label: null,
-      },
+      relation,
+      index,
+      coreKind,
+      style,
+      fromId: relation.from,
+      toId: relation.to,
       points,
+      path,
+      startArrow,
+      endArrow,
+      label: null,
     });
   });
   const allEdgeSegments: Array<{ a: Point; b: Point }> = [];
-  for (const item of routed) {
-    for (let index = 0; index < item.points.length - 1; index += 1) {
-      allEdgeSegments.push({ a: item.points[index], b: item.points[index + 1] });
+  for (const edge of routed) {
+    for (let index = 0; index < edge.points.length - 1; index += 1) {
+      allEdgeSegments.push({ a: edge.points[index], b: edge.points[index + 1] });
     }
   }
   const placedLabels: Rect[] = [];
-  for (const item of routed) {
-    const label = placeEdgeLabel(item.edge, nodeBoxes, placedLabels, allEdgeSegments, plane);
-    item.edge.label = label;
+  const footprints = nodes.map((node) => node.footprint);
+  for (const edge of routed) {
+    edge.label = placeEdgeLabel(edge, footprints, placedLabels, allEdgeSegments, planePolygon);
   }
   return {
     width: viewBox.width,
     height: viewBox.height,
     viewBox,
-    plane,
+    plane: { polygon: planePolygon, depth: L.planeDepth },
     nodes,
-    edges: routed.map((item) => item.edge),
+    edges: routed,
     byId,
   };
 }

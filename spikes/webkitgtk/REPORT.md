@@ -4,7 +4,7 @@ Throwaway experiment: can isometric 2.5D scenes drawn with SVG and CSS transform
 
 ## Verdict
 
-**Tauri is good enough.** After the scene-layout and visual-language redesign, Tauri v2 renders all three recorded scenes at a 17 ms median and 18 ms 95th-percentile frame interval while stepping through every step. Each ~4.05 s run had 1–3 isolated frames over the 1.5× idle threshold (max 40–45 ms), with 104–106 ms in-page first render and 292–304 ms cold process launch to first render. Tauri's frame-pacing metrics stay inside the original spike's ranges (median 17 ms, p95 17–18 ms, dropped 1–3 per ~240-frame run); first render adds ~13 ms and peak Tauri memory was 454.07–458.54 MiB summed over the app and WebKit child processes (median 454.69 MiB, +~25 MiB/~6% over the first spike) from the richer shapes, routed edges and labels. That is still below standalone system WebKitGTK's median 498.64 MiB and in the same range as headless Chromium's 434.87 MiB. No Wayland, rendering, crossing, tile-grazing, detached-arrow, label-collision, or Vietnamese glyph failures appeared in the final checks. Electron is not needed for this scene approach.
+**Tauri is good enough.** After the final isometric-projection round, Tauri v2 renders all three recorded scenes at a 17 ms median and 17–18 ms 95th-percentile frame interval while stepping through every step. Each ~4.05 s run had 2–4 isolated frames over the 1.5× idle threshold (max 35–45 ms), with 101–106 ms in-page first render and 293.2–294.8 ms cold process launch to first render. Tauri's frame pacing stays close to the two earlier rounds and inside the original spike's p95 range (17–18 ms); first render is ~12 ms slower and peak RSS is ~453 MiB (about +24 MiB over the original spike, slightly below the flat-redesign round) from the projected shapes, routed edges and labels. That is below standalone system WebKitGTK's median 505.15 MiB and close to headless Chromium's 426.51 MiB. No Wayland, rendering, crossing, tile-grazing, detached-arrow, label-collision, or Vietnamese glyph failures appeared in the final checks. Electron is not needed for this scene approach.
 
 Constraints to carry into the real viewer: keep animation to `transform` and `opacity` with simple SVG components, bundle a Vietnamese-capable font because this spike uses system Noto Sans, keep scene/label layout bounded by the configured scene limits, watch the viewer memory budget (`docs/BACKLOG.md` notes ~430 MiB RSS from this spike), and use a Fedora-compatible WebKit test path (see setup problem below).
 
@@ -51,20 +51,28 @@ npm run measure
 - Maths (04): `tests/fixtures/eval_v16_live/04-maths-formulas.attempt0.raw.txt` — 7 entities, 5 relations, 3 steps, Vietnamese
 - Lab (06): `tests/fixtures/eval_v16_live/06-long-lab-rerun.attempt0.raw.txt` — 12 entities, 8 relations, 3 steps, English
 
-The extractor normalizes the legacy recorded v1 scenes to the v2 shape used by the spike (no scene/relation/step provenance; entity provenance retained) and commits the result as `src/data/scenes.json`. `npm run measure` starts `vite preview` on `127.0.0.1:4173`, drives `tauri-driver` + `WebKitWebDriver`, `WebKitWebDriver` + system MiniBrowser, and Playwright Chromium, writes raw numbers to `results/measurements.json`, and writes the new PNGs under `results/screenshots/`. The original spike run is preserved as `results/before/measurements.json` and `results/before/screenshots/`.
+The extractor normalizes the legacy recorded v1 scenes to the v2 shape used by the spike (no scene/relation/step provenance; entity provenance retained) and commits the result as `src/data/scenes.json`. `npm run measure` starts `vite preview` on `127.0.0.1:4173`, drives `tauri-driver` + `WebKitWebDriver`, `WebKitWebDriver` + system MiniBrowser, and Playwright Chromium, writes raw numbers to `results/measurements.json`, and writes the current PNGs under `results/screenshots/`. Earlier rounds are preserved under `results/before/` (original flat-slab spike) and `results/round2/` (flat-grid redesign with layered depth tiles).
 
-## Before/after redesign
+## Before/after across rounds
 
-The first spike's screenshots (`results/before/screenshots/`) showed eight layout/visual problems. The current code (`results/screenshots/`) addresses each one inside `src/layout.ts`, `src/SceneView.tsx`, `src/EntityShape.tsx`, `src/shapes.ts` and `src/tokens.ts`, with actual-scene regression tests in `src/layout.test.ts`:
+### Round 1 — original spike (`results/before/`, commit `2fc0d5d`)
 
-1. **Process order:** entities are grouped into layers by the step that introduces them (actions order within a layer), placed left-to-right on a diagonal isometric flow (`layerStepX 156`, `layerStepY 40`) with centered rows (`rowStepX -56`, `rowStepY 108`). Layout is pure and deterministic; tests check repeatability and layer order.
-2. **Edges cross/pass through tiles:** each edge is routed on an obstacle-aware coordinate grid built from tile boundaries plus clearance, using deterministic A* with turn penalties, high crossing-node and edge-overlap penalties, and segment-vs-expanded-tile checks; paths are trimmed at tile boundaries with rounded orthogonal corners behind tiles. Actual-scene tests assert every labeled scene has zero perpendicular edge crossings and no route segment intersects a non-endpoint tile box. Arrowheads are computed from the trimmed path endpoints, and a test asserts each arrow tip lies on its route (0 px detachment).
-3. **Edge labels overlap:** labels are shown only for relations introduced in the current step and rendered as single-line labels with a surface halo. Layout places each deterministically in a collision-free spot inside the plane, rejecting candidates that overlap a tile box, another label box, or any edge segment (with a nearest-free-spot scan in the padded plane as fallback for tight channels, e.g. GPIO's `r_config_pin` label sits just below the `chân 17` tile). Actual-scene tests assert every labeled edge has a label and that no label box overlaps a tile, another label, or an edge segment.
-4. **Tiles overflow/float:** the plane is computed from the actual tile bounding boxes plus 56 px padding, and the SVG `viewBox` adds another 20 px; tiles are guaranteed inside the plane and label boxes are clamped inside its padded interior. The old clipped lab entity and corner-floating math tiles are inside the plane in the new screenshots.
-5. **Ambiguous relation direction:** each core relation kind has one style in `tokens.ts` (`direction`, `line`, `arrowhead`), used by a generic edge renderer. `depends_on` is `reverse` so the arrowheads show a/b/c feeding Δ instead of Δ pointing away; profile relation kinds inherit their core parent's style. Test asserts all seven core styles are distinct.
-6. **Uniform slabs:** each core entity kind has its own simple rounded isometric SVG shape: `item` rounded diamond slab/box, `container` open rounded tray, `actor` rounded cylinder, `data` rounded hex card, `location` rounded map pin, `event` rounded star badge. Profile kinds use their core parent's shape; colors come from core-kind tokens.
-7. **Step focus:** entities and relations introduced in the current step are full opacity with an accent ring and slight scale; earlier elements are dimmed (nodes 0.62, edges 0.34); future elements are hidden; highlight actions also emphasize their target. Only transform and opacity animate.
-8. **AI marker frequency:** the localized marker appears exactly once per scene in the scene-meta badge (`AI-generated, unverified` / `Do AI tạo, chưa kiểm chứng`), not on step captions, step list items, relation titles, or entity labels. Raw `uiChecks` prove exactly one marker per scene in all three engines.
+Screenshots showed eight problems: process order ignored, edges crossing/passing through tiles, labels overlapping tiles/edges, clipped/floating tiles, ambiguous relation direction, uniform slabs, weak step focus, and the AI marker repeated on every step. Original measurements are in `results/before/measurements.json`.
+
+### Round 2 — layering, routing, shapes and highlight (`results/round2/`, commit `3d32c48`)
+
+Introduced deterministic introduction-step layers, obstacle-aware flat routing with crossing/overlap penalties and actual-scene tests for zero perpendicular crossings and no non-endpoint tile intersections, collision-free labels only for current-step new relations, a fitted padded plane and viewBox, token-defined direction/line/arrowhead styles per core relation kind (`depends_on` reverse), six rounded core shapes inherited via the core parent, current-step highlight/dim, and a single AI marker per scene. Round 2 measurements and screenshots are preserved in `results/round2/`.
+
+### Round 3 — isometric projection and depth (current code, this round)
+
+The redesign fixed readability but lost the isometric 2.5D look: the plane was a flat top-down rectangle and tiles barely had depth. This round keeps the layered layout, obstacle-aware routing and label placement, and moves the whole scene onto one isometric projection:
+
+1. **One isometric transform:** layout/routing are computed on a flat orthogonal ground grid (`src/layout.ts`), then the plane, tile footprints, routes and arrowhead tips/directions are projected through `projectFlatPoint` (`x = (X - Y)·0.8660`, `y = (X + Y)·0.5`) defined from tokens in `src/shapes.ts`. Grid-aligned routes become ±30° isometric diagonals; a test asserts every projected route segment has slope `±tan(30°)`. The projection is affine and invertible, so the flat no-crossing and tile-clearance guarantees carry over: actual-scene tests now assert zero perpendicular crossings and no projected route segment intersecting a non-endpoint projected tile footprint on the projected geometry.
+2. **Real isometric depth:** tiles have a projected top face elevated 12 px over a projected base silhouette (side faces filled in the kind's side colour). The base plane is a projected rounded slab with 14 px thickness (bottom silhouette + top face); all content stays inside its projected polygon. Definitions use the flat ground grid and project the whole scene when drawing; node labels remain upright screen text so they stay readable.
+3. **Friendlier shapes:** `item` is a rounded isometric box/cube; `container` an open rounded tray; `actor` a rounded cylinder; `data` a rounded hexagon card with the small dash marks removed; `location` a rounded octagon badge; `event` replaced the spiky starburst with a friendly rounded capsule/lozenge. Profile kinds use their core parent's shape.
+4. **Softer highlight:** the selection ellipse/rings are removed. Current-step additions lift slightly (`translateY(-4px) scale(1.03)`) and get an accent outline stroke on the tile shape (plus full opacity); earlier nodes dim to 0.62 and edges to 0.34; future elements are hidden. Only transform and opacity animate.
+5. **Labels next to their own edge:** labels are still rendered only for current-step new relations, wrapped to at most 12 chars with a surface halo. Placement is now a deterministic 2D screen-space search within 55 px of the edge's own projected polyline, rejecting candidates outside the projected plane, or overlapping a projected tile footprint, another label, or any projected route segment. All seven GPIO labels in the layout are 17.9–37.3 px from their own edge; a test asserts `<= relationLabelMaxDistance (55 px)` and zero collisions on the projected geometry. (The prior round's perpendicular-only candidate search could push tight-channel labels far away or leave them unplaced after projection.)
+6. **Fitted spacing for projection:** flat layer/row pitches are derived deterministically per scene to keep the projected viewBox within the target width while allocating extra row spacing when a scene has relation labels; tile footprint/plane padding keeps the fitted plane around content. This is a spike heuristic (see carryover/redesign below).
 
 ### Scene-level AI marker rule
 
@@ -74,76 +82,76 @@ The maintainer approved and applied the one-line `docs/rules/security.md` change
 
 ## What the spike draws
 
-- **Scene components:** `src/SceneView.tsx` renders a single SVG. Every profile entity kind maps to its core parent through `src/vocabulary.ts` and uses the generic `EntityShape` for that core parent; relation kinds map to core parents and use the token-driven relation style. No WebGL, no canvas, no three.js; `canvasCount` is 0 in every measured run.
+- **Scene components:** `src/SceneView.tsx` renders one SVG. Entity shapes come from `EntityShape.tsx` (flat coordinates projected by `shapes.ts`); relation edges use token styles and projected route polylines; arrowheads are placed at projected route endpoints with projected tangent direction. No WebGL, no canvas, no three.js; `canvasCount` is 0 in every measured run.
 - **Animation:** only `transform` and `opacity`. SVG node/relation groups use CSS transitions on transform/opacity; the step caption uses Motion animating opacity and a small `y` transform; `prefers-reduced-motion` disables transitions. No filters, blur, shadows or layout properties are animated.
-- **Layout/routing:** pure deterministic `layoutScene` in `src/layout.ts` places layered entities, routes edges with A*, trims paths at tile boundaries, computes arrows from endpoints, and places labels; unit-tested in `src/layout.test.ts` (6 tests including the three recorded scenes).
+- **Layout/routing/projection:** pure deterministic `layoutScene` in `src/layout.ts` computes introduction layers on the flat grid, flat A* routing with crossing/overlap penalties, footprint-boundary trimming, one isometric projection, projected plane/footprints, arrow geometry and label placement. `src/layout.test.ts` has 6 tests including all three recorded scenes on projected geometry.
 - **Interaction and text:** Previous/Next buttons and ArrowLeft/ArrowRight stepping (plus clickable step list) are verified by the measurement harness in Tauri, WebKitGTK, and Chromium. Current step caption and ordered step-caption list provide the text alternative. The localized marker is exactly `AI-generated, unverified` for English and `Do AI tạo, chưa kiểm chứng` for Vietnamese, shown once per scene.
 - **Security:** React text nodes only for all model strings (no `dangerouslySetInnerHTML`); no remote resources, fonts, or URLs; strict Tauri CSP with no remote origins and no inline scripts; empty capability permissions (`capabilities/default.json`); the only custom Rust command returns remaining startup time for the in-app measurement. Motion/React/API packages are bundled by Vite.
-- **Tokens/strings:** `src/tokens.ts` is the token source (colors, kind palettes, relation styles, line patterns, layout, opacity, motion, type) and feeds CSS variables via `src/styles.ts`; UI strings and both AI markers live in `src/strings.ts`. Tailwind/shadcn were not added because the approved stack list named Vite/React/TypeScript/Motion/Tauri (and Playwright for tests); this throwaway spike uses tokens as CSS variables directly. System Noto Sans / DejaVu Sans fonts were used; bundling fonts is left for the product UI.
+- **Tokens/strings:** `src/tokens.ts` is the token source (colors, kind palettes, relation styles, line patterns, projection coefficients, flat layout pitches, padding/depth, opacity, motion, type) and feeds CSS variables via `src/styles.ts`; UI strings and both AI markers live in `src/strings.ts`. Tailwind/shadcn were not added because the approved stack list named Vite/React/TypeScript/Motion/Tauri (and Playwright for tests); this throwaway spike uses tokens as CSS variables directly. System Noto Sans / DejaVu Sans fonts were used; bundling fonts is left for the product UI.
 
 ## Measurement method
 
 Definitions are also stored in `results/measurements.json` under `definition`:
 
 - **Time to first render:** `performance.now()` at the first `requestAnimationFrame` callback after the initial scene DOM commit, measured from the page's navigation `timeOrigin`. Tauri additionally reports **launch → first render**: milliseconds from a Rust `Instant` captured at app startup to the first-render `startup_elapsed_ms` IPC call. All engines use viewport 1100×800; Tauri and system WebKitGTK run at devicePixelRatio 2, headless Chromium at 1.
-- **Frame times while stepping:** each run automatically visits every step of all three scenes (GPIO 4, maths 3, lab 3); the page records every `requestAnimationFrame` delta across the animated transitions and dwell periods (~4.05 s, roughly 240 intervals per run; exact counts are in the tables). Median is the middle interval; 95th percentile is nearest-rank (`sorted[ceil(0.95*n)-1]`).
+- **Frame times while stepping:** each run automatically visits every step of all three scenes (GPIO 4, maths 3, lab 3); the page records every `requestAnimationFrame` delta across the animated transitions and dwell periods (~4.05 s, 239–241 intervals per run). Median is the middle interval; 95th percentile is nearest-rank (`sorted[ceil(0.95*n)-1]`).
 - **Dropped frames:** intervals greater than 1.5× the median idle rAF interval measured over 30 idle frames before stepping (threshold 25.5 ms for Tauri/WebKitGTK with 17 ms nominal, 25.05 ms for Chromium with 16.7 ms nominal).
 - **Memory:** peak summed `VmRSS` of the engine's root app process plus all descendant processes sampled every 100 ms during the stepping benchmark. Tauri and WebKitGTK include the WebKit web/network child processes; Chromium includes the headless shell process tree. Values are in MiB.
-- **Repetitions:** each engine was launched fresh three times; each run measured time to first render, frame times/drops, and memory. Raw per-run `frameIntervalsMs`, resource checks, Chromium request lists (`requests`/`remoteRequests`), UI interaction checks, and summary statistics are in `results/measurements.json` (current) and `results/before/measurements.json` (original spike).
+- **Repetitions:** each engine was launched fresh three times; each run measured time to first render, frame times/drops, and memory. Raw per-run `frameIntervalsMs`, resource checks, Chromium request lists (`requests`/`remoteRequests`), UI interaction checks, and summary statistics are in `results/measurements.json` (current), with earlier rounds in `results/before/measurements.json` and `results/round2/measurements.json`.
 
 ## Measurements
 
-Current code, exact values from `results/measurements.json`:
+Current isometric round, exact values from `results/measurements.json` (measuredAt `2026-12-19T20:54:50.733Z`):
 
 | Engine | Run | First render (ms) | Launch→render (ms) | Frame median (ms) | Frame p95 (ms) | Dropped / frames | Max frame (ms) | Peak RSS (MiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Tauri v2 + WebKitGTK | 1 | 104 | 304.37 | 17 | 18 | 1 / 241 | 40 | 458.54 |
-| Tauri v2 + WebKitGTK | 2 | 106 | 295.355 | 17 | 18 | 3 / 241 | 42 | 454.07 |
-| Tauri v2 + WebKitGTK | 3 | 105 | 292.037 | 17 | 18 | 2 / 239 | 45 | 454.69 |
-| System WebKitGTK (MiniBrowser) | 1 | 107 | n/a | 17 | 17 | 1 / 240 | 47 | 504.89 |
-| System WebKitGTK (MiniBrowser) | 2 | 103 | n/a | 17 | 18 | 7 / 241 | 43 | 498.58 |
-| System WebKitGTK (MiniBrowser) | 3 | 101 | n/a | 17 | 19 | 7 / 240 | 41 | 498.64 |
-| Playwright Chromium headless | 1 | 47.8 | n/a | 16.7 | 16.8 | 0 / 241 | 16.8 | 444.87 |
-| Playwright Chromium headless | 2 | 37 | n/a | 16.7 | 16.8 | 0 / 241 | 16.8 | 430.24 |
-| Playwright Chromium headless | 3 | 48.9 | n/a | 16.7 | 16.7 | 0 / 241 | 16.8 | 434.87 |
+| Tauri v2 + WebKitGTK | 1 | 101 | 294.685 | 17 | 17 | 3 / 240 | 45 | 460.57 |
+| Tauri v2 + WebKitGTK | 2 | 106 | 294.777 | 17 | 17 | 4 / 241 | 35 | 453.41 |
+| Tauri v2 + WebKitGTK | 3 | 104 | 293.215 | 17 | 18 | 2 / 240 | 44 | 452.41 |
+| System WebKitGTK (MiniBrowser) | 1 | 104 | n/a | 17 | 17 | 1 / 241 | 42 | 505.15 |
+| System WebKitGTK (MiniBrowser) | 2 | 101 | n/a | 17 | 17 | 5 / 239 | 46 | 498.11 |
+| System WebKitGTK (MiniBrowser) | 3 | 101 | n/a | 17 | 17 | 6 / 239 | 45 | 511.3 |
+| Playwright Chromium headless | 1 | 49 | n/a | 16.7 | 16.7 | 0 / 241 | 16.8 | 439.72 |
+| Playwright Chromium headless | 2 | 40.8 | n/a | 16.7 | 16.8 | 0 / 241 | 16.8 | 424.6 |
+| Playwright Chromium headless | 3 | 45.6 | n/a | 16.7 | 16.7 | 0 / 241 | 16.8 | 426.51 |
 
 Summary by engine (median of the three runs in `results/measurements.json`):
 
 | Engine | First render median | Launch→render median | Frame median / p95 | Dropped median | Peak RSS median |
 |---|---:|---:|---|---:|---:|
-| Tauri v2 + WebKitGTK | 105 ms | 295.355 ms | 17 / 18 ms | 2 | 454.69 MiB |
-| System WebKitGTK | 103 ms | n/a | 17 / 18 ms | 7 | 498.64 MiB |
-| Playwright Chromium headless | 47.8 ms | n/a | 16.7 / 16.8 ms | 0 | 434.87 MiB |
+| Tauri v2 + WebKitGTK | 104 ms | 294.685 ms | 17 / 17 ms (p95 range 17–18) | 3 | 453.41 MiB |
+| System WebKitGTK | 101 ms | n/a | 17 / 17 ms | 5 | 505.15 MiB |
+| Playwright Chromium headless | 45.6 ms | n/a | 16.7 / 16.7 ms (p95 range 16.7–16.8) | 0 | 426.51 MiB |
 
-### Before vs after redesign
+### Before/after/after comparison across the three rounds
 
-Original spike (`results/before/measurements.json`) vs current code (`results/measurements.json`), median across 3 fresh runs (ranges in parentheses):
+Median across 3 fresh runs (ranges in parentheses); raw files are `results/before/measurements.json`, `results/round2/measurements.json`, and `results/measurements.json`:
 
-| Engine / metric | Before | After |
-|---|---|---|
-| Tauri first render | 92 ms (88–92) | 105 ms (104–106) |
-| Tauri launch→render | 277.754 ms (272.343–282.811) | 295.355 ms (292.037–304.37) |
-| Tauri frame median / p95 | 17 / 17 ms (17–18) | 17 / 18 ms (18–18) |
-| Tauri dropped frames | 1 of 241 (1–3) | 2 of 239–241 (1–3) |
-| Tauri max frame | 35 ms (31–35) | 42 ms (40–45) |
-| Tauri peak RSS | 429.29 MiB (426.5–430.89) | 454.69 MiB (454.07–458.54) |
-| WebKitGTK first render | 92 ms (90–98) | 103 ms (101–107) |
-| WebKitGTK frame median / p95 | 17 / 17 ms | 17 / 18 ms (17–19) |
-| WebKitGTK dropped frames | 1 of 241 (1–2) | 7 of 240–241 (1–7) |
-| WebKitGTK max frame | 36 ms (32–36) | 43 ms (41–47) |
-| WebKitGTK peak RSS | 472.79 MiB (471.5–473.94) | 498.64 MiB (498.58–504.89) |
-| Chromium first render | 40.5 ms (34.4–42.5) | 47.8 ms (37–48.9) |
-| Chromium frame median / p95 | 16.7 / 16.8 ms | 16.7 / 16.8 ms (16.7–16.8) |
-| Chromium dropped frames | 0 of 241 | 0 of 241 |
-| Chromium peak RSS | 418.93 MiB (409.36–427.29) | 434.87 MiB (430.24–444.87) |
+| Engine / metric | Original spike (round 1) | Flat redesign (round 2) | Isometric round 3 (current) |
+|---|---|---|---|
+| Tauri first render | 92 ms (88–92) | 105 ms (104–106) | 104 ms (101–106) |
+| Tauri launch→render | 277.754 ms (272.343–282.811) | 295.355 ms (292.037–304.37) | 294.685 ms (293.215–294.777) |
+| Tauri frame median / p95 | 17 / 17 ms (17–18) | 17 / 18 ms (18–18) | 17 / 17 ms (17–18) |
+| Tauri dropped frames | 1 of 241 (1–3) | 2 of 239–241 (1–3) | 3 of 239–241 (2–4) |
+| Tauri max frame | 35 ms (31–35) | 42 ms (40–45) | 44 ms (35–45) |
+| Tauri peak RSS | 429.29 MiB (426.5–430.89) | 454.69 MiB (454.07–458.54) | 453.41 MiB (452.41–460.57) |
+| WebKitGTK first render | 92 ms (90–98) | 103 ms (101–107) | 101 ms (101–104) |
+| WebKitGTK frame median / p95 | 17 / 17 ms | 17 / 18 ms (17–19) | 17 / 17 ms |
+| WebKitGTK dropped frames | 1 of 241 (1–2) | 7 of 240–241 (1–7) | 5 of 239–241 (1–6) |
+| WebKitGTK max frame | 36 ms (32–36) | 43 ms (41–47) | 45 ms (42–46) |
+| WebKitGTK peak RSS | 472.79 MiB (471.5–473.94) | 498.64 MiB (498.58–504.89) | 505.15 MiB (498.11–511.3) |
+| Chromium first render | 40.5 ms (34.4–42.5) | 47.8 ms (37–48.9) | 45.6 ms (40.8–49) |
+| Chromium frame median / p95 | 16.7 / 16.8 ms (16.7–16.8) | 16.7 / 16.8 ms (16.7–16.8) | 16.7 / 16.7 ms (16.7–16.8) |
+| Chromium dropped frames | 0 of 241 | 0 of 241 | 0 of 241 |
+| Chromium peak RSS | 418.93 MiB (409.36–427.29) | 434.87 MiB (430.24–444.87) | 426.51 MiB (424.6–439.72) |
 
-**Performance conclusion:** Tauri's frame-pacing metrics remain within the original spike's ranges: median 17 ms unchanged, p95 18 ms in all three runs (original p95 max 18), and dropped frames 1–3 per 239–241-frame run (original max 3). First render rose ~13 ms and peak RSS ~25 MiB (~6%) from the richer shapes, routed edges and labels, with max isolated frame 40–45 ms instead of 31–35. System WebKitGTK's median stays 17 ms but p95 rises to 17–19 and two runs drop 7 frames (max 41–47 ms); its memory rises ~26 MiB. Chromium remains steady at 16.7–16.8 ms and 0 drops. No sustained jank appeared, and Tauri remains smooth for the three scenes. Chromium's flat 16.7–16.8 ms intervals come from its headless shell's synthetic 60 Hz pacing; Tauri and system WebKitGTK share the real WebKitGTK compositor.
+**Performance conclusion:** Tauri's isometric round stays close to round 2 and inside the original frame-pacing envelope: median 17 ms unchanged, p95 17–18 ms (original p95 range 17–18; round 2 was 18), and 2–4 isolated dropped frames per 239–241-frame run (original 1–3; round 2 1–3). First render median 104 ms is ~1 ms faster than round 2 and ~12 ms above the original; peak RSS median 453.41 MiB is ~1.3 MiB below round 2 and ~24 MiB (~5.6%) above the original. Max isolated frame is 44 ms median (range 35–45) vs 42 in round 2 and 35 in the original. System WebKitGTK keeps median 17 ms and p95 17 ms (better than round 2's 17–19), with 1–6 dropped frames (round 2 1–7; original 1–2) and max 42–46 ms. Chromium stays steady at 16.7–16.8 ms with 0 drops. No sustained jank appeared. Chromium's flat 16.7–16.8 ms intervals come from its headless shell's synthetic 60 Hz pacing; Tauri and system WebKitGTK share the real WebKitGTK compositor.
 
 Security/resource check evidence in the raw file: every run recorded `canvasCount: 0`; WebKitGTK/Chromium resource entries were only `http://127.0.0.1:4173/assets/index-*.css`, `http://127.0.0.1:4173/assets/index-*.js` (plus favicon on WebKitGTK); Chromium's persisted `requests` list contains only local preview URLs and `remoteRequests: []`; Tauri's resource timing list was empty (custom scheme), and the built `dist/` contains only local `/assets/` references with the strict CSP in `src-tauri/tauri.conf.json`. UI checks for run 1 in all three engines all pass and confirm exactly one marker per scene, arrow-key stepping, Previous/Next buttons and ordered step captions.
 
 ## Screenshots
 
-New screenshots (`results/screenshots/`): 20 small palette PNGs (40,710–71,762 bytes, ~39–70 KiB each, 1100 px wide), captured from the real Tauri app window via WebDriver and from system WebKitGTK MiniBrowser via WebDriver at every step of every scene. The original screenshots are preserved in `results/before/screenshots/` with the same naming. Full paths are listed in `results/measurements.json` (current) and `results/before/measurements.json`.
+Current screenshots (`results/screenshots/`): 20 small palette PNGs (41,914–72,677 bytes, ~41–71 KiB each, 1100 px wide), captured from the real Tauri app window via WebDriver and from system WebKitGTK MiniBrowser via WebDriver at every step of every scene. Earlier rounds are preserved in `results/round2/screenshots/` (flat redesign) and `results/before/screenshots/` (original spike). Full paths are listed in the corresponding `measurements.json` files.
 
 - Tauri (current):
   - `results/screenshots/tauri/gpio-step-1.png`, `gpio-step-2.png`, `gpio-step-3.png`, `gpio-step-4.png`
@@ -153,25 +161,32 @@ New screenshots (`results/screenshots/`): 20 small palette PNGs (40,710–71,762
   - `results/screenshots/webkitgtk/gpio-step-1.png`, `gpio-step-2.png`, `gpio-step-3.png`, `gpio-step-4.png`
   - `results/screenshots/webkitgtk/maths-step-1.png`, `maths-step-2.png`, `maths-step-3.png`
   - `results/screenshots/webkitgtk/lab-step-1.png`, `lab-step-2.png`, `lab-step-3.png`
-- Before screenshots (original spike): `results/before/screenshots/tauri/` and `results/before/screenshots/webkitgtk/` contain the same ten `gpio-step-*`, `maths-step-*`, `lab-step-*` files per engine.
+- Previous rounds: `results/round2/screenshots/{tauri,webkitgtk}/` and `results/before/screenshots/{tauri,webkitgtk}/` contain the same ten `gpio-step-*`, `maths-step-*`, `lab-step-*` files per engine.
 
 Tauri screenshots were first captured at 2200×1600 (device pixel ratio 2) and downscaled to 1100 px wide with Pillow to keep the committed PNGs small; WebKitGTK captures were processed the same way.
 
 ## Problems found
 
 - **Playwright WebKit unavailable on Fedora 45 (tooling blocker, not Tauri):** missing Ubuntu sonames listed above meant bundled WebKit could not start; no Fedora dnf provider exists. Worked around by using system WebKitGTK via `WebKitWebDriver` with the maintainer's approval. CI will need a supported Playwright WebKit OS/container or a system WebKitGTK driver for WebKit coverage on Fedora.
-- **Fixed in this redesign:** process-order layout; tile/edge crossings (actual-scene tests now assert zero crossings and no tile intersections); overlapping edge labels (only current-step new relations, single-line collision-free placement with tests); clipped/floating tiles (plane + viewBox fit with padding); ambiguous relation direction (token styles per core kind; `depends_on` reverse); uniform slabs (six core shapes); weak step focus (added highlight/dim); repeated AI markers (one per scene); and detached arrowheads (arrows are path endpoints with a test).
-- **Remaining visual limits:** in tight channels the collision-free label fallback can place a label in the plane padding near the relevant tile (for example GPIO's long `r_config_pin` label sits below `chân 17` rather than beside its short edge). The first step of a scene with many introduced entities (lab step 1) shows several accent rings at once, which is visually busy though faithful to "highlight what this step adds". These are layout polish items for the product viewer, not WebKitGTK/Tauri failures.
+- **Fixed across the three rounds:** process-order layout; tile/edge crossings; overlapping edge labels; clipped/floating tiles; ambiguous relation direction; uniform slabs; weak step focus; repeated AI markers; detached arrows; and in this round the lost isometric look (projected plane/tiles/routes/arrowheads), real tile depth, spiky event shape (now rounded capsule), hexagon dash marks, selection ellipse (now lift + accent outline), and far/floating edge labels (now 17.9–37.3 px from their own edge in GPIO with a 55 px cap). Projected geometry tests assert zero edge crossings, zero route/non-endpoint-tile intersections, zero label-versus-tile/label/edge collisions, labels within max distance, and zero arrow detachment.
+- **Remaining visual limits:** long node labels can overhang small projected top faces (for example `200 mL of room-temperature water` and `starting temperature of each cup` in the lab scene); the projection makes the rectangular ground plane a wide diamond with empty corner area; the flat spacing heuristic is tuned to the 840 px spike viewBox and should be generalized; arrow trimming uses conservative footprint hulls and can leave small corner gaps; the `data` hexagon is intentionally plain in this round. These are product-layout/visual-design items, not WebKitGTK/Tauri failures.
 - **Wayland issues:** none observed in the `XDG_SESSION_TYPE=wayland` / `WAYLAND_DISPLAY=wayland-1` session; both Tauri and MiniBrowser loaded, animated, accepted keyboard/button input, and could be screenshotted. No `GDK_BACKEND` override was used.
 - **Fonts with Vietnamese marks:** all Vietnamese UI labels and scene text (e.g. `Chương trình`, `Giải phương trình bậc hai`, `Do AI tạo, chưa kiểm chứng`) rendered with correct stacked marks and no missing glyphs or clipping in both Tauri and WebKitGTK. This spike relies on system Noto Sans/DejaVu Sans; the product viewer must bundle fonts as `docs/rules/frontend.md` requires.
-- **Frame pacing:** Tauri had 1–3 frames over the 25.5 ms threshold per 239–241-frame run (max 40–45 ms), staying inside the original dropped-frame range; system WebKitGTK had 1–7 (max 41–47 ms); Chromium stayed steady at 16.7–16.8 ms with 0 drops. No sustained jank and no canvas/WebGL needed.
-- **Memory:** Tauri totals ~454–459 MiB, dominated by the WebKit web child process (~297–301 MiB) plus the ~157 MiB main process; standalone MiniBrowser adds about 42 MiB more main-process overhead. This is ~6% above the original spike; `docs/BACKLOG.md` records that the real viewer should watch and budget memory use.
+- **Frame pacing:** Tauri had 2–4 frames over the 25.5 ms threshold per 239–241-frame run (max 35–45 ms); system WebKitGTK had 1–6 (max 42–46 ms); Chromium stayed steady at 16.7–16.8 ms with 0 drops. No sustained jank and no canvas/WebGL needed.
+- **Memory:** Tauri totals ~452–461 MiB, dominated by the WebKit web child process (~295–303 MiB) plus the ~157 MiB main process; standalone MiniBrowser typically adds ~42 MiB more main-process overhead (one WebKitGTK run peaked 213.5 MiB main). This is ~24 MiB above the original spike (~5.6%); `docs/BACKLOG.md` records that the real viewer should watch and budget memory use.
+
+## Carryover into the real viewer vs redesign next
+
+**Carry over:** the pure flat-grid layered layout (`entityOrderByLayer`, layer/row ordering); obstacle-aware A* routing with turn/crossing/overlap penalties and footprint-boundary trimming; the single affine isometric projection defined once in tokens/shapes (`projectFlatPoint`), applied consistently to plane, tile footprints, routes and arrowhead geometry; projected top-face + visible-side-face tile architecture and plane slab; the distinct core entity shape family mapped through profile parents; the seven token-defined relation styles (direction/line/arrowhead) and screen arrows at projected endpoints; the flat helper library (`flatRoundedRectPoints`, `flatRoundedPolygonPoints`, `flatCirclePoints`, `convexHull`, projection/translation/path helpers); upright screen labels with deterministic collision-free placement only for current-step new relations; projected-geometry regression tests; and the tokens/strings file split.
+
+**Redesign before product UI:** generalize the flat spacing/plane fitting (replace the 840 px spike target heuristic with real UI budgets and proper content-fit plane shape); design node-label typography/plaques so long labels sit cleanly within projected tiles using bundled Vietnamese fonts; make label placement account for active-step rAF/DOM constraints or a product-quality near-edge label solver; polish shape family proportions/highlight focus-visible states/soft glow using design tokens; do shape-aware arrow clipping rather than conservative footprint hulls; add resizable layout/virtualization and keyboard focus steps; and keep the memory/font-bundling and Fedora-compatible WebKit CI work on the product checklist.
 
 ## Raw artifacts and reproducibility
 
-- `results/measurements.json` — current run: system metadata, measurement definitions, all 9 runs with raw `frameIntervalsMs`, per-run first render, dropped counts, memory peaks/process lists, resource/canvas checks, Chromium request lists and UI interaction checks, engine summaries, and screenshot list.
-- `results/before/measurements.json` and `results/before/screenshots/` — preserved original spike run/screenshots used for the before/after comparison.
-- `results/screenshots/` — 20 new PNG screenshots described above.
+- `results/measurements.json` — current isometric round: system metadata, measurement definitions, all 9 runs with raw `frameIntervalsMs`, per-run first render, dropped counts, memory peaks/process lists, resource/canvas checks, Chromium request lists and UI interaction checks, engine summaries, and screenshot list.
+- `results/round2/measurements.json` and `results/round2/screenshots/` — preserved round-2 flat-redesign run/screenshots.
+- `results/before/measurements.json` and `results/before/screenshots/` — preserved original spike run/screenshots.
+- `results/screenshots/` — 20 new projected-isometric PNG screenshots described above.
 - `src/data/scenes.json` — normalized three-scene input extracted from the committed recorded fixtures.
 - `scripts/extract-scenes.mjs`, `scripts/measure.mjs`, `scripts/shrink_png.py` — extraction, measurement and screenshot sizing harnesses.
 - `src/`, `src-tauri/` — React/TypeScript/Vite/Motion viewer and Tauri v2 shell.
