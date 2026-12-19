@@ -10,6 +10,7 @@
 
 ## Done
 
+- Add MIT license (2026, BUITANHUNG0411) and README license link — T0.
 - Rules for the desktop direction (Tauri, scenes, CLI adapters, tiered workflow) — `d8e775d`
 - Align docs on failure policy, headings, config and splitting — `2306637`
 - Final documentation and asset cleanup (Part A) — `7b7e61d`

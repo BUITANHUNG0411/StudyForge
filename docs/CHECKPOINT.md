@@ -7,6 +7,7 @@
 - Saved-response revalidation preserves the source-change guard and makes no AI requests.
 - Contracts, scenes, local API and React/Tauri viewer remain planned.
 - T0 documentation housekeeping complete; runtime behavior and universal rules unchanged.
+- MIT license added for 2026, BUITANHUNG0411; README links to it. T0 local consistency check only; runtime files unchanged.
 
 ## Last verified commit
 
