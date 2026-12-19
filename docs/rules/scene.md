@@ -10,9 +10,18 @@ Scenes turn part of a lesson into a step-by-step isometric (2.5D) structure the 
 
 ## Vocabulary
 
-- Entity kinds and relation kinds come from a fixed, versioned vocabulary defined in `contracts/` (for example: file, tool, process, memory region, register, device, signal; and relations such as produces, reads, writes, contains, flows to, configures). Subject profiles may add kinds only by extending the vocabulary in `contracts/`, never in a prompt alone.
-- Every kind has a viewer component. An unknown kind renders as a generic labelled box and logs a warning; it never breaks the scene.
-- Steps are ordered. A step introduces, highlights, changes or removes entities and relations already declared in the scene.
+- `contracts/scene-vocabulary.v1.schema.json` defines the small subject-agnostic
+  core entity and relation kinds. Versioned profile maps live beside each
+  subject profile in `profiles/<name>.scenes.v1.json`; each profile kind must
+  map to exactly one valid core parent. A lesson may use core kinds and only
+  the selected profile's additions.
+- Adding a subject means adding profile kinds and parent mappings, never
+  changing the core. The viewer draws any profile kind as its core parent when
+  it has no dedicated component. Unknown or unselected kinds are rejected at
+  validation; the viewer's fallback is for known profile kinds without a
+  dedicated drawing component.
+- Steps are ordered. A step introduces, highlights, changes or removes declared
+  entities and relations.
 
 ## Fidelity
 
@@ -28,6 +37,6 @@ Scenes turn part of a lesson into a step-by-step isometric (2.5D) structure the 
 
 ## Testing
 
-- Every vocabulary kind has a fixture scene and a screenshot test in the viewer.
+- Core kinds and profile extensions have contract fixtures. The viewer can add screenshot tests when it exists.
 - Validator tests cover: untraceable label, invented number, unknown kind, step referencing an undeclared entity, limits exceeded, and missing provenance.
 - Layout is deterministic: a test renders the same scene twice and compares the output.

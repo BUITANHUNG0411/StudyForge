@@ -9,12 +9,14 @@ from referencing import Registry, Resource
 from referencing.exceptions import NoSuchResource
 
 ROOT = Path(__file__).resolve().parents[1] / 'contracts'
+CORE_ENTITY_KINDS = frozenset({'item', 'container', 'actor', 'data', 'location', 'event'})
+CORE_RELATION_KINDS = frozenset({'produces', 'transforms', 'contains', 'flows_to', 'uses', 'depends_on', 'configures'})
 
 
 @lru_cache(maxsize=None)
 def load(name: str) -> dict:
     """Load a bundled contract, never a model-selected file or URL."""
-    if name not in {'blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json'}:
+    if name not in {'blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene-vocabulary.v1.schema.json'}:
         raise ValueError('unknown contract')
     return json.loads((ROOT / name).read_text(encoding='utf-8'))
 
@@ -26,11 +28,23 @@ def _no_remote(uri: str) -> Resource:
 @lru_cache(maxsize=1)
 def registry() -> Registry:
     result = Registry(retrieve=_no_remote)
-    for name in ('blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json'):
+    for name in ('blocks.v1.schema.json', 'blocks.v2.schema.json', 'scene.v1.schema.json', 'scene-vocabulary.v1.schema.json'):
         contract = load(name)
         Draft202012Validator.check_schema(contract)
         result = result.with_resource(contract['$id'], Resource.from_contents(contract))
     return result
+
+
+def profile_vocabulary(profile: dict) -> tuple[dict[str, str], dict[str, str]]:
+    """Validate one profile vocabulary and return kind-to-core-parent maps."""
+    errors = Draft202012Validator({'$schema': 'https://json-schema.org/draft/2020-12/schema', '$defs': load('scene-vocabulary.v1.schema.json')['$defs'], '$ref': '#/$defs/profile_vocabulary'}).iter_errors(profile)
+    found = list(errors)
+    if found:
+        raise ValueError('invalid profile vocabulary: ' + '; '.join(error.message for error in found))
+    entities, relations = profile['entity_kinds'], profile['relation_kinds']
+    if set(entities) & CORE_ENTITY_KINDS or set(relations) & CORE_RELATION_KINDS:
+        raise ValueError('profile kinds cannot redefine core kinds')
+    return entities, relations
 
 
 def errors(value: Any, name: str, definition: str | None = None) -> list[str]:
@@ -101,7 +115,7 @@ def enum(definition: str, field: str, *, scene: bool = False) -> set[str]:
     return set(load(name)['$defs'][definition]['properties'][field]['enum'])
 
 
-def scene_prompt(limits: dict) -> str:
+def scene_prompt(limits: dict, profile: dict) -> str:
     """Compact field notation derived from the scene schema, not a second contract."""
     definitions = load('scene.v1.schema.json')['$defs']
 
@@ -116,14 +130,22 @@ def scene_prompt(limits: dict) -> str:
             return '[' + shape(field['items']) + ']'
         return field.get('type', 'value')
 
+    entity_profile, relation_profile = profile_vocabulary(profile)
     rows = []
     for name in ('scene', 'entity', 'relation', 'step', 'action'):
         definition = definitions[name]
         fields = ', '.join(key + ('' if key in definition['required'] else '?') + ':' + shape(value)
                            for key, value in definition['properties'].items())
         rows.append(name + ' {' + fields + '}')
+    rows.extend((
+        'core_entity.kind=' + '|'.join(sorted(CORE_ENTITY_KINDS)),
+        'core_relation.kind=' + '|'.join(sorted(CORE_RELATION_KINDS)),
+        'profile_entity.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(entity_profile.items())),
+        'profile_relation.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(relation_profile.items())),
+    ))
     return """Optional scenes (meaning only): emit only where the lesson clearly describes a process or structure. Keep all text blocks complete. Omit scenes when uncertain. No coordinates, sizes, angles, colours, styles, icons, drawing code or markup.
 Fields below use compact notation (? means optional); emit literal JSON objects, never this notation:
 """ + '\n'.join(rows) + """
+Use core kinds and only the selected profile's kinds. Each profile kind maps to exactly one core parent shown after ':'.
 Unique IDs; block_ids reference illustrated blocks. Steps are ordered; introduce endpoints before relations. Highlight/change/remove only active declared targets; remove incident relations before entities. Only change accepts label/value; relations have no value. Copy every label/value/command verbatim from source, never compute values. Captions are plain text; copy source wording where possible. New wording requires ai-generated provenance and source-only vocabulary; command-like captions must be verbatim. Restructured steps/relations use ai-inferred or ai-generated; any generated child requires ai-generated scene provenance. Never emit placeholders yourself.
 Limits from config.toml: """ + ', '.join(f'{key}={value}' for key, value in limits.items())

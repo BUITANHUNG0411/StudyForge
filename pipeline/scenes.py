@@ -46,7 +46,8 @@ def caption_errors(text: str, provenance: str, sources: tuple[str, ...]) -> list
     return []
 
 
-def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurrence: int = 0) -> list[str]:
+def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurrence: int = 0,
+             profile: dict | None = None) -> list[str]:
     """Return rejection reasons; callers drop failures, never repair scene meaning."""
     if contracts.errors(scene, 'scene.v1.schema.json'):
         return ['scene schema rejected']
@@ -63,12 +64,18 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
     if len(scene['steps']) > limits['max_steps_per_scene']:
         return ['steps per scene limit exceeded']
     sources = tuple(normalized(s) for s in source_texts.values())
+    profile_entities, profile_relations = contracts.profile_vocabulary(profile or {
+        'schema_version': 1, 'profile': 'generic', 'entity_kinds': {}, 'relation_kinds': {}})
     entities, relations, ids = {}, {}, set()
     errors = caption_errors(scene['caption'], scene['provenance'], sources)
     if len(scene['caption']) > limits['max_caption_length']:
         errors.append('caption length limit exceeded')
-    for collection, target in ((scene['entities'], entities), (scene['relations'], relations)):
+    for collection, target, allowed in (
+            (scene['entities'], entities, contracts.CORE_ENTITY_KINDS | set(profile_entities)),
+            (scene['relations'], relations, contracts.CORE_RELATION_KINDS | set(profile_relations))):
         for item in collection:
+            if item['kind'] not in allowed:
+                errors.append('kind is not available to the selected profile')
             if item['id'] in ids:
                 errors.append('duplicate declared ID')
             ids.add(item['id'])

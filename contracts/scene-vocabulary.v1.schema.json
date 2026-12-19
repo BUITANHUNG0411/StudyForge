@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studyforge.local/contracts/scene-vocabulary.v1.schema.json",
+  "$defs": {
+    "core_entity": {
+      "enum": [
+        "item",
+        "container",
+        "actor",
+        "data",
+        "location",
+        "event"
+      ]
+    },
+    "core_relation": {
+      "enum": [
+        "produces",
+        "transforms",
+        "contains",
+        "flows_to",
+        "uses",
+        "depends_on",
+        "configures"
+      ]
+    },
+    "profile_vocabulary": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "profile": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entity_kinds": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/core_entity"
+          }
+        },
+        "relation_kinds": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/core_relation"
+          }
+        }
+      },
+      "required": [
+        "schema_version",
+        "profile",
+        "entity_kinds",
+        "relation_kinds"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

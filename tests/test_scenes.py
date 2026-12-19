@@ -15,7 +15,8 @@ class SceneValidation(unittest.TestCase):
         self.limits = stages.effective_config({})['scene']
 
     def errors(self, scene=None, limits=None):
-        return scenes.validate(scene or self.scene, {'lesson.md': SOURCE}, limits or self.limits)
+        return scenes.validate(scene or self.scene, {'lesson.md': SOURCE}, limits or self.limits,
+                               profile=stages.load_scene_profile('coding'))
 
     def gate(self, scene, cfg=None):
         doc = {'schema_version': 2, 'blocks': [{'id': 'b', 'type': 'theory', 'text': SOURCE, 'provenance': 'source'}], 'scenes': [scene]}
@@ -26,8 +27,13 @@ class SceneValidation(unittest.TestCase):
 
     def test_all_vocabulary_and_actions_have_fixture_coverage(self):
         self.assertEqual(self.errors(), [])
-        self.assertEqual({e['kind'] for e in self.scene['entities']}, contracts.enum('entity', 'kind', scene=True))
-        self.assertEqual({r['kind'] for r in self.scene['relations']}, contracts.enum('relation', 'kind', scene=True))
+        entity_profile, relation_profile = contracts.profile_vocabulary(stages.load_scene_profile('coding'))
+        entity_kinds = {e['kind'] for e in self.scene['entities']}
+        relation_kinds = {r['kind'] for r in self.scene['relations']}
+        self.assertLessEqual(entity_kinds, contracts.CORE_ENTITY_KINDS | set(entity_profile))
+        self.assertLessEqual(relation_kinds, contracts.CORE_RELATION_KINDS | set(relation_profile))
+        self.assertLessEqual(set(entity_profile), entity_kinds)
+        self.assertLessEqual(set(relation_profile), relation_kinds)
         self.assertEqual({a['action'] for s in self.scene['steps'] for a in s['actions']}, contracts.enum('action', 'action', scene=True))
         out, warnings = self.gate(self.scene)
         self.assertEqual(warnings, [])
@@ -108,10 +114,13 @@ class SceneValidation(unittest.TestCase):
                 out, warnings = self.gate(self.scene, {'scene': {key: boundary - 1}})
                 self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
                 self.assertTrue(warnings)
+        profile = stages.load_scene_profile('coding')
         self.assertEqual(scenes.validate(self.scene, {'lesson.md': SOURCE}, self.limits,
-                                        occurrence=self.limits['max_scenes_per_lesson'] - 1), [])
+                                        occurrence=self.limits['max_scenes_per_lesson'] - 1,
+                                        profile=profile), [])
         self.assertTrue(scenes.validate(self.scene, {'lesson.md': SOURCE}, self.limits,
-                                       occurrence=self.limits['max_scenes_per_lesson']))
+                                       occurrence=self.limits['max_scenes_per_lesson'],
+                                       profile=profile))
 
     def test_scene_count_degrades_excess_and_noncanonical_placeholders(self):
         second = copy.deepcopy(self.scene); second['id'] = 'second'
@@ -141,11 +150,45 @@ class SceneValidation(unittest.TestCase):
         self.assertTrue(scenes.appears('0x04', ('0x04, then',)))
         self.assertTrue(scenes.appears('Đèn', (scenes.normalized('Đe\u0300n'),)))
 
-    def test_prompt_v11_contract_is_compact_and_deterministic(self):
+    def test_core_only_nonembedded_topics_and_profile_parent_validation(self):
+        core_scene = copy.deepcopy(self.scene)
+        core_scene['entities'] = [dict(e, kind='item') for e in core_scene['entities']]
+        core_scene['relations'] = [dict(r, kind='uses') for r in core_scene['relations']]
+        for topic, entity_labels, relation_kind in (
+                ('Git branching', ['branch A', 'branch B', 'commit'], 'flows_to'),
+                ('simple mathematics', ['x', '2', 'equation'], 'contains')):
+            with self.subTest(topic=topic):
+                example = copy.deepcopy(core_scene)
+                example['entities'] = [{'id': f'e{i}', 'kind': kind, 'label': label, 'provenance': 'source'}
+                                       for i, (kind, label) in enumerate(zip(
+                                           ['container', 'container', 'item'] if topic == 'Git branching'
+                                           else ['data', 'data', 'container'], entity_labels))]
+                example['relations'] = [{'id': 'r', 'kind': relation_kind, 'from': 'e0', 'to': 'e1', 'provenance': 'ai-inferred'}]
+                self.assertEqual(contracts.errors(example, 'scene.v1.schema.json'), [])
+        profile = stages.load_scene_profile('coding')
+        self.assertEqual(contracts.profile_vocabulary(profile)[0]['register'], 'data')
+        self.assertEqual(stages.PROMPT_VERSION, '12')
+        prompt = contracts.scene_prompt(self.limits, profile)
+        self.assertTrue(all(k in prompt for k in contracts.CORE_ENTITY_KINDS | contracts.CORE_RELATION_KINDS))
+        self.assertIn('file:item', prompt)
+        self.assertNotIn('gene:', prompt)
+        invalid = copy.deepcopy(profile); invalid['entity_kinds']['register'] = 'bogus'
+        with self.assertRaises(ValueError):
+            contracts.profile_vocabulary(invalid)
+        invalid = copy.deepcopy(profile); invalid['entity_kinds']['item'] = 'data'
+        with self.assertRaises(ValueError):
+            contracts.profile_vocabulary(invalid)
+        register_scene = copy.deepcopy(self.scene)
+        self.assertEqual(self.errors(register_scene), [])
+        self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile={
+            'schema_version': 1, 'profile': 'generic', 'entity_kinds': {}, 'relation_kinds': {}}))
+
+    def test_prompt_v12_contract_is_compact_and_deterministic(self):
+        self.assertEqual(stages.PROMPT_VERSION, '12')
         cfg = stages.effective_config({})
-        section = contracts.scene_prompt(cfg['scene'])
+        section = contracts.scene_prompt(cfg['scene'], stages.load_scene_profile('coding'))
         self.assertLess(len(section), 3500)
-        for kind in contracts.enum('entity', 'kind', scene=True) | contracts.enum('relation', 'kind', scene=True):
+        for kind in contracts.CORE_ENTITY_KINDS | set(contracts.profile_vocabulary(stages.load_scene_profile('coding'))[0]) | contracts.CORE_RELATION_KINDS | set(contracts.profile_vocabulary(stages.load_scene_profile('coding'))[1]):
             self.assertIn(kind, section)
         prompt = stages.master_prompt('core', 'profile', cfg)
         self.assertEqual(prompt.count(section), 1)

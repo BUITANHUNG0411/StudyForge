@@ -1,4 +1,5 @@
 """Stage 1 (deterministic prompt assembly), leak check, Stage 2 (summarizer), review gate."""
+import json
 import re
 from pathlib import Path
 from backends import opencode as backend
@@ -8,9 +9,9 @@ from pipeline.headings import source_outline
 ROOT_DOCS = None  # set by run.py
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "11"
+PROMPT_VERSION = "12"
 # Fixed layers composed by master_prompt(), reported in pipeline step events.
-PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile:coding", "contract")
+PROMPT_LAYERS = ("teaching", "editorial", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding")
 
 # Layer 0 framing. Instructions only; carries no lesson content. The teaching
 # objective, the untrusted-data rule, and the anti-fabrication rule live here; the
@@ -95,9 +96,10 @@ def editorial_guidance():
   by the block it introduces. Preserve links and every source URL."""
 
 
-def master_prompt(universal, profile, cfg=None):
+def master_prompt(universal, profile, cfg=None, scene_profile=None):
     """Deterministic master prompt: framing + editorial guidance + core rules + profile + contract, once each."""
     cfg = effective_config(cfg or {})
+    scene_profile = scene_profile or load_scene_profile('coding')
     return f"""{TEACHING_PREAMBLE}
 === EDITORIAL GUIDANCE ===
 {editorial_guidance()}
@@ -107,7 +109,12 @@ def master_prompt(universal, profile, cfg=None):
 {profile}
 === OUTPUT CONTRACT ===
 {schema.SCHEMA_TEXT}
-{contracts.scene_prompt(cfg["scene"])}"""
+{contracts.scene_prompt(cfg["scene"], scene_profile)}"""
+
+
+def load_scene_profile(name):
+    path = Path(__file__).resolve().parents[1] / 'profiles' / f'{name}.scenes.v1.json'
+    return json.loads(path.read_text(encoding='utf-8'))
 
 _SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|(?i:bearer)\s+[A-Za-z0-9._-]{8,}|(?i:(?:token|api[_-]?key|secret|password)\s*[=:]\s*)\S+)")
 
@@ -145,7 +152,8 @@ def stage1(md_text, lesson_dir, source_texts, cfg, docs, log):
     """Deterministic, versioned prompt assembly. No AI call and no planner: the
     master prompt is composed in code from fixed layers (framing, core rules,
     subject profile, output contract), each included exactly once."""
-    master = master_prompt(docs["universal"], docs["profile"], cfg)
+    scene_profile = docs.get("scene_vocabulary") or load_scene_profile("coding")
+    master = master_prompt(docs["universal"], docs["profile"], cfg, scene_profile)
     # Assert, don't trust: the assembled prompt must carry no lesson content.
     leak_check(master, source_texts, cfg["flow"]["leak_ngram_words"])
     model = cfg.get("backend", {}).get("model")
@@ -237,7 +245,8 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
         if "scenes" in document:
             clean_scenes, scene_warnings = visuals.degrade_scenes(
                 document["scenes"], blocks, md_text,
-                validate=lambda scene, index: scenes.validate(scene, source_texts, effective_cfg["scene"], occurrence=index))
+                validate=lambda scene, index: scenes.validate(scene, source_texts, effective_cfg["scene"], occurrence=index,
+                                                              profile=load_scene_profile("coding")))
             document = dict(document, scenes=clean_scenes)
             warnings += scene_warnings
         language_warnings = []

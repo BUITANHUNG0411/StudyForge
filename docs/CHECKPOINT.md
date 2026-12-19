@@ -4,7 +4,7 @@
 
 - Headless backend writes version 2 `blocks.json`; version 1 remains readable.
 - Versioned block/scene schemas and fixed vocabulary live in `contracts/`.
-- Prompt v11 requests optional source-grounded semantic scenes. Universal content rules are unchanged.
+- Prompt v12 requests optional source-grounded semantic scenes. Universal content rules are unchanged.
 - Invalid visuals become captioned placeholders; missing source ancestors are restored with stable IDs and warnings, in generation and saved-response revalidation.
 - No API, viewer, drawing/layout or shell implementation in this task.
 
@@ -19,5 +19,5 @@
 ## Next task / open blockers
 
 - No remaining contract implementation blocker.
-- Live prompt-v11 teaching quality and provider billing acceptance remain unverified. One startup generation run is proposed for explicit user approval; none has been run.
+- Live prompt-v12 teaching quality and provider billing acceptance remain unverified. One startup generation run is proposed for explicit user approval; none has been run.
 - WebKitGTK spike and viewer work remain separate tasks.

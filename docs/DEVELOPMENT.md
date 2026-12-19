@@ -89,7 +89,7 @@ It preserves terminal output states, filters invalid summaries, restores
 whitespace-only code drift from the source, appends missing source references
 and records advisory warnings. Contracts in `contracts/` derive structural validation;
 scene checks enforce source-exact values, references, provenance and lifecycle. Input loading retains unsafe-SVG rejection.
-Prompt v11 permits embedded images, captioned reference placeholders and optional source-grounded semantic scenes.
+Prompt v12 permits embedded images, captioned reference placeholders and optional source-grounded semantic scenes.
 Saved legacy diagrams normalize to reference placeholders with warnings through
 the shared validation gate; raw schema validation accepts only current kinds.
 

@@ -25,17 +25,8 @@
           ]
         },
         "kind": {
-          "enum": [
-            "file",
-            "tool",
-            "process",
-            "memory_region",
-            "register",
-            "device",
-            "signal",
-            "section",
-            "symbol"
-          ]
+          "type": "string",
+          "minLength": 1
         },
         "label": {
           "type": "string",
@@ -69,17 +60,8 @@
           ]
         },
         "kind": {
-          "enum": [
-            "produces",
-            "reads",
-            "writes",
-            "contains",
-            "flows_to",
-            "configures",
-            "invokes",
-            "copies_to",
-            "maps_to"
-          ]
+          "type": "string",
+          "minLength": 1
         },
         "from": {
           "type": "string",

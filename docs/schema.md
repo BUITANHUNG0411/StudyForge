@@ -19,7 +19,7 @@ Visual degradation now runs before final document validation. Invalid diagrams
 and scenes become captioned placeholders with logged warnings, including visual
 security failures. Input/process security failures remain fatal. Source-aware scene checks run through the same gate;
 there is no viewer or TypeScript consumer yet. Future types must be generated
-from these schemas. Prompt v11 describes the versioned envelope and compact scene contract.
+from these schemas. Prompt v12 describes the versioned envelope and compact core-plus-profile scene vocabulary.
 
 ## Block
 
@@ -92,7 +92,7 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
-## Strict JSON envelope (prompt v11)
+## Strict JSON envelope (prompt v12)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,
@@ -177,3 +177,5 @@ coordinates, sizes, colours, styles and markup payloads—are rejected.
 These mechanical checks establish traceability and consistent state transitions;
 they cannot prove that every inferred relationship is a faithful interpretation.
 Live teaching-quality review remains separate from offline contract acceptance.
+
+Scene core and profile vocabularies use the versioned contracts in `contracts/scene-vocabulary.v1.schema.json`; the coding profile parent map is `profiles/coding.scenes.v1.json`. See `docs/scene-vocabulary.md`.

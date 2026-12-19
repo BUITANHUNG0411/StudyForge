@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "profile": "coding",
+  "entity_kinds": {
+    "file": "item",
+    "tool": "actor",
+    "process": "event",
+    "memory_region": "location",
+    "register": "data",
+    "device": "item",
+    "signal": "data",
+    "section": "container",
+    "symbol": "data"
+  },
+  "relation_kinds": {
+    "reads": "uses",
+    "writes": "transforms",
+    "invokes": "depends_on",
+    "copies_to": "transforms",
+    "maps_to": "depends_on"
+  }
+}
