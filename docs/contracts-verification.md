@@ -127,6 +127,44 @@ compilation, 87 focused tests, 117 full tests, explicit-profile/no-fallback
 grep checks, mapping and v13 checks, fake-second-profile enforcement, and
 zero-request revalidation. No live provider request or push was performed.
 
+### Prompt v14 scene triggers, summaries and captions (`326cb83`)
+
+Baseline on `932cfe2` was 117 passing offline tests. Compilation and the
+focused modules (`test_scenes`, `test_validation`, `test_visuals`,
+`test_contracts`, `test_backend`, `test_events`, `test_replay`,
+`test_profiles`, `test_revalidate`, `test_headings`) passed 102 tests; the full
+offline suite then passed 121 tests (`Ran 121 tests ... OK`). Prompt version is
+14. Measured master prompt with the real universal rules and coding profile:
+v13 was 23,782 characters (~5,946 estimated tokens at ceil(chars/4)) with a
+2,319-character scene section; v14 is 26,318 characters (~6,580 estimated
+tokens) with a 3,420-character scene section.
+
+Prompt v14 adds the positive scene trigger (clearly described ordered
+processes/structures with at least three steps and named participants MUST get
+a scene; emit no scene when unclear), a short core-kind Git branch-and-merge
+worked example checked against the leak test, scene-over-reference-diagram
+precedence, config-derived chapter-summary thresholds (`[flow].summary_min_source_words`
+and two subsections) with own-words synthesis, and caption provenance (only an
+exact source sentence is `source`; restatement/combination prose is `ai-inferred`;
+new wording is `ai-generated`). Static summary/diagram instructions in
+`CLAUDE.md`, `profiles/coding.md` and `contracts/blocks.v2.schema.json` were
+aligned. The validator now rejects a source-provenance diagram caption that is
+not an exact source sentence and allows `ai-inferred` source-traceable scene
+caption restatements; the historical vi-gpio fixture's non-exact source caption
+consequently degrades to a placeholder, with its assertions tightened rather
+than loosened. No fixture files were changed.
+
+Cost reporting was checked against the two prior live runs: OpenCode's
+`step_finish`/session metadata explicitly reported numeric `cost: 0` for this
+model, so `0.0` is a CLI-reported zero, not an adapter default. Missing cost
+already stays `None`/`cost_reported: false`; a recorded-response regression test
+now verifies adapter parsing and run aggregation for a response without cost.
+A fresh independent review returned PASS on exact commit
+`326cb83a856d82334023b6dd6c516a66f834c803`, independently reproducing
+compilation, 102 focused tests, 121 full tests, prompt trigger/example/leak
+checks, config-override summary thresholds, caption provenance behavior, and
+unknown-cost handling. No live provider request or push was performed.
+
 ## Remaining acceptance
 
 Offline checks verify deterministic contracts, source matching and failure
