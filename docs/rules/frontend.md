@@ -25,6 +25,8 @@ Rules for the React viewer in `ui/` and its Tauri shell. Target platform: Linux 
 
 ## Performance
 
+The reference machine is the maintainer's ThinkPad X13 Gen 6 running Fedora with KDE Plasma (Wayland). Measure performance budgets and the WebKitGTK spike on this machine.
+
 WebKitGTK is slower than Chromium, so design for it:
 
 - Animate only `transform` and `opacity`. Avoid animating filters, blur, large shadows, `width`/`height` or layout properties.

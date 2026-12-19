@@ -37,13 +37,6 @@
 
 ## Doc consistency
 
-- Visual failure policy is not fully implemented. `CLAUDE.md` and
-  `docs/rules/scene.md` require invalid visuals to degrade without failing the
-  lesson. `schema.normalize_lesson_blocks` only converts legacy diagrams to
-  reference placeholders; `schema.validate` still rejects invalid diagram
-  fields, provenance and asset paths, and scenes are not implemented. Resolve
-  this in a separately scoped functional task, preserving input/process security
-  failures and mandatory checks on the remaining block list.
 - Heading restoration is not implemented in either new runs or revalidation:
   both use `stages.validate_response`, which checks titles/order without adding
   missing parents. CLAUDE.md now describes this behavior; its unchanged universal
