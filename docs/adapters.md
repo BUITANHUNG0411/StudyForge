@@ -51,20 +51,26 @@ non-interactive request via `claude -p/--print` with `--output-format json` or
 tool-free, shell-free invocation is possible, for example:
 
 ```sh
-claude --bare --strict-mcp-config --tools "" --disallowedTools "mcp__*" \
-  --permission-prompts none --no-session-persistence -p \
-  --output-format json --model <model>
+claude --safe-mode --strict-mcp-config --disable-slash-commands --tools "" \
+  --disallowedTools "mcp__*" --permission-prompts none \
+  --no-session-persistence -p --output-format json --model <model>
 ```
 
 Evidence and required combinations:
 
 - `--tools ""` disables all built-in tools (including Bash); it does not affect
   MCP tools. `--disallowedTools "mcp__*"` denies every MCP tool, and
-  `--strict-mcp-config` ignores MCP servers configured in files/plugins. The
-  `--bare` docs explicitly warn that without it `claude -p` loads project hooks
-  and `.mcp.json` servers; bare mode skips hooks from settings/installed
-  plugins, skills, custom commands, subagents, MCP auto-discovery, auto memory,
-  `CLAUDE.md`, and background tasks.
+  `--strict-mcp-config` ignores MCP servers configured elsewhere (we pass no
+  `--mcp-config`). `--safe-mode` disables user/project customizations
+  (CLAUDE.md, skills, installed plugins, hooks, MCP servers, custom commands
+  and agents, output styles, workflows and more); `--disable-slash-commands`
+  also disables all skills and commands.
+- Installed `--bare` help is narrower than its name suggests: it skips hooks
+  from settings/installed plugins, LSP, plugin sync, attribution, auto-memory,
+  background prefetches, keychain reads and CLAUDE.md auto-discovery, and sets
+  `ANTHROPIC_API_KEY`/`apiKeyHelper` auth (no OAuth/keychain), but skills still
+  resolve via `/skill-name`, so it must not be relied on alone to remove skills,
+  commands, agents or MCP servers.
 - `claude auth status` reports login state as JSON (exit 0 when logged in, 1
   when not) without exposing credential values in StudyForge logs.
 - No model-listing command appears in the installed help, so
@@ -74,23 +80,25 @@ Evidence and required combinations:
 
 Limits to record before adding an adapter:
 
-- Bare mode does **not** use an existing claude.ai/Console OAuth login; it
-  requires `ANTHROPIC_API_KEY` or an `apiKeyHelper` supplied through
-  `--settings` (or Anthropic third-party provider credentials). Using a saved
-  subscription login would require leaving bare mode, where the extra
-  discovery/hook surface has to be suppressed separately.
-- Organization-managed hooks/plugins cannot be disabled from the CLI; only
-  managed settings can turn off managed hooks (`disableAllHooks`).
+- Admin-managed policy settings and hooks of managed plugins still apply under
+  `--safe-mode`; only managed settings can disable managed hooks
+  (`disableAllHooks`). The CLI cannot remove those from the user side.
+- `--bare` is not a substitute for `--safe-mode`/`--disable-slash-commands`:
+  it requires `ANTHROPIC_API_KEY` or an `apiKeyHelper` (or Anthropic
+  third-party provider credentials) instead of a saved claude.ai/Console OAuth
+  login and still resolves skills via `/skill-name`.
 - The CLI has its own internal API retry behavior, which must be documented as
   a limit when accounting for one user-visible generation request.
 
 ### Codex CLI — not supported
 
-Installed `codex exec --help` and official non-interactive/config docs confirm a
-single non-interactive request (`codex exec`, `-m/--model`, `--json`,
-`--ephemeral`, `--ignore-user-config`, `--ignore-rules`, `--skip-git-repo-check`,
-`-s/--sandbox`, `-a/--ask-for-approval never`). However there is no documented
-way to guarantee a tool-free, shell-free session:
+Installed `codex exec --help`, top-level `codex --help` and official
+non-interactive/config docs confirm a single non-interactive request
+(`codex exec`, `-m/--model`, `--json`, `--ephemeral`, `--ignore-user-config`,
+`--ignore-rules`, `--skip-git-repo-check`, `-s/--sandbox`; approval policy
+`-a/--ask-for-approval never` is a top-level `codex` option, not an `exec`
+option). However there is no documented way to guarantee a tool-free,
+shell-free session:
 
 - `--sandbox read-only` only restricts the filesystem/network policy for
   model-generated shell commands; the shell remains available and executes

@@ -91,7 +91,7 @@ exit 1
         self.assertFalse(status["installed"])
         self.assertIsNone(status["version"])
         self.assertIsNone(status["executable"])
-        self.assertFalse(status["logged_in"])
+        self.assertIsNone(status["logged_in"])
 
     def test_version_failure_is_reported_without_raising(self):
         with tempfile.TemporaryDirectory() as directory:

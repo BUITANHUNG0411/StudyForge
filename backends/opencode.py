@@ -131,12 +131,13 @@ def detect():
         status["version"] = version
         if error:
             status["error"] = error
-    try:
-        status["logged_in"] = logged_in()
-    except subprocess.TimeoutExpired:
-        status["error"] = "check timed out"
-    except OSError:
-        status["logged_in"] = None
+    if executable:
+        try:
+            status["logged_in"] = logged_in()
+        except subprocess.TimeoutExpired:
+            status["error"] = "check timed out"
+        except OSError:
+            status["logged_in"] = None
     return status
 
 
