@@ -276,7 +276,7 @@ function summarize(runs) {
     runs: runs.length,
     medianFrameMs: middle(medians),
     p95FrameMs: middle(p95s),
-    droppedFrames: middle(dropped),
+    droppedFramesByNominalIdle: middle(dropped),
     framesAbove25_5Ms: middle(aboveSpike),
     frameCount: middle(frameCounts),
     maxFrameMs: middle(maxFrames),

@@ -79,6 +79,10 @@ function properCrossing(
   return crossProduct(a, b, c) * crossProduct(a, b, d) < -1e-6 && crossProduct(c, d, a) * crossProduct(c, d, b) < -1e-6;
 }
 
+function strictlyInsidePolygon(point: { x: number; y: number }, polygon: readonly { x: number; y: number }[]): boolean {
+  return pointInPolygon(point, polygon) && distanceToPolygonBoundary(point, polygon) > 1e-4;
+}
+
 function assertRecordedGeometry(sceneCase: (typeof recordedSceneCases)[number]) {
   const layout: SceneLayout = layoutScene(sceneCase.scene);
   expect(layout).toEqual(layoutScene(sceneCase.scene));
@@ -106,6 +110,15 @@ function assertRecordedGeometry(sceneCase: (typeof recordedSceneCases)[number]) 
           `${sceneCase.key} ${edge.relation.id} crosses ${node.entity.id}`,
         ).toBe(false);
       }
+      for (const fraction of [0.2, 0.4, 0.6, 0.8]) {
+        const sample = { x: p.x + (q.x - p.x) * fraction, y: p.y + (q.y - p.y) * fraction };
+        for (const node of layout.nodes) {
+          expect(
+            strictlyInsidePolygon(sample, node.shape) || strictlyInsidePolygon(sample, node.topShape),
+            `${sceneCase.key} ${edge.relation.id} hidden under ${node.entity.id}`,
+          ).toBe(false);
+        }
+      }
     }
     const direction = edge.style.arrowhead === "none" ? null : edge.style.direction;
     if (direction === "forward" || direction === "both") expect(edge.endArrow).not.toBeNull();
@@ -125,12 +138,47 @@ function assertRecordedGeometry(sceneCase: (typeof recordedSceneCases)[number]) 
       expect(Math.hypot(tip.x - endpoint.x, tip.y - endpoint.y)).toBeLessThan(1e-6);
       expect(distanceToPolyline(tip, edge.points)).toBeLessThan(1e-3);
       const node = layout.byId[nodeId];
-      expect(distanceToPolygonBoundary(tip, node.shape), `${sceneCase.key} ${edge.relation.id} arrow off shape`).toBeLessThan(1e-3);
+      const boundaryDistance = Math.min(
+        distanceToPolygonBoundary(tip, node.shape),
+        distanceToPolygonBoundary(tip, node.topShape),
+      );
+      expect(boundaryDistance, `${sceneCase.key} ${edge.relation.id} arrow off shape`).toBeLessThan(1e-3);
       const dx = endpoint.x - neighbour.x;
       const dy = endpoint.y - neighbour.y;
       const length = Math.hypot(dx, dy) || 1;
       expect(geometry.dirX).toBeCloseTo(dx / length, 5);
       expect(geometry.dirY).toBeCloseTo(dy / length, 5);
+      const arrowLength = tokens.scene.layout.arrowLength;
+      const arrowHalf = tokens.scene.layout.arrowHalfWidth;
+      const perpX = -geometry.dirY;
+      const perpY = geometry.dirX;
+      let arrowSamples = 0;
+      let coveredSamples = 0;
+      for (const fraction of [0.25, 0.5, 0.75, 1]) {
+        const distance = arrowLength * fraction;
+        for (const offset of [-arrowHalf, 0, arrowHalf]) {
+          const sample = {
+            x: tip.x - geometry.dirX * distance + perpX * offset,
+            y: tip.y - geometry.dirY * distance + perpY * offset,
+          };
+          arrowSamples += 1;
+          const covered = layout.nodes.some(
+            (anyNode) =>
+              strictlyInsidePolygon(sample, anyNode.shape) || strictlyInsidePolygon(sample, anyNode.topShape),
+          );
+          if (offset === 0) {
+            expect(
+              covered,
+              `${sceneCase.key} ${edge.relation.id} arrowhead centreline hidden by a tile`,
+            ).toBe(false);
+          }
+          if (covered) coveredSamples += 1;
+        }
+      }
+      expect(
+        coveredSamples,
+        `${sceneCase.key} ${edge.relation.id} arrowhead mostly covered by tiles`,
+      ).toBeLessThanOrEqual(arrowSamples * 0.25);
     };
     checkArrow(edge.startArrow, 0, 1, edge.fromId);
     checkArrow(edge.endArrow, edge.points.length - 1, edge.points.length - 2, edge.toId);

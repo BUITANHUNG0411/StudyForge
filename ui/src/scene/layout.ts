@@ -56,6 +56,7 @@ export interface PlacedNode {
   lines: string[];
   footprint: Point[];
   shape: Point[];
+  topShape: Point[];
 }
 
 export interface PlacedEdge {
@@ -200,6 +201,14 @@ function nodeObstacleBoxFlat(center: Point, coreKind: EntityCoreKind): Rect {
 
 function shapeFlatPolygonForKind(coreKind: EntityCoreKind): Point[] {
   return shapeFlatPoints(coreKind).outer;
+}
+
+function shapeSilhouettePolygonsFlat(coreKind: EntityCoreKind, center: Point): Point[][] {
+  const outer = shapeFlatPoints(coreKind).outer;
+  return [
+    translatePoints(outer, center.x, center.y),
+    translatePoints(outer, center.x - L.tileHeight, center.y - L.tileHeight),
+  ];
 }
 
 function uniqueSorted(values: number[]): number[] {
@@ -445,36 +454,93 @@ function routeFlatEdge(
   return simplifyFlatPoints(gridPoints);
 }
 
-function trimFlatToShapes(points: Point[], sourcePolygon: Point[], targetPolygon: Point[]): Point[] {
-  if (points.length < 2) return points;
-  let startIndex = -1;
+function pointInUnionPolygons(point: Point, polygons: readonly Point[][]): boolean {
+  return polygons.some((polygon) => pointInPolygon(point, polygon));
+}
+
+function segmentPolygonIntervals(a: Point, b: Point, polygon: readonly Point[]): Array<[number, number]> {
+  const ts: number[] = [0, 1];
+  for (let index = 0; index < polygon.length; index += 1) {
+    const c = polygon[index];
+    const d = polygon[(index + 1) % polygon.length];
+    const hit = properIntersection(a, b, c, d);
+    if (hit && hit.t > 1e-9 && hit.t < 1 - 1e-9) ts.push(hit.t);
+  }
+  ts.sort((x, y) => x - y);
+  const unique: number[] = [];
+  for (const value of ts) {
+    if (unique.length === 0 || Math.abs(unique[unique.length - 1] - value) > 1e-7) unique.push(value);
+  }
+  const intervals: Array<[number, number]> = [];
+  for (let index = 0; index < unique.length - 1; index += 1) {
+    const start = unique[index];
+    const end = unique[index + 1];
+    if (end - start < 1e-9) continue;
+    const middle = { x: a.x + (b.x - a.x) * ((start + end) / 2), y: a.y + (b.y - a.y) * ((start + end) / 2) };
+    if (pointInPolygon(middle, polygon)) intervals.push([start, end]);
+  }
+  return intervals;
+}
+
+function mergeIntervals(intervals: Array<[number, number]>): Array<[number, number]> {
+  const sorted = [...intervals].sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const interval of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && interval[0] <= last[1] + 1e-7) last[1] = Math.max(last[1], interval[1]);
+    else merged.push([interval[0], interval[1]]);
+  }
+  return merged;
+}
+
+function unionExitOnPolyline(
+  points: readonly Point[],
+  polygons: readonly Point[][],
+): { point: Point; segmentIndex: number; t: number } | null {
+  if (points.length < 2) return null;
   for (let index = 0; index < points.length - 1; index += 1) {
-    if (pointInPolygon(points[index], sourcePolygon) && !pointInPolygon(points[index + 1], sourcePolygon)) {
-      startIndex = index;
-      break;
+    const a = points[index];
+    const b = points[index + 1];
+    if (!pointInUnionPolygons(a, polygons)) return { point: a, segmentIndex: index, t: 0 };
+    const intervals = mergeIntervals(polygons.flatMap((polygon) => segmentPolygonIntervals(a, b, polygon)));
+    const cover = intervals.find((interval) => interval[0] <= 1e-7);
+    if (!cover) return { point: a, segmentIndex: index, t: 0 };
+    if (cover[1] < 1 - 1e-7) {
+      const t = cover[1];
+      return { point: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, segmentIndex: index, t };
     }
   }
-  let endIndex = -1;
-  for (let index = points.length - 2; index >= 0; index -= 1) {
-    if (!pointInPolygon(points[index], targetPolygon) && pointInPolygon(points[index + 1], targetPolygon)) {
-      endIndex = index;
-      break;
-    }
-  }
-  if (startIndex < 0 || endIndex < 0) return points;
-  const startExit = segmentPolygonExit(points[startIndex], points[startIndex + 1], sourcePolygon);
-  const endEntry = segmentPolygonExit(points[endIndex + 1], points[endIndex], targetPolygon);
-  const visible: Point[] = [startExit];
-  for (let index = startIndex + 1; index <= endIndex; index += 1) {
+  return null;
+}
+
+function trimFlatToSilhouettes(
+  points: Point[],
+  sourcePolygons: readonly Point[][],
+  targetPolygons: readonly Point[][],
+): Point[] {
+  if (points.length < 2) return points;
+  const sourceExit = unionExitOnPolyline(points, sourcePolygons);
+  const reversed = [...points].reverse();
+  const targetExit = unionExitOnPolyline(reversed, targetPolygons);
+  if (!sourceExit || !targetExit) return points;
+  const entry = targetExit.point;
+  const entrySegmentIndex = points.length - 2 - targetExit.segmentIndex;
+  const visible: Point[] = [sourceExit.point];
+  for (let index = sourceExit.segmentIndex + 1; index <= entrySegmentIndex; index += 1) {
     const point = points[index];
-    if (!pointInPolygon(point, sourcePolygon) && !pointInPolygon(point, targetPolygon)) {
-      const last = visible[visible.length - 1];
-      if (Math.hypot(point.x - last.x, point.y - last.y) > 1e-6) visible.push(point);
-    }
+    if (pointInUnionPolygons(point, sourcePolygons) || pointInUnionPolygons(point, targetPolygons)) continue;
+    const last = visible[visible.length - 1];
+    if (Math.hypot(point.x - last.x, point.y - last.y) > 1e-6) visible.push(point);
   }
   const last = visible[visible.length - 1];
-  if (Math.hypot(endEntry.x - last.x, endEntry.y - last.y) > 1e-6) visible.push(endEntry);
-  return visible.length >= 2 ? simplifyFlatPoints(visible) : points;
+  if (Math.hypot(entry.x - last.x, entry.y - last.y) > 1e-6) visible.push(entry);
+  if (visible.length < 2) {
+    if (Math.hypot(entry.x - sourceExit.point.x, entry.y - sourceExit.point.y) > 1e-6) {
+      return [sourceExit.point, entry];
+    }
+    return points;
+  }
+  return simplifyFlatPoints(visible);
 }
 
 function roundedEdgePath(points: Point[]): string {
@@ -673,9 +739,9 @@ export function layoutScene(scene: SceneScene): SceneLayout {
     const coreKind = coreRelationKind(relation.kind);
     const style = tokens.scene.relationStyles[coreKind] as SceneRelationStyle;
     const rawFlatPoints = routeFlatEdge(grid, flatNodes, source, target, usedEdges, usedNodes, usedSegments);
-    const sourcePolygon = shapeFlatPolygon(source.coreKind, source.flat);
-    const targetPolygon = shapeFlatPolygon(target.coreKind, target.flat);
-    const visibleFlat = trimFlatToShapes(rawFlatPoints, sourcePolygon, targetPolygon);
+    const sourcePolygons = shapeSilhouettePolygonsFlat(source.coreKind, source.flat);
+    const targetPolygons = shapeSilhouettePolygonsFlat(target.coreKind, target.flat);
+    const visibleFlat = trimFlatToSilhouettes(rawFlatPoints, sourcePolygons, targetPolygons);
     flatRoutes.push({
       relation,
       index,
@@ -718,7 +784,7 @@ export function layoutScene(scene: SceneScene): SceneLayout {
     const screenCenter = project(node.flat);
     const shapeFlat = shapeFlatPolygon(node.coreKind, node.flat);
     const shape = shapeFlat.map(project);
-    const top = translatePoints(shape, 0, -L.tileHeight);
+    const topShape = translatePoints(shape, 0, -L.tileHeight);
     return {
       entity: node.entity,
       index: node.index,
@@ -729,8 +795,9 @@ export function layoutScene(scene: SceneScene): SceneLayout {
       x: screenCenter.x,
       y: screenCenter.y,
       lines: node.lines,
-      footprint: convexHull([...shape, ...top]),
+      footprint: convexHull([...shape, ...topShape]),
       shape,
+      topShape,
     };
   });
   const byId: Record<string, PlacedNode> = Object.fromEntries(nodes.map((node) => [node.entity.id, node]));

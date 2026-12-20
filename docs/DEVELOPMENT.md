@@ -118,9 +118,9 @@ npm run measure:tauri -- /tmp/scene-tauri.json   # frame pacing while stepping a
   and long spans wrapped only at safe points, local syntax highlighting, block
   views, authenticated diagram assets and captioned placeholders for rejected
   scenes); `ui/src/scene/` holds the isometric scene viewer (pure flat-grid
-  layout/routing/projection/clipping in `layout.ts`/`shapes.ts`, token shapes
-  in `EntityShape.tsx`, interactive `SceneViewer.tsx`, generated profile-kind
-  parent maps in `src/generated/vocabulary.ts`);
+  layout/routing/projection/silhouette-aware clipping in `layout.ts`/`shapes.ts`,
+  token shapes in `EntityShape.tsx`, interactive `SceneViewer.tsx`, generated
+  profile-kind parent maps in `src/generated/vocabulary.ts`);
   `ui/src/components/ui/` holds the shadcn/ui primitives. Bundled Noto Sans and
   Noto Sans Mono fonts (SIL OFL, license beside them) render Vietnamese.
 - **Types:** `scripts/generate-types.mjs` generates
@@ -277,9 +277,9 @@ Measured on this ThinkPad X13 Gen 6 (Fedora 45, KDE Plasma Wayland, WebKitGTK
 2.54.3) with the debug Tauri build (`npx tauri build --debug --no-bundle`) via
 `npm run measure:tauri`. Three fresh app launches opened the recorded vi-gpio
 lesson and stepped its 4-step scene forward/back over ~4.15 s per run (10 step
-transitions, 292–300 recorded rAF frames/run in the final pass). Results:
-**median frame interval 16 ms, p95 18 ms, max 19–22 ms, and 0 frames over
-25.5 ms in every run**.
+transitions, 293–294 recorded rAF frames/run in the final pass). Results:
+**median frame interval 16 ms, p95 18 ms, max 19–20 ms, and 0 frames over
+25.5 ms in every run** (earlier passes varied 291–302 frames and max 19–22 ms).
 The spike's Tauri measurement in `spikes/webkitgtk/REPORT.md` (release-style
 build, three scenes stepped end to end) reported median 17 ms, p95 17–18 ms,
 2–4 frames over 25.5 ms per 240–241 frames and max 35–45 ms, so the product
