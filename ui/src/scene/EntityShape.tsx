@@ -31,9 +31,6 @@ export function EntityShape({ coreKind, highlighted }: EntityShapeProps) {
             d={holePath}
             fill={kindColor(coreKind, "side")}
             fillOpacity={layout.innerFaceOpacity}
-            stroke={stroke}
-            strokeWidth={layout.shapeStrokeWidth}
-            strokeLinejoin="round"
           />
         </>
       ) : (

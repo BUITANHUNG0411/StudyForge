@@ -5,13 +5,16 @@ import {
   convexHull,
   distanceToPolyline,
   expandRect,
+  nearestPointOnPolyline,
   flatRoundedPolygonPoints,
   formatPoint,
   overlapArea,
   pointInPolygon,
   pointStrictlyInside,
+  polygonHorizontalSpan,
   polygonIntersectsRect,
   projectFlatPoint,
+  projectLocalPoints,
   properIntersection,
   rectCorners,
   segmentCrossesRect,
@@ -35,6 +38,7 @@ export interface LabelPlacement {
   width: number;
   height: number;
   lines: string[];
+  leader?: { x1: number; y1: number; x2: number; y2: number };
 }
 
 export interface ArrowGeometry {
@@ -71,6 +75,7 @@ export interface PlacedEdge {
   startArrow: ArrowGeometry | null;
   endArrow: ArrowGeometry | null;
   label: LabelPlacement | null;
+  labels: Record<string, LabelPlacement | null>;
 }
 
 export interface LayoutPlane {
@@ -95,6 +100,7 @@ export interface StepState {
   labels: Map<string, string>;
   values: Map<string, string | undefined>;
   relationLabels: Map<string, string>;
+  relationChanges: Set<string>;
 }
 
 interface FlatNode {
@@ -152,6 +158,103 @@ export function wrapLabel(text: string, maxChars: number = L.labelChars): string
     else low = middle + 1;
   }
   return greedyWrapWords(words, low);
+}
+
+function topFaceSpan(coreKind: EntityCoreKind, lineY: number): number {
+  const topFace = projectLocalPoints(shapeFlatPoints(coreKind).outer, -L.tileHeight);
+  return polygonHorizontalSpan(topFace, lineY);
+}
+
+function lineCenterY(index: number, count: number): number {
+  return -L.tileHeight + (index - (count - 1) / 2) * T.nodeLineHeight;
+}
+
+function linesFitNodeShape(lines: string[], coreKind: EntityCoreKind): boolean {
+  return lines.every((line, index) => {
+    const span = topFaceSpan(coreKind, lineCenterY(index, lines.length));
+    return line.length * M.nodeCharWidth <= span + 1e-6;
+  });
+}
+
+function distributeWords(words: string[], limits: number[]): { lines: string[]; truncated: boolean } {
+  const lines: string[] = [];
+  let current = "";
+  let lineIndex = 0;
+  let truncated = false;
+  const pushLine = () => {
+    lines.push(current);
+    current = "";
+    lineIndex += 1;
+  };
+  for (const word of words) {
+    if (lineIndex >= limits.length) {
+      truncated = true;
+      break;
+    }
+    let remaining = word;
+    while (remaining.length > 0) {
+      if (lineIndex >= limits.length) {
+        truncated = true;
+        break;
+      }
+      const limit = limits[lineIndex];
+      const room = limit - (current ? current.length + 1 : 0);
+      if (limit <= 0) {
+        truncated = true;
+        break;
+      }
+      if (remaining.length <= room) {
+        current = current ? `${current} ${remaining}` : remaining;
+        remaining = "";
+      } else if (!current) {
+        current = remaining.slice(0, room);
+        remaining = remaining.slice(room);
+        truncated = true;
+        pushLine();
+      } else {
+        pushLine();
+      }
+    }
+    if (truncated) break;
+  }
+  if (current && lines.length < limits.length) lines.push(current);
+  return { lines, truncated };
+}
+
+export function fitNodeLabel(text: string, coreKind: EntityCoreKind): string[] {
+  const normal = wrapLabel(text, L.labelChars);
+  const topFace = projectLocalPoints(shapeFlatPoints(coreKind).outer, -L.tileHeight);
+  const bounds = boundingBoxOfPoints(topFace);
+  const maxLines = Math.max(1, Math.floor((bounds.height - 2) / T.nodeLineHeight));
+  if (normal.length <= maxLines && linesFitNodeShape(normal, coreKind)) return normal;
+  const capacities = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      Math.max(0, Math.floor((topFaceSpan(coreKind, lineCenterY(index, count)) - 2) / M.nodeCharWidth)));
+  const words = String(text).trim().split(/\s+/).filter(Boolean);
+  let best: { lines: string[]; limits: number[]; shown: number } | null = null;
+  let bestBalanced: { lines: string[]; limits: number[]; shown: number } | null = null;
+  for (let count = maxLines; count >= 1; count -= 1) {
+    const limits = capacities(count);
+    const result = distributeWords(words, limits);
+    if (!result.truncated && result.lines.length <= count) return result.lines;
+    const shown = result.lines.reduce((sum, line) => sum + line.length, 0);
+    const candidate = { ...result, limits, shown };
+    if (!best || shown > best.shown) best = candidate;
+    const minimum = Math.min(...limits);
+    const maximum = Math.max(...limits);
+    if (maximum > 0 && minimum >= maximum * 0.5 && (!bestBalanced || shown > bestBalanced.shown)) {
+      bestBalanced = candidate;
+    }
+  }
+  if (bestBalanced) best = bestBalanced;
+  if (!best || best.lines.length === 0) return ["…"];
+  const lines = [...best.lines];
+  const lastIndex = lines.length - 1;
+  const limit = Math.max(1, best.limits[Math.min(lastIndex, best.limits.length - 1)]);
+  let last = lines[lastIndex].trimEnd();
+  if (last.length > limit - 1) last = last.slice(0, Math.max(0, limit - 1)).trimEnd();
+  lines[lastIndex] = `${last}…`;
+  return lines;
 }
 
 function entityOrderByLayer(scene: SceneScene): Array<{ entity: SceneEntity; layer: number; row: number; rowCount: number }> {
@@ -247,8 +350,19 @@ function buildFlatRoutingGrid(planeBounds: Rect, nodes: FlatNode[]): RoutingGrid
       if (value >= minY - 1e-6 && value <= maxY + 1e-6) ys.push(value);
     }
   }
-  const uniqueXs = uniqueSorted(xs);
-  const uniqueYs = uniqueSorted(ys);
+  const withMid = (values: number[]): number[] => {
+    const sorted = uniqueSorted(values);
+    const result: number[] = [];
+    for (let index = 0; index < sorted.length; index += 1) {
+      result.push(sorted[index]);
+      if (index + 1 < sorted.length && sorted[index + 1] - sorted[index] > 12) {
+        result.push((sorted[index] + sorted[index + 1]) / 2);
+      }
+    }
+    return result;
+  };
+  const uniqueXs = withMid(xs);
+  const uniqueYs = withMid(ys);
   return { xs: uniqueXs, ys: uniqueYs, width: uniqueXs.length, height: uniqueYs.length, minX, maxX, minY, maxY };
 }
 
@@ -614,6 +728,29 @@ export function labelRect(label: LabelPlacement): Rect {
   };
 }
 
+function labelLineVariants(text: string): string[][] {
+  const characters = Array.from(String(text).trim());
+  if (characters.length === 0) return [[""]];
+  const variants: string[][] = [];
+  const seen = new Set<string>();
+  const add = (lines: string[]) => {
+    if (lines.length > 3) return;
+    const key = lines.join("\u0000");
+    if (seen.has(key)) return;
+    seen.add(key);
+    variants.push(lines);
+  };
+  const base = wrapLabel(text, L.relationLabelChars);
+  add(base);
+  if (characters.length > 12) {
+    for (const count of [2, 3]) {
+      const width = Math.max(4, Math.ceil(characters.length / count));
+      add(wrapLabel(text, width));
+    }
+  }
+  return variants;
+}
+
 function placeEdgeLabel(
   edge: PlacedEdge,
   nodeFootprints: Point[][],
@@ -623,45 +760,12 @@ function placeEdgeLabel(
 ): LabelPlacement | null {
   const text = edge.relation.label;
   if (!text) return null;
-  const lines = wrapLabel(text, L.relationLabelChars);
-  const size = labelSize(lines);
   const placedAvoid = placedLabels.map((box) => expandRect(box, 3));
   const footprintBoxes = nodeFootprints.map(boundingBoxOfPoints);
   const segmentBoxes = allEdgeSegments.map((segment) => ({
     segment,
     ...boundingBoxOfPoints([segment.a, segment.b]),
   }));
-  const isFree = (centerX: number, centerY: number): boolean => {
-    const rect: Rect = {
-      x: centerX - size.width / 2,
-      y: centerY - size.height / 2,
-      width: size.width,
-      height: size.height,
-    };
-    if (!rectCorners(rect).every((corner) => pointInPolygon(corner, planePolygon))) return false;
-    for (let index = 0; index < nodeFootprints.length; index += 1) {
-      if (overlapArea(rect, footprintBoxes[index]) <= 0) continue;
-      if (polygonIntersectsRect(nodeFootprints[index], rect)) return false;
-    }
-    for (const box of placedAvoid) if (overlapArea(rect, box) > 0) return false;
-    const segmentAvoid = expandRect(rect, 2);
-    for (const item of segmentBoxes) {
-      if (overlapArea(segmentAvoid, item) <= 0) continue;
-      if (segmentCrossesRect(item.segment.a, item.segment.b, segmentAvoid)) return false;
-    }
-    return true;
-  };
-  let minOwnDistance = 0;
-  for (let index = 0; index < edge.points.length - 1; index += 1) {
-    const a = edge.points[index];
-    const b = edge.points[index + 1];
-    const length = Math.hypot(b.x - a.x, b.y - a.y);
-    if (length < 1e-6) continue;
-    const normalX = -(b.y - a.y) / length;
-    const normalY = (b.x - a.x) / length;
-    const halfExtent = (size.width / 2) * Math.abs(normalX) + (size.height / 2) * Math.abs(normalY);
-    minOwnDistance = Math.max(minOwnDistance, halfExtent + 2);
-  }
   const xs = edge.points.map((point) => point.x);
   const ys = edge.points.map((point) => point.y);
   const minX = Math.min(...xs) - L.relationLabelMaxDistance;
@@ -670,26 +774,89 @@ function placeEdgeLabel(
   const maxY = Math.max(...ys) + L.relationLabelMaxDistance;
   const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
   const midY = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const scan = (step: number): { x: number; y: number; score: number } | null => {
-    let best: { x: number; y: number; score: number } | null = null;
-    for (let y = minY; y <= maxY + 1e-6; y += step) {
-      for (let x = minX; x <= maxX + 1e-6; x += step) {
-        const distance = distanceToPolyline({ x, y }, edge.points);
-        if (distance > L.relationLabelMaxDistance + 1e-6) continue;
-        if (distance < minOwnDistance) continue;
-        if (best && distance > best.score + 0.75) continue;
-        if (!isFree(x, y)) continue;
-        const score = distance + Math.hypot(x - midX, y - midY) * 0.01;
-        if (!best || score < best.score) best = { x, y, score };
+  const search = (lines: string[]): { x: number; y: number; score: number; size: { width: number; height: number }; lines: string[] } | null => {
+    const size = labelSize(lines);
+    const isFree = (centerX: number, centerY: number): boolean => {
+      const rect: Rect = {
+        x: centerX - size.width / 2,
+        y: centerY - size.height / 2,
+        width: size.width,
+        height: size.height,
+      };
+      if (!rectCorners(rect).every((corner) => pointInPolygon(corner, planePolygon))) return false;
+      for (let index = 0; index < nodeFootprints.length; index += 1) {
+        if (overlapArea(rect, footprintBoxes[index]) <= 0) continue;
+        if (polygonIntersectsRect(nodeFootprints[index], rect)) return false;
       }
+      for (const box of placedAvoid) if (overlapArea(rect, box) > 0) return false;
+      const segmentAvoid = expandRect(rect, 2);
+      for (const item of segmentBoxes) {
+        if (overlapArea(segmentAvoid, item) <= 0) continue;
+        if (segmentCrossesRect(item.segment.a, item.segment.b, segmentAvoid)) return false;
+      }
+      return true;
+    };
+    let minOwnDistance = 0;
+    for (let index = 0; index < edge.points.length - 1; index += 1) {
+      const a = edge.points[index];
+      const b = edge.points[index + 1];
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (length < 1e-6) continue;
+      const normalX = -(b.y - a.y) / length;
+      const normalY = (b.x - a.x) / length;
+      const halfExtent = (size.width / 2) * Math.abs(normalX) + (size.height / 2) * Math.abs(normalY);
+      minOwnDistance = Math.max(minOwnDistance, halfExtent + 2);
     }
-    return best;
+    const scan = (step: number): { x: number; y: number; score: number } | null => {
+      let best: { x: number; y: number; score: number } | null = null;
+      for (let y = minY; y <= maxY + 1e-6; y += step) {
+        for (let x = minX; x <= maxX + 1e-6; x += step) {
+          const distance = distanceToPolyline({ x, y }, edge.points);
+          if (distance > L.relationLabelMaxDistance + 1e-6) continue;
+          if (distance < minOwnDistance) continue;
+          if (best && distance > best.score + 0.75) continue;
+          if (!isFree(x, y)) continue;
+          const score = distance + Math.hypot(x - midX, y - midY) * 0.01;
+          if (!best || score < best.score) best = { x, y, score };
+        }
+      }
+      return best;
+    };
+    let best = scan(4);
+    if (!best) best = scan(2);
+    if (!best) best = scan(1);
+    return best ? { ...best, size, lines } : null;
   };
-  let best = scan(4);
-  if (!best) best = scan(2);
-  if (!best) best = scan(1);
-  if (!best) return null;
-  const placement = { x: best.x, y: best.y, width: size.width, height: size.height, lines };
+  let chosen: ReturnType<typeof search> = null;
+  for (const lines of labelLineVariants(text)) {
+    const candidate = search(lines);
+    if (!candidate) continue;
+    const candidateArea = candidate.size.width * candidate.size.height;
+    const chosenArea = chosen ? chosen.size.width * chosen.size.height : 0;
+    if (!chosen || candidate.score < chosen.score - 0.75
+        || (Math.abs(candidate.score - chosen.score) <= 0.75 && candidateArea < chosenArea)) {
+      chosen = candidate;
+    }
+  }
+  if (!chosen) return null;
+  const placement: LabelPlacement = {
+    x: chosen.x, y: chosen.y, width: chosen.size.width, height: chosen.size.height, lines: chosen.lines,
+  };
+  const nearest = nearestPointOnPolyline({ x: chosen.x, y: chosen.y }, edge.points);
+  const distance = Math.hypot(nearest.x - chosen.x, nearest.y - chosen.y);
+  if (distance > L.relationLeaderThreshold) {
+    const dx = nearest.x - chosen.x;
+    const dy = nearest.y - chosen.y;
+    const scaleX = dx !== 0 ? chosen.size.width / 2 / Math.abs(dx) : Number.POSITIVE_INFINITY;
+    const scaleY = dy !== 0 ? chosen.size.height / 2 / Math.abs(dy) : Number.POSITIVE_INFINITY;
+    const scale = Math.min(1, scaleX, scaleY);
+    placement.leader = {
+      x1: chosen.x + dx * scale,
+      y1: chosen.y + dy * scale,
+      x2: nearest.x,
+      y2: nearest.y,
+    };
+  }
   placedLabels.push(labelRect(placement));
   return placement;
 }
@@ -713,7 +880,7 @@ export function layoutScene(scene: SceneScene): SceneLayout {
         x: entry.layer * layerPitch,
         y: centeredRow * rowPitch,
       },
-      lines: wrapLabel(entry.entity.label, L.labelChars),
+      lines: fitNodeLabel(entry.entity.label, coreEntityKind(entry.entity.kind)),
     };
   });
   const nodeBoxes = flatNodes.map((node) => nodeObstacleBoxFlat(node.flat, node.coreKind));
@@ -756,7 +923,7 @@ export function layoutScene(scene: SceneScene): SceneLayout {
   const paddedNodeBoxes = nodeBoxes.map((box) => expandRect(box, planePadding));
   const routePads = flatRoutes.flatMap((route) =>
     route.visibleFlat.flatMap((point) =>
-      rectCorners(expandRect({ x: point.x, y: point.y, width: 0, height: 0 }, L.routeInsetFlat)),
+      rectCorners(expandRect({ x: point.x, y: point.y, width: 0, height: 0 }, L.routeInsetFlat + L.planeEdgeClearanceFlat)),
     ),
   );
   const planeHullFlat = convexHull([...paddedNodeBoxes.flatMap(rectCorners), ...routePads]);
@@ -817,6 +984,7 @@ export function layoutScene(scene: SceneScene): SceneLayout {
       startArrow,
       endArrow,
       label: null,
+      labels: {},
     };
   });
   const allEdgeSegments: Array<{ a: Point; b: Point }> = [];
@@ -828,7 +996,32 @@ export function layoutScene(scene: SceneScene): SceneLayout {
   const placedLabels: Rect[] = [];
   const footprints = nodes.map((node) => node.footprint);
   for (const edge of routed) {
+    if (edge.relation.label === undefined) continue;
     edge.label = placeEdgeLabel(edge, footprints, placedLabels, allEdgeSegments, planePolygon);
+    if (edge.label) edge.labels[edge.relation.label] = edge.label;
+  }
+  const variantOrder: Array<{ relationId: string; text: string }> = [];
+  const seenVariants = new Set<string>();
+  for (const step of scene.steps) {
+    for (const action of step.actions) {
+      if (action.action !== "change" || action.label === undefined || !action.label.trim()) continue;
+      const relation = scene.relations.find((item) => item.id === action.target);
+      if (!relation) continue;
+      const key = `${relation.id}\u0000${action.label}`;
+      if (seenVariants.has(key) || relation.label === action.label) continue;
+      seenVariants.add(key);
+      variantOrder.push({ relationId: relation.id, text: action.label });
+    }
+  }
+  for (const variant of variantOrder) {
+    const edge = routed.find((item) => item.relation.id === variant.relationId);
+    if (!edge) continue;
+    const variantEdge: PlacedEdge = {
+      ...edge,
+      relation: { ...edge.relation, label: variant.text },
+    };
+    const placement = placeEdgeLabel(variantEdge, footprints, placedLabels, allEdgeSegments, planePolygon);
+    edge.labels[variant.text] = placement;
   }
   return {
     width: viewBox.width,
@@ -866,6 +1059,7 @@ export function stateAtStep(scene: SceneScene, stepIndex: number): StepState {
   const labels = new Map<string, string>();
   const values = new Map<string, string | undefined>();
   const relationLabels = new Map<string, string>();
+  const relationChanges = new Set<string>();
   for (const entity of scene.entities) {
     labels.set(entity.id, entity.label);
     values.set(entity.id, entity.value);
@@ -889,7 +1083,10 @@ export function stateAtStep(scene: SceneScene, stepIndex: number): StepState {
         if (index === bounded) highlights.add(action.target);
       } else if (action.action === "change") {
         if (relationIds.has(action.target)) {
-          if (action.label !== undefined) relationLabels.set(action.target, action.label);
+          if (action.label !== undefined) {
+            relationLabels.set(action.target, action.label);
+            if (index === bounded) relationChanges.add(action.target);
+          }
         } else if (entityIds.has(action.target)) {
           if (action.label !== undefined) labels.set(action.target, action.label);
           if (action.value !== undefined) values.set(action.target, action.value);
@@ -897,5 +1094,5 @@ export function stateAtStep(scene: SceneScene, stepIndex: number): StepState {
       }
     }
   }
-  return { active, added, highlights, labels, values, relationLabels };
+  return { active, added, highlights, labels, values, relationLabels, relationChanges };
 }

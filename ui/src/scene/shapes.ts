@@ -342,6 +342,28 @@ export function distanceToPolyline(point: Point, points: readonly Point[]): numb
   return best;
 }
 
+export function nearestPointOnPolyline(point: Point, points: readonly Point[]): Point {
+  let best = points[0] ?? point;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const a = points[index];
+    const b = points[index + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSquared = dx * dx + dy * dy;
+    const t = lengthSquared > 1e-12
+      ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared))
+      : 0;
+    const candidate = { x: a.x + dx * t, y: a.y + dy * t };
+    const distance = Math.hypot(candidate.x - point.x, candidate.y - point.y);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 export function segmentPolygonExit(inside: Point, outside: Point, polygon: readonly Point[]): Point {
   let bestT = Number.POSITIVE_INFINITY;
   for (let index = 0; index < polygon.length; index += 1) {

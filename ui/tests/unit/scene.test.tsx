@@ -5,6 +5,7 @@ import { tokens } from "../../src/tokens";
 import { strings } from "../../src/strings";
 import {
   clampStep,
+  fitNodeLabel,
   labelRect,
   layoutScene,
   stateAtStep,
@@ -29,6 +30,7 @@ import {
 } from "../../src/scene/shapes";
 import { CORE_ENTITY_KINDS, CORE_RELATION_KINDS, coreEntityKind, coreRelationKind } from "../../src/scene/vocabulary";
 import { SceneViewer } from "../../src/scene/SceneViewer";
+import { EntityShape } from "../../src/scene/EntityShape";
 import { recordedSceneCases } from "./scene-fixtures";
 
 const sampleScene: SceneScene = {
@@ -323,6 +325,185 @@ describe("recorded scene layout, routing, projection and clipping", () => {
         });
       }
     }
+  });
+});
+
+describe("scene polish regressions", () => {
+  it("keeps the vi-gpio pin-to-LED route direct instead of a long lower-plane detour", () => {
+    const layout = layoutScene(recordedSceneCases[0].scene);
+    const edge = layout.edges.find((item) => item.relation.id === "r_led_on")!;
+    expect(edge.points.length).toBeLessThanOrEqual(3);
+    const pathLength = edge.points.slice(1).reduce((sum, point, index) => {
+      const previous = edge.points[index];
+      return sum + Math.hypot(point.x - previous.x, point.y - previous.y);
+    }, 0);
+    const straight = Math.hypot(
+      edge.points[edge.points.length - 1].x - edge.points[0].x,
+      edge.points[edge.points.length - 1].y - edge.points[0].y,
+    );
+    expect(pathLength / straight).toBeLessThan(1.25);
+    for (const id of ["r_config_pin", "r_set_high", "r_led_on"]) {
+      const labeled = layout.edges.find((item) => item.relation.id === id)!;
+      expect(labeled.label?.leader, `${id} should attach its detached label`).toBeTruthy();
+    }
+  });
+
+  it("keeps every relation label leader attached to its own label box and edge", () => {
+    for (const sceneCase of recordedSceneCases) {
+      const layout = layoutScene(sceneCase.scene);
+      for (const edge of layout.edges) {
+        const label = edge.label;
+        if (!label?.leader) continue;
+        const rect = labelRect(label);
+        const onBox =
+          Math.abs(label.leader.x1 - rect.x) < 1e-6 || Math.abs(label.leader.x1 - (rect.x + rect.width)) < 1e-6
+            ? label.leader.y1 >= rect.y - 1e-6 && label.leader.y1 <= rect.y + rect.height + 1e-6
+            : Math.abs(label.leader.y1 - rect.y) < 1e-6 || Math.abs(label.leader.y1 - (rect.y + rect.height)) < 1e-6;
+        expect(onBox, `${sceneCase.key} ${edge.relation.id} leader leaves label box`).toBe(true);
+        expect(
+          distanceToPolyline({ x: label.leader.x2, y: label.leader.y2 }, edge.points),
+          `${sceneCase.key} ${edge.relation.id} leader misses its edge`,
+        ).toBeLessThan(1e-3);
+        expect(Math.hypot(label.leader.x2 - label.leader.x1, label.leader.y2 - label.leader.y1)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("keeps route points and arrow samples clear of the plane boundary", () => {
+    const L = tokens.scene.layout;
+    for (const sceneCase of recordedSceneCases) {
+      const layout = layoutScene(sceneCase.scene);
+      for (const edge of layout.edges) {
+        for (const point of edge.points) {
+          expect(
+            distanceToPolygonBoundary(point, layout.plane.polygon),
+            `${sceneCase.key} ${edge.relation.id} route on plane edge`,
+          ).toBeGreaterThan(12);
+        }
+        for (const arrow of [edge.startArrow, edge.endArrow]) {
+          if (!arrow) continue;
+          for (const fraction of [0, 0.5, 1]) {
+            for (const offset of [-L.arrowHalfWidth, 0, L.arrowHalfWidth]) {
+              const sample = {
+                x: arrow.tipX - arrow.dirX * L.arrowLength * fraction - arrow.dirY * offset,
+                y: arrow.tipY - arrow.dirY * L.arrowLength * fraction + arrow.dirX * offset,
+              };
+              expect(
+                distanceToPolygonBoundary(sample, layout.plane.polygon),
+                `${sceneCase.key} ${edge.relation.id} arrow on plane edge`,
+              ).toBeGreaterThan(12);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("renders the container tile with a single outer outline and an unstroked inner face", () => {
+    const html = renderToStaticMarkup(<EntityShape coreKind="container" highlighted={false} />);
+    expect(html).toContain('data-shape="container"');
+    const paths = html.match(/<path[^>]*>/g) ?? [];
+    expect(paths).toHaveLength(3);
+    const inner = paths.find((path) => path.includes("fill-opacity"));
+    expect(inner).toBeTruthy();
+    expect(inner).not.toContain("stroke=");
+  });
+
+  it("fits very long node labels inside the tile face, ellipsizes the overflow and keeps the full label accessible", () => {
+    const longLabel = `${"A very long entity label ".repeat(7)}end`.slice(0, 160);
+    const lines = fitNodeLabel(longLabel, "item");
+    expect(lines.length).toBeLessThanOrEqual(5);
+    expect(lines[lines.length - 1].endsWith("…")).toBe(true);
+    const L = tokens.scene.layout;
+    const topFace = projectLocalPoints(shapeFlatPoints("item").outer, -L.tileHeight);
+    lines.forEach((line, index) => {
+      const lineY = -L.tileHeight + (index - (lines.length - 1) / 2) * tokens.scene.typography.nodeLineHeight;
+      const span = polygonHorizontalSpan(topFace, lineY);
+      expect(line.length * tokens.scene.textMetrics.nodeCharWidth).toBeLessThanOrEqual(span + 1e-6);
+    });
+    const directory = layoutScene({
+      ...sampleScene,
+      entities: [{ id: "long", kind: "item", label: longLabel, provenance: "source" }],
+      relations: [],
+      steps: [{ caption: "Introduce", actions: [{ action: "introduce", target: "long" }] }],
+    });
+    expect(directory.nodes[0].lines.join("")).not.toContain(longLabel);
+    const html = renderToStaticMarkup(
+      <SceneViewer
+        scene={{
+          ...sampleScene,
+          entities: [{ id: "long", kind: "item", label: longLabel, provenance: "source" }],
+          relations: [],
+          steps: [{ caption: "Introduce", actions: [{ action: "introduce", target: "long" }] }],
+        }}
+        lessonMarker={strings.en.aiMarker}
+        text={strings.en}
+      />,
+    );
+    expect(html).toContain(`<title>${longLabel}</title>`);
+  });
+
+  it("places changed relation labels at their step and avoids collisions", () => {
+    const changedText = "longer changed label";
+    const scene: SceneScene = {
+      schema_version: 2,
+      id: "change_scene",
+      kind: "scene",
+      caption: "Changed labels",
+      block_ids: ["b1"],
+      entities: [
+        { id: "a", kind: "item", label: "Start", provenance: "source" },
+        { id: "b", kind: "item", label: "End", provenance: "source" },
+      ],
+      relations: [{ id: "r", kind: "flows_to", from: "a", to: "b", label: "old" }],
+      steps: [
+        {
+          caption: "Start",
+          actions: [
+            { action: "introduce", target: "a" },
+            { action: "introduce", target: "b" },
+            { action: "introduce", target: "r" },
+          ],
+        },
+        { caption: "Change", actions: [{ action: "change", target: "r", label: changedText }] },
+      ],
+    };
+    const layout = layoutScene(scene);
+    const edge = layout.edges[0];
+    expect(edge.labels.old).toBeTruthy();
+    expect(edge.labels[changedText]).toBeTruthy();
+    const changedRect = labelRect(edge.labels[changedText]!);
+    for (const node of layout.nodes) {
+      expect(polygonIntersectsRect(node.footprint, changedRect)).toBe(false);
+    }
+    for (const item of layout.edges) {
+      for (let index = 0; index < item.points.length - 1; index += 1) {
+        expect(segmentCrossesRect(item.points[index], item.points[index + 1], changedRect)).toBe(false);
+      }
+    }
+    expect(boxesOverlap(changedRect, labelRect(edge.labels.old!))).toBe(false);
+    const state = stateAtStep(scene, 1);
+    expect(state.relationChanges.has("r")).toBe(true);
+    expect(state.relationLabels.get("r")).toBe(changedText);
+    const inlineScene: SceneScene = {
+      ...scene,
+      steps: [
+        {
+          caption: "Change during introduction",
+          actions: [
+            { action: "introduce", target: "a" },
+            { action: "introduce", target: "b" },
+            { action: "introduce", target: "r" },
+            { action: "change", target: "r", label: changedText },
+          ],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <SceneViewer scene={inlineScene} lessonMarker={strings.en.aiMarker} text={strings.en} />,
+    );
+    for (const word of changedText.split(" ")) expect(html).toContain(word);
+    expect(html).not.toContain(">old<");
   });
 });
 

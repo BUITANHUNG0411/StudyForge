@@ -7,7 +7,7 @@ import { AiMarker } from "../reader/BlockView";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { EntityShape } from "./EntityShape";
-import { layoutScene, stateAtStep, stepForKey, wrapLabel, type ArrowGeometry } from "./layout";
+import { fitNodeLabel, layoutScene, stateAtStep, stepForKey, type ArrowGeometry } from "./layout";
 import { formatPoint, translatePoints } from "./shapes";
 
 const L = tokens.scene.layout;
@@ -194,10 +194,14 @@ export function SceneViewer({ scene, lessonMarker, text }: SceneViewerProps) {
                   : isNew
                     ? "var(--sf-scene-relation-new)"
                     : "var(--sf-scene-relation)";
-              const labelText = isNew ? (state.relationLabels.get(edge.relation.id) ?? edge.relation.label) : undefined;
-              const label = labelText && edge.label
-                ? { ...edge.label, lines: wrapLabel(labelText, L.relationLabelChars) }
+              const isChanged = state.relationChanges.has(edge.relation.id);
+              const labelText = isNew || isChanged
+                ? (state.relationLabels.get(edge.relation.id) ?? edge.relation.label)
+                : undefined;
+              const placement = labelText !== undefined
+                ? (edge.labels[labelText] ?? (labelText === edge.relation.label ? edge.label : null))
                 : null;
+              const label = labelText ? placement : null;
               const dash = tokens.scene.relationLinePatterns[edge.style.line];
               return (
                 <g
@@ -220,6 +224,17 @@ export function SceneViewer({ scene, lessonMarker, text }: SceneViewerProps) {
                   />
                   <ArrowHead geometry={edge.startArrow} kind={edge.style.arrowhead} color={color} emphasized={emphasized} />
                   <ArrowHead geometry={edge.endArrow} kind={edge.style.arrowhead} color={color} emphasized={emphasized} />
+                  {label?.leader ? (
+                    <path
+                      d={`M ${label.leader.x1} ${label.leader.y1} L ${label.leader.x2} ${label.leader.y2}`}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={L.relationLeaderWidth}
+                      strokeLinecap="round"
+                      opacity={0.7}
+                      data-testid="relation-label-leader"
+                    />
+                  ) : null}
                   {label ? (
                     <text
                       x={label.x}
@@ -266,7 +281,8 @@ export function SceneViewer({ scene, lessonMarker, text }: SceneViewerProps) {
                     : opacityTokens.dimmedNode;
                 const entityLabel = state.labels.get(node.entity.id) ?? node.entity.label;
                 const value = state.values.get(node.entity.id);
-                const lines = wrapLabel(value !== undefined ? `${entityLabel} = ${value}` : entityLabel, L.labelChars);
+                const fullLabel = value !== undefined ? `${entityLabel} = ${value}` : entityLabel;
+                const lines = fitNodeLabel(fullLabel, node.coreKind);
                 const topFaceCenterY = -L.tileHeight;
                 const transform = !visible
                   ? `translateY(${L.hiddenTranslateY}px) scale(${L.hiddenScale})`
@@ -288,6 +304,7 @@ export function SceneViewer({ scene, lessonMarker, text }: SceneViewerProps) {
                       }}
                     >
                       <EntityShape coreKind={node.coreKind} highlighted={emphasized} />
+                      <title>{fullLabel}</title>
                       <text
                         x={0}
                         y={0}
