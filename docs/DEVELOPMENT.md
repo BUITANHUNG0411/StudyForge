@@ -279,7 +279,7 @@ these reader numbers.
 The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
 recorded-response replay, validation, agent instructions, notices, the local
-API and packaged default output/source gate; the full suite contains 189 tests
+API and packaged default output/source gate; the full suite contains 191 tests
 and is hermetic: tests that run the pipeline point OpenCode's models cache at
 `tests/fixtures/opencode_models.json` (or patch the adapter) and the doctor
 test controls executable detection, so no installed CLI or developer cache is
@@ -288,13 +288,17 @@ directories and no `opencode` on `PATH`; reproduce locally with empty temporary
 `HOME`/`XDG_CACHE_HOME`/`XDG_CONFIG_HOME` directories and a `PATH` containing
 only the Python interpreter directory plus `/usr/bin:/bin`.
 They are offline/mocked-provider and never send live AI requests. UI
-verification: 40 Vitest tests (including scene
-layout/routing/projection/clipping on the three recorded scenes, viewer
-state/keyboard stepping, one-marker/no-internal-ID rendering, and inline-code
-line breaking), 12 Playwright Chromium e2e tests against the Vite dev server
-and fake recorded-response API (run screen and reader/scene viewer over the
-recorded vi-gpio, 04-maths-formulas and 06-long-lab lessons plus a synthetic
-long lesson), and one Tauri smoke test (`npm run test:tauri`) that launches
+verification: 52 Vitest tests (including scene
+layout/routing/projection/clipping and polish regressions on the recorded
+scenes, long-label fitting and relation-label changes, viewer
+state/keyboard stepping, one-marker/no-internal-ID rendering, inline-code line
+breaking, reader virtualization estimates, model filtering and remembered
+selection storage), 14 Playwright Chromium e2e tests against the Vite dev
+server and fake recorded-response API (run screen, reader/scene viewer over
+the recorded vi-gpio, 04-maths-formulas and 06-long-lab lessons, synthetic
+long-lesson virtualization, run history/open/guarded delete, remembered
+selection and re-run), three cargo unit tests and one Tauri smoke test
+(`npm run test:tauri`) that launches
 the debug app through `tauri-driver`/`WebKitWebDriver`, runs a
 recorded-response lesson through the real API with the source-only fake
 adapter, opens the lesson reader, steps through the GPIO scene with buttons and
@@ -310,7 +314,7 @@ native picker as recorded above.
 `.github/workflows/ci.yml` (read-only token, no secrets, no publishing or
 releases, no live provider requests) runs three jobs: Python tests on 3.11 and
 the latest stable Python (`3.x`); UI generated-types freshness, typecheck,
-production build, 38 Vitest tests and 12 Playwright Chromium tests; and a Linux
+production build, 52 Vitest tests and 14 Playwright Chromium tests; and a Linux
 installer build (Ubuntu 22.04, Rust, Python 3.12, PyInstaller, WebKitGTK dev
 packages, rpm/patchelf/FUSE) that smoke-tests the frozen sidecar and uploads the
 `.rpm` and `.AppImage` as workflow artifacts. **WebKitGTK and Tauri smoke tests
