@@ -39,6 +39,9 @@ ui/node_modules/
 ui/dist/
 ui/src-tauri/target/
 ui/src-tauri/gen/
+ui/src-tauri/binaries/
+build/
+
 ui/test-results/
 ui/playwright-report/
 ui/.vite/

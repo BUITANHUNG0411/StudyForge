@@ -105,6 +105,11 @@ npm run screenshots         # refresh run-screen, reader and scene-step screensh
 npx tauri build --debug --no-bundle
 npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, real API, fake adapter
 npm run measure:tauri -- /tmp/scene-tauri.json   # frame pacing while stepping a scene in the debug app
+.venv/bin/python -m pip install -r requirements-build.txt   # PyInstaller for installers
+cd ui && npm run build:sidecar                     # frozen sidecar -> src-tauri/binaries/
+.venv/bin/python packaging/smoke_sidecar.py ui/src-tauri/binaries/studyforge-api-x86_64-unknown-linux-gnu
+cd ui && npx tauri build                          # rpm + AppImage in src-tauri/target/release/bundle/
+.venv/bin/python packaging/verify_installed.py    # run AppImage via WebDriver + native picker + fake CLI
 ```
 
 - **Layout:** `ui/src/tokens.ts` holds the single design-token source (light and
@@ -126,24 +131,92 @@ npm run measure:tauri -- /tmp/scene-tauri.json   # frame pacing while stepping a
 - **Types:** `scripts/generate-types.mjs` generates
   `ui/src/generated/contracts.ts` from the versioned contracts; do not hand-edit
   contract types. Re-run `npm run generate:types` after contract changes.
-- **Shell:** `ui/src-tauri/` launches `.venv/bin/python -m api --port 0` in its
-  own process group with a random `STUDYFORGE_SHELL_TOKEN` and the exact viewer
-  origin for the mode: `http://127.0.0.1:5173` under `tauri dev` (matching
-  `devUrl`) and `tauri://localhost` in built apps. Only the platform module receives the API port and
-  viewer token through the `api_context` command. The picker and drag-and-drop
-  register the selected Markdown path with `/shell/lesson-path` before the
-  viewer can use it; the viewer never exposes typed local paths in Tauri mode.
-  The sidecar and its process group are stopped on exit and via a Linux parent-
-  death signal. External `http(s)` links open through the `open_external_url`
-  command (`tauri-plugin-opener`); the strict CSP allows `blob:` images for
-  authenticated diagram assets.
+- **Shell:** `ui/src-tauri/` launches the API sidecar in its own process group
+  with a random `STUDYFORGE_SHELL_TOKEN` and the exact viewer origin for the
+  mode: `http://127.0.0.1:5173` under `tauri dev` (matching `devUrl`) and
+  `tauri://localhost` in built apps. Debug/development builds launch
+  `.venv/bin/python -m api --port 0` from the source checkout; release packaged
+  builds launch the bundled `studyforge-api` executable next to the main
+  binary (the Tauri `externalBin` sidecar) with
+  `--output-root ~/.local/share/local.studyforge.app/out` (or
+  `$XDG_DATA_HOME/local.studyforge.app/out`) and `STUDYFORGE_PACKAGED=1`; they
+  do not need a repo checkout or Python. Only the platform module receives the
+  API port and viewer token through the `api_context` command. The picker and
+  drag-and-drop register the selected Markdown path with `/shell/lesson-path`
+  before the viewer can use it; the viewer never exposes typed local paths in
+  Tauri mode. The sidecar and its process group are stopped on exit and via a
+  Linux parent-death signal. External `http(s)` links open through the
+  `open_external_url` command (`tauri-plugin-opener`); the strict CSP allows
+  `blob:` images for authenticated diagram assets.
 - **Screenshots:** `docs/screenshots/run-screen/` holds every run-screen state
   (`idle`, `no-adapters`, `running`, `done`, `error`, `cancelled`),
   `docs/screenshots/reader/` holds the three recorded sample lessons
-  (`vi-gpio`, `04-maths-formulas`, `06-long-lab`) and
+  (`vi-gpio`, `04-maths-formulas`, `06-long-lab`),
   `docs/screenshots/scenes/` holds every step of their three scenes
   (`light|dark-<lesson>-step-N.png`, 20 images), all captured from the Vite dev
-  server with the fake recorded API.
+  server with the fake recorded API; `docs/screenshots/installed/` holds six
+  screenshots captured from the built AppImage (no-CLI first run, picked lesson,
+  completed run, reader and scene steps).
+
+### Packaging and installers
+
+The Python sidecar is built with **PyInstaller** (`requirements-build.txt`:
+`pyinstaller>=6.22,<7`, build-only; installed in the repo `.venv`). PyInstaller
+is the smallest reliable option here: it ships a self-contained one-file
+executable from the existing Python environment, handles the bundled
+`jsonschema`/`markdown-it-py`/`Pillow` stack and Python 3.15 without a C
+compiler on the build host, and adds no runtime dependency. The build script
+`ui/scripts/build-sidecar.mjs` bundles `api/`, `pipeline/`, `backends/`,
+`config.toml`, `contracts/` and `profiles/` into
+`ui/src-tauri/binaries/studyforge-api-<host-triple>` (~35.2 MiB). Set
+`STUDYFORGE_PYTHON` to use a non-`.venv` interpreter (CI does this).
+`packaging/sidecar_entry.py` is the frozen entry point. In a frozen sidecar the
+resource root is the PyInstaller bundle; the default run output goes to the
+user data directory unless `--output-root` or `STUDYFORGE_OUTPUT_ROOT` is set;
+`running_from_source()` stays false and `STUDYFORGE_TEST_ADAPTER` is rejected.
+
+Tauri bundles the sidecar through `bundle.externalBin`
+(`binaries/studyforge-api`) as `/usr/bin/studyforge-api` in the RPM and
+`usr/bin/studyforge-api` inside the AppImage, next to the main executable. The
+app version lives once in `ui/src-tauri/Cargo.toml` (`0.1.0`); `tauri.conf.json`
+and `ui/package.json` carry no duplicate app version. `bundle.targets` is
+`["rpm", "appimage"]`, with icons in `ui/src-tauri/icons/`. `npx tauri build`
+runs `npm run build:sidecar && npm run build` first. Build prerequisites on
+Fedora include Rust/Tauri CLI, Node 22, `rpmbuild`, `patchelf`, FUSE and the
+repo `.venv`; the Tauri AppImage bundler downloads its official `linuxdeploy`
+helper tools into the user cache on first build (network needed once).
+
+Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20):
+
+- RPM `StudyForge-0.1.0-1.x86_64.rpm`: 42,048,787 bytes (40.10 MiB) installer;
+  installed size 54,053,742 bytes (51.55 MiB); requires system GTK 3 and
+  WebKitGTK 4.1 and installs `/usr/bin/studyforge`,
+  `/usr/bin/studyforge-api`, desktop entry and icons.
+- AppImage `StudyForge_0.1.0_amd64.AppImage`: 144,226,808 bytes (137.55 MiB)
+  installer, self-contained (bundles WebKitGTK/GTK libraries); unpacked AppDir
+  346,147,300 bytes (330.1 MiB).
+- Cold start of the AppImage to a ready run screen, measured from the WebDriver
+  session request to the first-run message being rendered over 3 fresh launches:
+  1435.9, 1441.4, 1475.6 ms (median 1441.4 ms; earlier passes measured
+  1269–1443 ms). This includes WebDriver launch overhead and the AppImage
+  runtime mount/extract.
+- Peak RSS during the full installed flow (picker → fake CLI run → reader →
+  scene steps), sampled every 100 ms over the app process tree plus sidecar:
+  **627.7 MiB** (main `studyforge` 229.6, AppImage runtime 19.7, WebKit web
+  process 270.0, network process 57.4, frozen sidecar parent+worker 2.5+45.0,
+  bwrap sandbox helpers 3.6). The sidecar is ~47 MiB; most memory is WebKitGTK.
+- AppImage verification (`packaging/verify_installed.py`): the built AppImage
+  was launched with isolated `HOME`/`XDG_DATA_HOME` and a fake `opencode`
+  executable returning the recorded vi-gpio response. The native GTK file
+  picker chose `samples/vi-gpio/lesson.md`; the app showed `opencode · 9.9.9`,
+  the models cache entry and finished with 15 blocks / 1 scene written under the
+  isolated user data directory; the reader opened, the embedded diagram loaded,
+  the scene stepped 0→1→2→3 and back with buttons/ArrowLeft, one localized AI
+  marker appeared, and after closing the session no app or sidecar process
+  remained. A separate no-CLI launch showed the clear first-run message
+  “No installed and logged-in AI CLI was found…”. RPM local installation was not
+  performed because it requires sudo; the equivalent command on Fedora is
+  `sudo dnf install ./StudyForge-0.1.0-1.x86_64.rpm`.
 
 ## Commands and verification
 
@@ -155,10 +228,11 @@ npm run measure:tauri -- /tmp/scene-tauri.json   # frame pacing while stepping a
 
 The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
-recorded-response replay, validation, agent instructions, notices and the
-local API; the full suite contains 186 tests. They are offline/mocked-provider
-and never send live AI requests. UI verification: 38 Vitest tests (including
-scene layout/routing/projection/clipping on the three recorded scenes, viewer
+recorded-response replay, validation, agent instructions, notices, the local
+API and packaged default output/source gate; the full suite contains 187 tests.
+They are offline/mocked-provider and never send live AI requests. UI
+verification: 38 Vitest tests (including scene
+layout/routing/projection/clipping on the three recorded scenes, viewer
 state/keyboard stepping, one-marker/no-internal-ID rendering, and inline-code
 line breaking), 12 Playwright Chromium e2e tests against the Vite dev server
 and fake recorded-response API (run screen and reader/scene viewer over the
@@ -167,7 +241,26 @@ long lesson), and one Tauri smoke test (`npm run test:tauri`) that launches
 the debug app through `tauri-driver`/`WebKitWebDriver`, runs a
 recorded-response lesson through the real API with the source-only fake
 adapter, opens the lesson reader, steps through the GPIO scene with buttons and
-arrow keys, and checks the sidecar stops on close.
+arrow keys, and checks the sidecar stops on close. Packaging checks:
+`packaging/smoke_sidecar.py` drives the frozen sidecar through the real API
+with a fake opencode executable and recorded response (adapters, shell path
+registration, run, result, SVG asset, output file, source-only hook rejected);
+`packaging/verify_installed.py` runs the built AppImage end to end through the
+native picker as recorded above.
+
+### CI and local-only checks
+
+`.github/workflows/ci.yml` (read-only token, no secrets, no publishing or
+releases, no live provider requests) runs three jobs: Python tests on 3.11 and
+the latest stable Python (`3.x`); UI generated-types freshness, typecheck,
+production build, 38 Vitest tests and 12 Playwright Chromium tests; and a Linux
+installer build (Ubuntu 22.04, Rust, Python 3.12, PyInstaller, WebKitGTK dev
+packages, rpm/patchelf/FUSE) that smoke-tests the frozen sidecar and uploads the
+`.rpm` and `.AppImage` as workflow artifacts. **WebKitGTK and Tauri smoke tests
+run locally only** on the Fedora reference machine (together with
+`docs/screenshots/installed/` verification and frame-pacing measurement); CI
+does not run `npm run test:tauri`, `npm run measure:tauri` or
+`packaging/verify_installed.py`.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -218,12 +311,16 @@ for fixtures and source-change refusal checks.
   screen and lesson reader, generated contract types, bundled Vietnamese-capable
   fonts, unit/e2e tests, fake recorded-response API, and screenshot/Tauri smoke
   scripts.
-- `ui/src-tauri/`: Tauri v2 shell, CSP, capabilities and API sidecar lifecycle
-  plus shell-mediated picker/drag-drop path registration and external-link
-  opening.
+- `ui/src-tauri/`: Tauri v2 shell, CSP, capabilities, API sidecar lifecycle,
+  rpm/AppImage bundle configuration and icons, plus shell-mediated
+  picker/drag-drop path registration and external-link opening.
+- `requirements-build.txt`: build-only Python tooling (PyInstaller).
 - `docs/screenshots/run-screen/`: committed run-screen state screenshots (both
   themes); `docs/screenshots/reader/`: lesson reader screenshots for the three
-  recorded samples (both themes).
+  recorded samples (both themes); `docs/screenshots/installed/`: AppImage
+  verification screenshots.
+- `packaging/`: frozen sidecar entry point, offline sidecar smoke test and
+  local installed-AppImage verification script.
 - `samples/`: sample lesson and golden block list.
 - `tests/fixtures/`: committed recorded responses and lesson inputs.
 - `docs/`: contracts, engineering rules, decisions and current status.
@@ -263,13 +360,14 @@ for failed or cancelled runs. Unreported usage remains unknown.
 ## Limits and documentation
 
 The local loader uses Linux no-follow file access. Public-repository fetching,
-large-lesson splitting, caching, further subject profiles beyond
-`coding`/`general`, packaged installers and bundling the Python sidecar remain
-future work. Scene viewer keyboard stepping applies while the scene or one of
-its controls has focus; the viewer scales with the reader column. Lessons exceeding the estimated
-context budget stop before generation. In development the shell uses the repo
-`.venv` Python; browser development without Tauri requires
-`--development` on the API for typed paths.
+large-lesson splitting, caching and further subject profiles beyond
+`coding`/`general` remain future work; local RPM installation was not run here
+because it needs sudo, and the AppImage was run instead. Scene viewer keyboard
+stepping applies while the scene or one of its controls has focus; the viewer
+scales with the reader column. Lessons exceeding the estimated context budget
+stop before generation. Development/debug builds use the repo `.venv` Python;
+release packaged builds use the bundled sidecar; browser development without
+Tauri requires `--development` on the API for typed paths.
 
 ### Scene viewer performance (reference machine)
 
@@ -292,6 +390,7 @@ were not re-measured for the product screen; the spike's ~453 MiB peak RSS and
 
 - [AGENTS.md](../AGENTS.md): single coding-agent entry point (product invariants, commands, layout, rule map).
 - [profiles/universal.md](../profiles/universal.md): runtime universal content rules parsed into the master prompt.
+- [profiles.md](profiles.md): guide for adding a subject type under `profiles/`.
 - [CLAUDE.md](../CLAUDE.md): short pointer to `AGENTS.md` for Claude Code users.
 - [flow.md](flow.md), [input.md](input.md), [schema.md](schema.md): pipeline contracts.
 - [decisions.md](decisions.md): product decisions.

@@ -27,7 +27,7 @@ The reader screen displays the validated `blocks.json` document (from a just-fin
 - `table` blocks render responsive headers and rows; cell text goes through the safe inline Markdown renderer.
 - `diagram` blocks render `kind: "embedded"` images via authenticated run-asset fetches and `kind: "reference"` as a captioned placeholder; a failed image load degrades to the placeholder caption, never a broken SVG or markup.
 - Every non-source block shows the exact localized AI marker (`AI-generated, unverified` or `Do AI tạo, chưa kiểm chứng`) chosen by lesson language, not UI language. Source blocks never show it. A test must fail if a non-source block renders without its marker.
-- Scene placeholders appear after their referenced block position with the scene caption, step count, one localized AI marker and the “scene viewer coming next” note until the scene renderer lands; rejected scene placeholders show their caption and marker.
+- Valid scenes render at their referenced block position in the interactive isometric scene viewer (see Scene visual language); rejected scene placeholders show their caption and one localized AI marker.
 - Links follow `security.md`: `http(s)` targets open in the system browser through the shell/platform module, `#...` anchors matching a source heading scroll to that heading, and every other target renders as plain text with its target visible.
 - Long block lists virtualize offscreen blocks (with intrinsic size hints) while keeping the table of contents, heading anchors and active-heading tracking usable; images load lazily. Keyboard users can reach the skip link, table of contents, links and back button with visible focus.
 

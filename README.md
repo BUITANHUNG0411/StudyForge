@@ -11,15 +11,42 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 - Đọc bài học với mục lục theo tiêu đề và làm nổi mục đang xem, hiển thị đủ loại khối (lý thuyết, ghi chú/tóm tắt, mã có tô sáng cú pháp cục bộ, terminal, bảng, hình minh họa nhúng), trình xem cảnh isometric từng bước (nút Trước/Tiếp, phím mũi tên, chú thích từng bước và văn bản thay thế), liên kết an toàn và đánh dấu nội dung do AI tạo theo ngôn ngữ của bài học.
 - Dùng giao diện sáng/tối; ngôn ngữ giao diện theo hệ thống (tiếng Việt mặc định); font Noto Sans được đóng gói để hiển thị tiếng Việt đúng.
 
-Ảnh chụp màn hình chạy (sáng và tối) nằm trong `docs/screenshots/run-screen/`; ảnh chụp màn hình đọc và từng bước của ba bài mẫu (sáng và tối) nằm trong `docs/screenshots/reader/` và `docs/screenshots/scenes/`. Ứng dụng chưa có bản đóng gói cài đặt.
+Ảnh chụp màn hình chạy (sáng và tối) nằm trong `docs/screenshots/run-screen/`; ảnh chụp màn hình đọc và từng bước của ba bài mẫu (sáng và tối) nằm trong `docs/screenshots/reader/` và `docs/screenshots/scenes/`; ảnh chụp ứng dụng đã đóng gói (AppImage) nằm trong `docs/screenshots/installed/`.
 
-Chạy thử từ mã nguồn (cần Python 3.11+, `.venv` của kho mã, Node 22/npm, Rust/Tauri và WebKitGTK — xem `docs/DEVELOPMENT.md`):
+## Cài đặt trên Fedora
+
+**Yêu cầu bắt buộc:** máy cần có một CLI AI được hỗ trợ đã cài đặt và đăng nhập sẵn. Hiện tại ứng dụng hỗ trợ **OpenCode**; hãy cài OpenCode và đăng nhập bằng `opencode auth login` trước khi dùng. StudyForge không lưu khóa API hay mật khẩu của CLI; nếu chưa tìm thấy CLI đã đăng nhập, ứng dụng hiện thông báo rõ ràng ngay lần mở đầu tiên. Bạn chọn CLI và mô hình trong ứng dụng trước khi bắt đầu.
+
+Ứng dụng có hai gói cài đặt Linux (phiên bản 0.1.0), không cần cài Python hay Node:
+
+- **Gói RPM cho Fedora** (`StudyForge-0.1.0-1.x86_64.rpm`). Cài bằng dòng lệnh (cần quyền quản trị):
+
+  ```sh
+  sudo dnf install ./StudyForge-0.1.0-1.x86_64.rpm
+  ```
+
+  Sau đó mở **StudyForge** từ menu ứng dụng hoặc chạy lệnh `studyforge`. Gói đã kèm sẵn bộ xử lý Python (sidecar) và cần WebKitGTK 4.1/GTK 3 của Fedora.
+
+- **AppImage** (`StudyForge_0.1.0_amd64.AppImage`), không cần quyền quản trị và đã đóng gói sẵn các thư viện cần thiết:
+
+  ```sh
+  chmod +x StudyForge_0.1.0_amd64.AppImage
+  ./StudyForge_0.1.0_amd64.AppImage
+  ```
+
+  Nếu máy chưa có FUSE2, chạy `./StudyForge_0.1.0_amd64.AppImage --appimage-extract-and-run`.
+
+Khi mở ứng dụng: chọn hoặc kéo thả tệp `.md` (hoặc bấm **Chọn tệp bài học…** để mở hộp thoại tệp gốc), chọn CLI/mô hình rồi bấm **Bắt đầu xử lý**. Kết quả được lưu trong thư mục dữ liệu người dùng (`~/.local/share/local.studyforge.app/out/`).
+
+Chạy thử từ mã nguồn (dành cho người phát triển; cần Python 3.11+, `.venv` của kho mã, Node 22/npm, Rust/Tauri và WebKitGTK — xem `docs/DEVELOPMENT.md`):
 
 ```sh
 cd ui
 npm ci
 npm run tauri dev
 ```
+
+Dựng gói cài đặt từ mã nguồn: cài phụ thuộc dựng Python bằng `.venv/bin/python -m pip install -r requirements-build.txt`, rồi chạy `cd ui && npx tauri build`; gói nằm trong `ui/src-tauri/target/release/bundle/`.
 
 Ứng dụng cũ được lưu tại git tag **`qt-final`**.
 
@@ -32,4 +59,4 @@ Một số nguyên tắc của bộ máy xử lý:
 - Mỗi lần chạy chỉ gửi một yêu cầu tới CLI AI do bạn chọn; không tự động thử lại, không chuyển sang CLI hay mô hình khác, không có AI ẩn.
 - Bộ máy xử lý dùng hợp đồng dữ liệu có phiên bản; dữ liệu bài học cũ vẫn đọc được. Môi trường Python cần thêm gói `jsonschema` trong `requirements.txt`.
 
-Được cấp phép theo [giấy phép MIT](LICENSE).
+Ứng dụng được phát hành theo [giấy phép MIT](LICENSE).

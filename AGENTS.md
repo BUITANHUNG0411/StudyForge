@@ -74,5 +74,5 @@ Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`.
 - `docs/rules/scene.md`: isometric scene contract rules.
 - `docs/rules/frontend.md`: viewer visual language, design tokens, WebKitGTK performance, accessibility, Fedora UI testing.
 - `docs/flow.md`, `docs/input.md`, `docs/schema.md`, `docs/adapters.md`, `docs/decisions.md`, `docs/BACKLOG.md`: pipeline contracts, adapter findings, decisions and open gaps.
-- `profiles/universal.md`: runtime universal content rules (`pipeline/run.py` reads them); `profiles/coding.md` and `profiles/general.md`: subject profiles. `CLAUDE.md` is only a pointer to this file for Claude Code users.
+- `profiles/universal.md`: runtime universal content rules (`pipeline/run.py` reads them); `profiles/coding.md` and `profiles/general.md`: subject profiles. `docs/profiles.md`: guide for adding a subject type under `profiles/`. `CLAUDE.md` is only a pointer to this file for Claude Code users.
 - Historical verification record: `docs/archive/contracts-verification-2026-12.md`; per-task verification now goes in commit messages.

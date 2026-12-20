@@ -64,7 +64,7 @@ class RunManager:
     """Single FIFO background worker; run requests queue behind the active run."""
 
     def __init__(self, *, output_root=None):
-        self.output_root = (Path(output_root) if output_root else pipeline_run.ROOT / "out").resolve()
+        self.output_root = (Path(output_root) if output_root else pipeline_run.default_output_root()).resolve()
         self._lock = threading.RLock()
         self._condition = threading.Condition(self._lock)
         self._runs = {}

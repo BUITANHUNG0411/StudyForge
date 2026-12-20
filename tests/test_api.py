@@ -1,6 +1,7 @@
 """Offline tests for the local HTTP/SSE API around the pipeline."""
 import http.client
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -12,7 +13,9 @@ from pathlib import Path
 from unittest import mock
 
 import backends
+from api import server as api_server
 from api.server import ApiError, ApiServer
+from pipeline import run as pipeline_run
 from pipeline import cancellation, contracts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -484,6 +487,23 @@ class ApiTest(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
             api.manager.close()
+
+    def test_packaged_sidecar_output_root_and_source_gate(self):
+        self.assertEqual(pipeline_run.default_output_root(), pipeline_run.ROOT / "out")
+        with mock.patch.dict(os.environ, {"STUDYFORGE_OUTPUT_ROOT": str(self.root / "override")}):
+            self.assertEqual(pipeline_run.default_output_root(), self.root / "override")
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(self.root / "xdg"), "STUDYFORGE_OUTPUT_ROOT": ""}):
+            self.assertEqual(pipeline_run.default_output_root(), self.root / "xdg" / "studyforge" / "out")
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.dict(os.environ, {"HOME": str(self.root / "home"), "STUDYFORGE_OUTPUT_ROOT": ""}):
+            os.environ.pop("XDG_DATA_HOME", None)
+            self.assertEqual(pipeline_run.default_output_root(),
+                             self.root / "home" / ".local" / "share" / "studyforge" / "out")
+        with mock.patch.object(sys, "frozen", True, create=True):
+            self.assertFalse(api_server.running_from_source())
+        with mock.patch.dict(os.environ, {"STUDYFORGE_PACKAGED": "1"}):
+            self.assertFalse(api_server.running_from_source())
 
     def test_cli_help_entry_point(self):
         result = subprocess.run([sys.executable, "-m", "api", "--help"],

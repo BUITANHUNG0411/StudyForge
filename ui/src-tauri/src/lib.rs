@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -83,28 +84,80 @@ fn random_token() -> Result<String, String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn start_sidecar(root: &Path) -> Result<(Sidecar, ApiContext, String), String> {
-    let python = std::env::var("STUDYFORGE_PYTHON")
-        .ok()
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join(".venv").join("bin").join("python"));
-    if !python.is_file() {
-        return Err(format!(
-            "Python sidecar interpreter not found: {}",
-            python.display()
-        ));
+const SIDECAR_NAME: &str = "studyforge-api";
+
+fn app_data_dir() -> Result<PathBuf, String> {
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+        if !xdg.is_empty() {
+            return Ok(PathBuf::from(xdg).join("local.studyforge.app"));
+        }
     }
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.is_empty() {
+            return Ok(PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("local.studyforge.app"));
+        }
+    }
+    Err("could not resolve the user data directory".to_string())
+}
+
+fn bundled_sidecar_path() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe()
+        .map_err(|error| format!("could not locate the application executable: {error}"))?;
+    let dir = exe
+        .parent()
+        .ok_or_else(|| "application executable has no parent directory".to_string())?;
+    Ok(dir.join(SIDECAR_NAME))
+}
+
+fn start_sidecar(root: &Path) -> Result<(Sidecar, ApiContext, String), String> {
+    let packaged = !cfg!(debug_assertions);
     let shell_token = random_token()?;
-    let mut command = Command::new(&python);
+    let mut command;
+    if packaged {
+        let sidecar = bundled_sidecar_path()?;
+        if !sidecar.is_file() {
+            return Err(format!(
+                "bundled API sidecar not found: {}",
+                sidecar.display()
+            ));
+        }
+        let data_dir = app_data_dir()?;
+        fs::create_dir_all(&data_dir)
+            .map_err(|error| format!("could not create user data directory: {error}"))?;
+        let output_root = std::env::var("STUDYFORGE_OUTPUT_ROOT")
+            .ok()
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data_dir.join("out"));
+        command = Command::new(&sidecar);
+        command
+            .arg("--output-root")
+            .arg(&output_root)
+            .current_dir(&data_dir)
+            .env("STUDYFORGE_PACKAGED", "1");
+    } else {
+        let python = std::env::var("STUDYFORGE_PYTHON")
+            .ok()
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| root.join(".venv").join("bin").join("python"));
+        if !python.is_file() {
+            return Err(format!(
+                "Python sidecar interpreter not found: {}",
+                python.display()
+            ));
+        }
+        command = Command::new(&python);
+        command.arg("-m").arg("api").current_dir(root);
+    }
     command
-        .arg("-m")
-        .arg("api")
         .arg("--port")
         .arg("0")
         .arg("--allowed-origin")
         .arg(viewer_origin(tauri::is_dev()))
-        .current_dir(root)
         .env("STUDYFORGE_SHELL_TOKEN", &shell_token)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -125,7 +178,7 @@ fn start_sidecar(root: &Path) -> Result<(Sidecar, ApiContext, String), String> {
     }
     let mut child = command
         .spawn()
-        .map_err(|error| format!("could not start Python API sidecar: {error}"))?;
+        .map_err(|error| format!("could not start API sidecar: {error}"))?;
     let pgid = child.id() as i32;
     let stdout = child
         .stdout

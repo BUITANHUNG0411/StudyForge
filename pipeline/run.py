@@ -1,5 +1,5 @@
 """Vertical slice: lesson.md -> master prompt -> blocks.json. Usage: python3 -m pipeline.run samples/vi-gpio/lesson.md"""
-import hashlib, json, re, shutil, sys, tempfile, time, tomllib
+import hashlib, json, os, re, shutil, sys, tempfile, time, tomllib
 from datetime import datetime
 from pathlib import Path
 from pipeline import inputs, stages, cancellation, notices
@@ -7,6 +7,16 @@ from pipeline.stages import redact
 from backends import select_adapter
 
 ROOT = Path(__file__).resolve().parent.parent
+
+def default_output_root():
+    """Use the repo out/ in source; frozen installers write to user data."""
+    override = os.environ.get("STUDYFORGE_OUTPUT_ROOT")
+    if override:
+        return Path(override)
+    if getattr(sys, "frozen", False):
+        data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+        return data_home / "studyforge" / "out"
+    return ROOT / "out"
 
 def section(text, heading):
     m = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
@@ -24,7 +34,7 @@ def main(md_path, on_event=None, *, output_root=None, adapter=None, model=None):
     selections raise instead of falling back to another CLI or model.
     """
     path = Path(md_path).absolute()
-    output_root = Path(output_root or ROOT / "out").absolute()
+    output_root = Path(output_root or default_output_root()).absolute()
     if not path.is_dir():
         return _one(path, output_root, on_event, adapter=adapter, model=model)
     try:
@@ -517,7 +527,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
         raise
 
     cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
-    output_root = Path(output_root or ROOT / "out").absolute()
+    output_root = Path(output_root or default_output_root()).absolute()
     lesson, = inputs.load(source_md, cfg["input"], exclude=output_root)
     md = lesson.path
     sources = lesson.sources
