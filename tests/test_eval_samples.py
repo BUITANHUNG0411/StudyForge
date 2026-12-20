@@ -29,6 +29,8 @@ class EvalSamples(unittest.TestCase):
             "04-maths-formulas.md",
             "05-very-short-note.md",
             "06-long-lab.md",
+            "BAI_02_C_TO_ELF.md",
+            "BAI_04_STARTUP.md",
         ])
         self.assertEqual(sorted(self.notes), names)
         self.assertGreaterEqual(sum("English" in line for line in self.notes.values()), 2)
@@ -39,7 +41,7 @@ class EvalSamples(unittest.TestCase):
         self.assertIn("known_empty", self.notes["03-git-linux.md"])
         self.assertIn("scene optional", self.notes["03-git-linux.md"])
         for name, line in self.notes.items():
-            self.assertRegex(line, r"profile: (coding|general);", name)
+            self.assertRegex(line, r"profile: (coding|general|embedded);", name)
 
     def test_expected_profile_per_lesson_matches_selector(self):
         expected = {}
@@ -52,6 +54,8 @@ class EvalSamples(unittest.TestCase):
             "04-maths-formulas.md": "general",
             "05-very-short-note.md": "general",
             "06-long-lab.md": "general",
+            "BAI_02_C_TO_ELF.md": "embedded",
+            "BAI_04_STARTUP.md": "embedded",
         })
         for lesson in self.lessons:
             with self.subTest(lesson=lesson.path.name):

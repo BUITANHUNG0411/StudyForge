@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "profile": "embedded",
+  "command_words": [
+    "gcc",
+    "arm-none-eabi-gcc",
+    "arm-none-eabi-ld",
+    "arm-none-eabi-objcopy",
+    "arm-none-eabi-objdump",
+    "arm-none-eabi-readelf",
+    "arm-none-eabi-size",
+    "arm-none-eabi-nm",
+    "arm-none-eabi-gdb",
+    "gdb-multiarch",
+    "openocd",
+    "st-flash",
+    "st-info",
+    "avr-gcc",
+    "avrdude",
+    "esptool.py",
+    "xtensa-esp32-elf-gcc",
+    "riscv64-unknown-elf-gcc",
+    "objcopy",
+    "objdump",
+    "readelf",
+    "ld"
+  ],
+  "scene_command_words": [
+    "continue",
+    "info",
+    "load",
+    "monitor",
+    "print",
+    "stepi",
+    "thbreak",
+    "watch"
+  ],
+  "silent_on_success": {
+    "executables": [
+      "arm-none-eabi-ld",
+      "arm-none-eabi-objcopy",
+      "cp",
+      "ld",
+      "mkdir",
+      "objcopy"
+    ],
+    "with_any_flag": {
+      "arm-none-eabi-gcc": [
+        "-E",
+        "-S",
+        "-c"
+      ],
+      "gcc": [
+        "-E",
+        "-S",
+        "-c"
+      ]
+    }
+  }
+}

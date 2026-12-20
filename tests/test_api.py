@@ -315,7 +315,7 @@ class ApiTest(unittest.TestCase):
         summary = json.loads(next(self.outputs.rglob("summary.json")).read_text(encoding="utf-8"))
         self.assertIn({"code": "missing_asset", "detail": "assets/board-photo.png"},
                       summary["warning_entries"])
-        self.assertEqual(summary["profile_reason_code"], "code_fences")
+        self.assertEqual(summary["profile_reason_code"], "embedded_signals")
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         conn.request("GET", f"/runs/{run_id}/assets/assets/led-circuit.svg",
                      headers={"Authorization": "Bearer test-token"})

@@ -23,9 +23,58 @@ def prompt_layers(profile_name, scene_profile):
             else layer for layer in PROMPT_LAYERS]
 
 
+_EMBEDDED_TOOLCHAIN = re.compile(r"(?i)\barm-none-eabi-[a-z0-9-]+\b")
+_EMBEDDED_REGISTER = re.compile(
+    r"(?i)\b(?:register|thanh\s+ghi|bitfield|bit\s+field|trường\s+bit|gpfsel\d*|gpset\d*|gpclr\d*)\b")
+_EMBEDDED_MEMORY = re.compile(
+    r"(?i)(?:\.ld\b|\.bss\b|\.data\b|\.text\b|\.rodata\b|\blinker\b|trình\s+liên\s+kết|"
+    r"memory\s+region|vùng\s+nhớ|memory\s+map|\bsram\b|\bflash\b|\bsection\b|phân\s+đoạn|"
+    r"\bsymbol\b|ký\s+hiệu|\breset_handler\b|\bstartup\b|vector\s+table|bảng\s+vector)")
+_EMBEDDED_MICRO = re.compile(
+    r"(?i)(?:\bgpio\b|vi\s+điều\s+khiển|microcontroller|\bmcu\b|\bstm32|\bpinout\b|"
+    r"sơ\s+đồ\s+chân|\bperipheral\b|\buart\b|\bspi\b|\bi2c\b|\badc\b|\bdma\b|"
+    r"\btimer\b|\bngắt\b|\binterrupt\b|\bchân\b)")
+
+
+def _command_in_text(md_text):
+    """Inline code spans or `$ ` prompt lines whose command belongs to a profile."""
+    for span in re.findall(r"`([^`\n]+)`", md_text):
+        parts = span.strip().split()
+        first = parts[0].lstrip("$").rstrip(";|&").casefold() if parts else ""
+        if first:
+            yield first
+    for line in md_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("$ "):
+            parts = stripped[2:].split()
+            if parts:
+                yield parts[0].rstrip(";|&").casefold()
+
+
+def _embedded_reason(md_text):
+    """Deterministic embedded signals: toolchain commands or two low-level categories."""
+    try:
+        command_words = {word.casefold() for word in load_profile_rules("embedded")["command_words"]}
+    except (OSError, ValueError):
+        command_words = set()
+    if any(word in command_words for word in _command_in_text(md_text)):
+        return "embedded toolchain"
+    if _EMBEDDED_TOOLCHAIN.search(md_text):
+        return "embedded toolchain"
+    categories = 0
+    if len(re.findall(r"\b0x[0-9a-f]{2,}\b", md_text, re.I)) >= 2 or _EMBEDDED_REGISTER.search(md_text):
+        categories += 1
+    if _EMBEDDED_MEMORY.search(md_text):
+        categories += 1
+    if _EMBEDDED_MICRO.search(md_text):
+        categories += 1
+    return "embedded low-level signals" if categories >= 2 else None
+
+
 def _profile_choice(lesson):
-    """Exact deterministic signals: fenced code lines, inline code shell commands,
-    `$ ` prompt lines, or non-Markdown source files beside the lesson."""
+    """Exact deterministic signals: embedded toolchain/low-level signals, then
+    fenced code lines, inline code shell commands, `$ ` prompt lines, or
+    non-Markdown source files beside the lesson."""
     path = getattr(lesson, "path", None)
     sources = getattr(lesson, "sources", None)
     if not isinstance(sources, dict):
@@ -33,6 +82,9 @@ def _profile_choice(lesson):
     name = getattr(path, "name", None)
     md_text = sources.get(name, "") if isinstance(name, str) else ""
     md_text = md_text if isinstance(md_text, str) else ""
+    embedded = _embedded_reason(md_text)
+    if embedded:
+        return "embedded", embedded
     if re.search(r"^\s*(?:`{3,}|~{3,})", md_text, re.M):
         return "coding", "code fences"
     try:

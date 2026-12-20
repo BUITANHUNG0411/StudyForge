@@ -378,8 +378,12 @@ describe("reader model and highlighter", () => {
     expect(strings.en.warningText({ code: "context_window_fallback", detail: "provider/model" }))
       .toBe("Could not determine context window for provider/model; using the safe floor");
     expect(strings.vi.profileName("coding")).toBe("Lập trình");
+    expect(strings.vi.profileName("embedded")).toBe("Nhúng");
     expect(strings.vi.profileReason("code_fences")).toBe("có khối mã");
+    expect(strings.vi.profileReason("embedded_signals")).toBe("tín hiệu vi điều khiển và cấp thấp");
     expect(strings.en.profileName("general")).toBe("General");
+    expect(strings.en.profileName("embedded")).toBe("Embedded");
+    expect(strings.en.profileReason("embedded_toolchain")).toBe("embedded toolchain commands");
     expect(strings.en.profileReason("no_code_signals")).toBe(
       "no code fences, shell commands or source files",
     );

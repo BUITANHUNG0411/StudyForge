@@ -38,7 +38,7 @@
 - **A failed diagram or scene degrades to a captioned placeholder** and never fails the lesson. **Scenes describe meaning, the viewer draws:** output names steps, entities and relations from a fixed vocabulary, never coordinates, styles or markup (`docs/rules/scene.md`).
 - Pipeline: local Markdown file/folder with supported sibling/referenced code and SVG/PNG/JPEG images → deterministic Stage 1 master prompt → fresh tool-free Stage 2 session of the chosen CLI → deterministic schema gate (one request by default; correction only if requested) → validated `blocks.json`.
 - Block types: `heading | theory | code | terminal | diagram | table | note`, each with `provenance` (`source | ai-inferred | ai-generated`). Heading blocks preserve source headings; `note` may carry `role: "summary"`; `code`/`terminal` carry language/shell; `terminal` holds input and output; `diagram` has `kind: embedded` (with `asset_path`) or `reference` placeholder. Versioned schemas in `contracts/`; details `docs/schema.md`.
-- Subject profiles: one self-contained file per subject in `profiles/`; Stage 1 selects exactly one deterministically. `profiles/coding.md` (verbatim code, OS variants, register tables) and `profiles/general.md` are defined; add `profiles/<subject>.md` in the same shape for others. Universal runtime rules live in `profiles/universal.md`.
+- Subject profiles: one self-contained file per subject in `profiles/`; Stage 1 selects exactly one deterministically. `profiles/embedded.md` (microcontrollers, registers, linker/startup flows, pinout/register tables, toolchain commands), `profiles/coding.md` (general programming: verbatim code, OS variants, command/output rules) and `profiles/general.md` are defined; add `profiles/<subject>.md` in the same shape for others. Universal runtime rules live in `profiles/universal.md`.
 - UI: `ui/` is the React + TypeScript (strict) + Tailwind + shadcn/ui + Motion viewer in a Tauri v2 shell with the local Python API sidecar; the run screen, lesson reader and isometric scene viewer exist. Rules: `docs/rules/frontend.md`, `engineering.md`, `security.md`.
 
 ## Commands
@@ -59,7 +59,7 @@ Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`.
 
 - `pipeline/`: input loading, deterministic prompt assembly, validation, orchestration, events, doctor. No UI code.
 - `backends/`: one adapter per CLI (`opencode.py` today) behind `base.py`; registry/detection/selection in `__init__.py`.
-- `profiles/`: runtime subject rules (`coding.md`, `general.md`, `universal.md`) and scene/rule JSON.
+- `profiles/`: runtime subject rules (`embedded.md`, `coding.md`, `general.md`, `universal.md`) and scene/rule JSON.
 - `contracts/`: versioned block/scene/API JSON Schemas; Python validation and generated UI types derive from them.
 - `samples/`, `tests/fixtures/`: sample lessons, golden output, recorded responses; fixtures stay outside ignored `out/`.
 - `spikes/<name>/`: throwaway experiments with `REPORT.md`; product code never imports from `spikes/`.
@@ -74,5 +74,5 @@ Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`.
 - `docs/rules/scene.md`: isometric scene contract rules.
 - `docs/rules/frontend.md`: viewer visual language, design tokens, WebKitGTK performance, accessibility, Fedora UI testing.
 - `docs/flow.md`, `docs/input.md`, `docs/schema.md`, `docs/adapters.md`, `docs/decisions.md`, `docs/BACKLOG.md`: pipeline contracts, adapter findings, decisions and open gaps.
-- `profiles/universal.md`: runtime universal content rules (`pipeline/run.py` reads them); `profiles/coding.md` and `profiles/general.md`: subject profiles. `docs/profiles.md`: guide for adding a subject type under `profiles/`. `CLAUDE.md` is only a pointer to this file for Claude Code users.
+- `profiles/universal.md`: runtime universal content rules (`pipeline/run.py` reads them); `profiles/embedded.md`, `profiles/coding.md` and `profiles/general.md`: subject profiles. `docs/profiles.md`: guide for adding a subject type under `profiles/`. `CLAUDE.md` is only a pointer to this file for Claude Code users.
 - Historical verification record: `docs/archive/contracts-verification-2026-12.md`; per-task verification now goes in commit messages.

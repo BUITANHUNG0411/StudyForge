@@ -4,6 +4,7 @@ from unittest import mock
 from pipeline import schema, stages
 
 CODING_RULES = stages.load_profile_rules('coding')
+EMBEDDED_RULES = stages.load_profile_rules('embedded')
 
 SRC = {"lesson.md": "# T\n## A\n```python\nx = 1\n    y = 2\n```\n```bash\n$ ls\n```\n"}
 MD = SRC["lesson.md"]
@@ -205,13 +206,17 @@ class SanitizeBlocks(unittest.TestCase):
                          ("", "unknown", "source"))
 
     def test_known_empty_allowlist_and_unknown_output_states(self):
+        for command in ("mkdir -p build", "cp a b", "gcc -E a.c -o a.i"):
+            self.assertTrue(schema.is_silent_on_success(command, CODING_RULES), command)
         for command in ("mkdir -p build", "cp a b", "arm-none-eabi-gcc -E a.c -o a.i",
                         "arm-none-eabi-gcc -S a.i -o a.s", "arm-none-eabi-gcc -c a.s -o a.o",
                         "arm-none-eabi-ld -T a.ld a.o -o a.elf", "arm-none-eabi-objcopy -O binary a.elf a.bin"):
-            self.assertTrue(schema.is_silent_on_success(command, CODING_RULES), command)
+            self.assertTrue(schema.is_silent_on_success(command, EMBEDDED_RULES), command)
         for command in ("pwd", "ls -l a", "arm-none-eabi-gcc --version", "nm a.o",
-                        "readelf -h a.elf", "objdump -h a.o", "openocd -f a.cfg"):
+                        "readelf -h a.elf", "objdump -h a.o", "openocd -f a.cfg", "ld -o a.elf a.o"):
             self.assertFalse(schema.is_silent_on_success(command, CODING_RULES), command)
+        self.assertFalse(schema.is_silent_on_success("arm-none-eabi-gcc --version", EMBEDDED_RULES))
+        self.assertFalse(schema.is_silent_on_success("pwd", EMBEDDED_RULES))
         base = {"id": "k", "type": "terminal", "provenance": "source", "shell": "sh",
                 "input": "mkdir -p build", "output": ""}
         known = dict(base, output_state="known_empty")
@@ -236,22 +241,25 @@ class SanitizeBlocks(unittest.TestCase):
                     "output_state": "known_empty"}
         following = blk(id="n", text="Linker phải báo undefined reference.")
         # Explicit known_empty for a profile silent command is no longer prose-guessed.
-        errs = schema.validate([previous, terminal, following], Path("."), src, profile_rules=CODING_RULES)
+        errs = schema.validate([previous, terminal, following], Path("."), src, profile_rules=EMBEDDED_RULES)
         self.assertEqual(errs, [])
-        clean = schema.sanitize_blocks([previous, terminal, following], src, CODING_RULES)
+        clean = schema.sanitize_blocks([previous, terminal, following], src, EMBEDDED_RULES)
         self.assertEqual(clean[1]["output_state"], "known_empty")
         # Missing output_state defaults to unknown even for a silent profile command.
         no_state = dict(terminal); no_state.pop("output_state")
-        self.assertEqual(schema.sanitize_blocks([no_state], src, CODING_RULES)[0]["output_state"], "unknown")
+        self.assertEqual(schema.sanitize_blocks([no_state], src, EMBEDDED_RULES)[0]["output_state"], "unknown")
         # A different profile's silent rules are honored instead of coding's list.
         other = {"schema_version": 1, "profile": "other", "command_words": [], "scene_command_words": [],
                  "silent_on_success": {"executables": ["custom-tool"], "with_any_flag": {}}}
         self.assertTrue(schema.is_silent_on_success("custom-tool --flag", other))
-        self.assertFalse(schema.is_silent_on_success("custom-tool --flag", CODING_RULES))
+        self.assertFalse(schema.is_silent_on_success("custom-tool --flag", EMBEDDED_RULES))
         self.assertEqual(schema.sanitize_blocks(
             [dict(terminal, input="custom-tool --flag")], None, other)[0]["output_state"], "known_empty")
         self.assertEqual(schema.sanitize_blocks(
-            [dict(terminal, input="custom-tool --flag")], None, CODING_RULES)[0]["output_state"], "unknown")
+            [dict(terminal, input="custom-tool --flag")], None, EMBEDDED_RULES)[0]["output_state"], "unknown")
+        # The coding profile is no longer allowed to guess embedded toolchain commands silent.
+        self.assertEqual(schema.sanitize_blocks(
+            [dict(terminal, input="arm-none-eabi-ld -T a.ld a.o -o a.elf")], None, CODING_RULES)[0]["output_state"], "unknown")
 
     def test_summary_validation_drops_invalid_and_duplicate_with_warnings(self):
         md = ("# Tài liệu\n## Chương A\n" + " ".join(["nội dung"] * 160)

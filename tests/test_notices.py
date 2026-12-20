@@ -61,6 +61,8 @@ class NoticeCodes(unittest.TestCase):
         self.assertEqual(notices.profile_reason_code("source files"), "source_files")
         self.assertEqual(notices.profile_reason_code("no code fences, shell commands or source files"),
                          "no_code_signals")
+        self.assertEqual(notices.profile_reason_code("embedded toolchain"), "embedded_toolchain")
+        self.assertEqual(notices.profile_reason_code("embedded low-level signals"), "embedded_signals")
         self.assertEqual(notices.profile_reason_code("selected profile science"), "explicit_selection")
         self.assertEqual(notices.profile_reason_code("something else"), "unknown")
 

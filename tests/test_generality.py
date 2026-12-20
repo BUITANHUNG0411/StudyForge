@@ -48,13 +48,22 @@ class SubjectAgnosticPrompt(unittest.TestCase):
                 self.assertNotIn("ví dụ", text)
         self.assertIn("dangling lead-in", universal_rules())
 
-    def test_command_specific_examples_stay_in_coding_profile(self):
+    def test_command_specific_examples_stay_in_subject_profiles(self):
         coding = stages.load_profile("coding")
+        embedded = stages.load_profile("embedded")
         self.assertIn("mkdir", coding)
-        self.assertIn("objcopy", coding)
-        self.assertNotIn("mkdir", universal_rules())
-        self.assertNotIn("mkdir", stages.TEACHING_PREAMBLE)
-        self.assertNotIn("mkdir", schema.SCHEMA_TEXT)
+        self.assertIn("gcc", coding)
+        self.assertNotIn("objcopy", coding)
+        self.assertNotIn("pinout", coding)
+        self.assertIn("objcopy", embedded)
+        self.assertIn("pinout", embedded)
+        self.assertIn("register", embedded)
+        self.assertIn("register", embedded)
+        self.assertNotIn("register", coding)
+        for term in ("mkdir", "objcopy", "arm-none-eabi-gcc", "pinout"):
+            self.assertNotIn(term, universal_rules())
+            self.assertNotIn(term, stages.TEACHING_PREAMBLE)
+            self.assertNotIn(term, schema.SCHEMA_TEXT)
 
     def test_general_profile_is_minimal_core_only_and_no_commands(self):
         profile_file = (ROOT / "profiles" / "general.md").read_text(encoding="utf-8")

@@ -15,6 +15,7 @@ from pipeline import inputs, run, schema, stages
 from tests.hermetic import patch_fixture_models_cache
 
 CODING_RULES = stages.load_profile_rules("coding")
+EMBEDDED_RULES = stages.load_profile_rules("embedded")
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "startup_v9_live"
@@ -293,7 +294,7 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
         ws_lesson, = inputs.load(WS_FIXTURE / "lesson" / "BAI_04_STARTUP.md", self.cfg["input"])
         raw = (WS_FIXTURE / "attempt0.raw.txt").read_text(encoding="utf-8")
         raw_blocks = schema.parse_blocks(raw)
-        before = schema.validate(raw_blocks, WS_FIXTURE / "lesson", ws_lesson.sources, profile_rules=CODING_RULES)
+        before = schema.validate(raw_blocks, WS_FIXTURE / "lesson", ws_lesson.sources, profile_rules=EMBEDDED_RULES)
         self.assertTrue(any("id='b11'" in error and "code is not verbatim" in error
                             for error in before))
         blocks, warnings = schema.normalize_lesson_blocks(
@@ -303,7 +304,7 @@ class ValidateResponseAndRepairTests(unittest.TestCase):
         source = ws_lesson.sources["BAI_04_STARTUP.md"]
         match = re.search(r"```text\n(Bai_04_Startup/.*?)\n```", source, re.S)
         self.assertEqual(b11["text"], match.group(1))
-        self.assertEqual(schema.validate(blocks, WS_FIXTURE / "lesson", ws_lesson.sources, profile_rules=CODING_RULES), [])
+        self.assertEqual(schema.validate(blocks, WS_FIXTURE / "lesson", ws_lesson.sources, profile_rules=EMBEDDED_RULES), [])
 
     def test_non_whitespace_code_change_still_rejected(self):
         source = {"lesson.md": "```python\n    value = 1\n```"}

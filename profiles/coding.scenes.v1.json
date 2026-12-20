@@ -4,13 +4,7 @@
   "entity_kinds": {
     "file": "item",
     "tool": "actor",
-    "process": "event",
-    "memory_region": "location",
-    "register": "data",
-    "device": "item",
-    "signal": "data",
-    "section": "container",
-    "symbol": "data"
+    "process": "event"
   },
   "relation_kinds": {
     "reads": "uses",

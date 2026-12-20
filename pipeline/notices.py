@@ -29,6 +29,8 @@ _PROFILE_REASONS = {
     "shell commands": "shell_commands",
     "source files": "source_files",
     "no code fences, shell commands or source files": "no_code_signals",
+    "embedded toolchain": "embedded_toolchain",
+    "embedded low-level signals": "embedded_signals",
 }
 
 

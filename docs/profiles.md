@@ -50,22 +50,36 @@ recorded profile (old runs without one fall back to `coding` with a warning).
 ## Deterministic selection signals
 
 `pipeline.stages.select_profile(lesson)` selects exactly one profile with no
-AI call:
+AI call, in this order:
 
-- **`coding`** when the loaded lesson has a fenced code line (three or more
-  backticks or tildes), a shell command (an inline code span whose first token
-  after an optional `$` and stripping trailing `;`, `|`, `&` is in
-  `profiles/coding.rules.v1.json` `command_words`, or a Markdown line beginning
-  with `$ `), or a non-`.md` source file beside the lesson.
+- **`embedded`** when the loaded Markdown has either (a) a toolchain command
+  from `profiles/embedded.rules.v1.json` `command_words` in an inline code span
+  or `$ ` line, or an `arm-none-eabi-*` token, reason `embedded toolchain`; or
+  (b) at least two of the low-level signal categories, reason
+  `embedded low-level signals`: register/address signals (a register term such
+  as `register`, `thanh ghi`, `bitfield`, `GPFSEL*`, `GPSET*`, `GPCLR*`, or two
+  or more `0x..` values), memory/linker signals (`linker`, `trình liên kết`,
+  `.ld`, `.bss`/`.data`/`.text`/`.rodata`, `section`, `phân đoạn`, `symbol`,
+  `ký hiệu`, `SRAM`, `Flash`, `Reset_Handler`, `startup`, `vector table`), and
+  microcontroller/peripheral signals (`GPIO`, `vi điều khiển`, `MCU`,
+  `microcontroller`, `STM32`, `pinout`, `chân`, `UART`, `SPI`, `I2C`, `ADC`,
+  `DMA`, `timer`, `ngắt`, `interrupt`). Existing lessons keep their profile
+  unless clearly embedded; the recorded change is `samples/vi-gpio/lesson.md`
+  (`coding` → `embedded`, reason `embedded low-level signals`).
+- **`coding`** when not embedded and the loaded lesson has a fenced code line
+  (three or more backticks or tildes), a shell command (an inline code span
+  whose first token after an optional `$` and stripping trailing `;`, `|`, `&`
+  is in `profiles/coding.rules.v1.json` `command_words`, or a Markdown line
+  beginning with `$ `), or a non-`.md` source file beside the lesson.
 - **`general`** otherwise. `general` adds no subject rules, no scene kinds and
   no command words.
 
 Selection is deterministic and rule-based, not a classifier. Adding another
 subject means adding its three files and a deterministic selection signal in
 `pipeline/stages.py` (and a test in `tests/test_profiles.py`); the product
-pipeline currently selects only `coding` and `general` and has no user-facing
-profile override, and there is no hidden model call. Keep the order and reasons
-stable so recorded runs and tests remain reproducible.
+pipeline currently selects `embedded`, `coding` and `general` and has no
+user-facing profile override, and there is no hidden model call. Keep the order and reasons stable
+so recorded runs and tests remain reproducible.
 
 ## Eval lessons and expected outcomes
 

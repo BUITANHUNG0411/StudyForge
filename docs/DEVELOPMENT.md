@@ -314,7 +314,7 @@ for fixtures and source-change refusal checks.
   tool-free `run()` sessions with NDJSON events/raw output and no hidden
   provider fallback. Claude Code and Codex CLI feasibility findings are in
   `docs/adapters.md`.
-- `profiles/`: subject profiles (`coding.md`, `general.md`), scene vocabulary maps (`*.scenes.v1.json`) and rule data (`*.rules.v1.json`); `stages.select_profile` picks coding on code fences, shell commands or source files, otherwise general.
+- `profiles/`: subject profiles (`embedded.md`, `coding.md`, `general.md`), scene vocabulary maps (`*.scenes.v1.json`) and rule data (`*.rules.v1.json`); `stages.select_profile` picks embedded on embedded toolchain commands or two low-level signal categories, then coding on code fences, shell commands or source files, otherwise general.
 - `contracts/api.v1.schema.json`: versioned local API requests, responses and events.
 - `ui/`: Vite + React + TypeScript (strict) + Tailwind + shadcn/ui + Motion run
   screen and lesson reader, generated contract types, bundled Vietnamese-capable
@@ -370,7 +370,7 @@ for failed or cancelled runs. Unreported usage remains unknown.
 
 The local loader uses Linux no-follow file access. Public-repository fetching,
 large-lesson splitting, caching and further subject profiles beyond
-`coding`/`general` remain future work; local RPM installation was not run here
+more subject profiles beyond `embedded`/`coding`/`general` remain future work; local RPM installation was not run here
 because it needs sudo, and the AppImage was run instead. Scene viewer keyboard
 stepping applies while the scene or one of its controls has focus; the viewer
 scales with the reader column. Lessons exceeding the estimated context budget

@@ -69,12 +69,16 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(events[-1]["blocks_path"], blocks_path)
         cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
         lesson, = inputs.load(fixture / "lesson" / md_name, cfg["input"])
+        profile_name = stages.select_profile(lesson)
         expected, errors, _, _ = stages.validate_response(
             (fixture / "attempt0.raw.txt").read_text(encoding="utf-8"),
             lesson.sources[md_name], fixture / "lesson", lesson.sources, cfg,
-            scene_profile=stages.load_scene_profile("coding"), profile_rules=stages.load_profile_rules("coding"))
+            scene_profile=stages.load_scene_profile(profile_name),
+            profile_rules=stages.load_profile_rules(profile_name))
         self.assertEqual(errors, [])
-        self.assertEqual(json.loads(blocks_path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": expected})
+        actual = json.loads(blocks_path.read_text(encoding="utf-8"))
+        self.assertEqual(actual["blocks"], expected)
+        self.assertNotIn("scenes", actual)
 
     def assert_finalized(self, events, summary):
         done = [{
@@ -112,11 +116,11 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(prompt_event["prompt_version"], "18")
         self.assertEqual(prompt_event["chars"], len(master))
         self.assertEqual(prompt_event["layers"],
-                         ["teaching", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding"])
-        self.assertEqual(prompt_event["profile"], "coding")
-        self.assertEqual(prompt_event["profile_reason"], "code fences")
-        self.assertEqual(summary["profile"], "coding")
-        self.assertEqual(summary["profile_reason"], "code fences")
+                         ["teaching", "core_rules", "profile:embedded", "contract", "scene_vocabulary:embedded"])
+        self.assertEqual(prompt_event["profile"], "embedded")
+        self.assertEqual(prompt_event["profile_reason"], "embedded low-level signals")
+        self.assertEqual(summary["profile"], "embedded")
+        self.assertEqual(summary["profile_reason"], "embedded low-level signals")
 
         generating = [e for e in events if e.get("kind") == "step" and e.get("step") == "generate"]
         self.assertEqual(generating[0]["status"], "running")

@@ -181,7 +181,7 @@ const vi: UiStrings = {
   cancelling: "Đang hủy…",
   profileLabel: "Hồ sơ môn học",
   profilePending: "Sẽ hiển thị khi bắt đầu",
-  profileName: (profile) => ({ coding: "Lập trình", general: "Tổng quát" })[profile] ?? profile,
+  profileName: (profile) => ({ coding: "Lập trình", general: "Tổng quát", embedded: "Nhúng" })[profile] ?? profile,
   profileReason: (code) =>
     ({
       code_fences: "có khối mã",
@@ -191,6 +191,8 @@ const vi: UiStrings = {
       explicit_selection: "được chọn thủ công",
       recorded_profile: "theo bản ghi lời nhắc gốc",
       old_run_fallback: "bản chạy cũ không ghi hồ sơ; dùng coding",
+      embedded_toolchain: "có lệnh toolchain nhúng",
+      embedded_signals: "tín hiệu vi điều khiển và cấp thấp",
     })[code ?? ""] ?? "không rõ",
   progressTitle: "Tiến trình xử lý",
   progressIdle: "Tiến trình và kết quả sẽ hiển thị ở đây sau khi bạn bắt đầu.",
@@ -302,7 +304,7 @@ const en: UiStrings = {
   cancelling: "Cancelling…",
   profileLabel: "Subject profile",
   profilePending: "Shown once the run starts",
-  profileName: (profile) => ({ coding: "Coding", general: "General" })[profile] ?? profile,
+  profileName: (profile) => ({ coding: "Coding", general: "General", embedded: "Embedded" })[profile] ?? profile,
   profileReason: (code) =>
     ({
       code_fences: "code fences",
@@ -312,6 +314,8 @@ const en: UiStrings = {
       explicit_selection: "selected explicitly",
       recorded_profile: "recorded in the original prompt",
       old_run_fallback: "old run had no recorded profile; using coding",
+      embedded_toolchain: "embedded toolchain commands",
+      embedded_signals: "microcontroller and low-level signals",
     })[code ?? ""] ?? "unknown",
   progressTitle: "Processing progress",
   progressIdle: "Progress and results will appear here after you start.",

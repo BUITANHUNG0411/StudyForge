@@ -63,6 +63,12 @@ class ProfileSelection(unittest.TestCase):
             (lesson("# Commands\n\n$ git status\n"), "coding", "shell commands"),
             (lesson("# Code\n\nA program.\n", {"main.c": "int main(void){return 0;}\n"}),
              "coding", "source files"),
+            (lesson("# Embedded\n\nRun `arm-none-eabi-gcc -c main.c`.\n"), "embedded",
+             "embedded toolchain"),
+            (lesson("# Low level\n\n| GPFSEL1 | 0x04 |\n| GPSET0 | 0x1C |\n\nGPIO của vi điều khiển.\n"),
+             "embedded", "embedded low-level signals"),
+            (lesson("# Low level\n\nStartup linker script places .data and .bss in SRAM and Flash; register RCC is at 0x40021000.\n"),
+             "embedded", "embedded low-level signals"),
         ]
         for item, expected, reason in cases:
             with self.subTest(expected=expected, reason=reason):
@@ -72,8 +78,9 @@ class ProfileSelection(unittest.TestCase):
         self.assertEqual(stages.profile_reason(object()), "no code fences, shell commands or source files")
         gpio, = __import__("pipeline.inputs", fromlist=["load"]).load(
             ROOT / "samples" / "vi-gpio" / "lesson.md", self.cfg["input"])
-        self.assertEqual(stages.select_profile(gpio), "coding")
-        self.assertEqual(stages.profile_reason(gpio), "code fences")
+        self.assertEqual(stages.select_profile(gpio), "embedded")
+        self.assertEqual(stages.profile_reason(gpio), "embedded low-level signals")
+        self.assertEqual(stages.profile_reason_code(gpio), "embedded_signals")
 
     def test_general_profile_loads_core_only_and_no_command_rules(self):
         self.assertEqual(stages.load_profile("general"),
@@ -87,6 +94,41 @@ class ProfileSelection(unittest.TestCase):
         self.assertEqual(rules["command_words"], [])
         self.assertEqual(rules["scene_command_words"], [])
         self.assertEqual(rules["silent_on_success"], {"executables": [], "with_any_flag": {}})
+
+    def test_embedded_and_coding_profiles_split_vocabulary_and_rules(self):
+        coding_scene = stages.load_scene_profile("coding")
+        embedded_scene = stages.load_scene_profile("embedded")
+        self.assertEqual(set(coding_scene["entity_kinds"]), {"file", "tool", "process"})
+        for kind in ("memory_region", "register", "device", "signal", "section", "symbol"):
+            self.assertNotIn(kind, coding_scene["entity_kinds"])
+            self.assertIn(kind, embedded_scene["entity_kinds"])
+        self.assertEqual(embedded_scene["entity_kinds"]["register"], "data")
+        self.assertEqual(embedded_scene["entity_kinds"]["memory_region"], "location")
+        self.assertEqual(embedded_scene["relation_kinds"]["copies_to"], "transforms")
+        coding_rules = stages.load_profile_rules("coding")
+        embedded_rules = stages.load_profile_rules("embedded")
+        for word in ("arm-none-eabi-gcc", "arm-none-eabi-objcopy", "openocd", "objcopy", "readelf"):
+            self.assertIn(word, embedded_rules["command_words"])
+            self.assertNotIn(word, coding_rules["command_words"])
+        self.assertIn("mkdir", coding_rules["command_words"])
+        self.assertIn("gcc", coding_rules["command_words"])
+        self.assertIn("-E", embedded_rules["silent_on_success"]["with_any_flag"]["arm-none-eabi-gcc"])
+        self.assertNotIn("arm-none-eabi-gcc", coding_rules["silent_on_success"]["with_any_flag"])
+        self.assertIn("pinout", stages.load_profile("embedded"))
+        self.assertNotIn("pinout", stages.load_profile("coding"))
+        cfg = stages.effective_config({})
+        cfg["backend"]["model"] = None
+        docs = {"universal": "U", "profile": stages.load_profile("embedded"),
+                "scene_vocabulary": embedded_scene}
+        master, facts = stages.stage1("lesson", Path("."), {"lesson.md": "lesson"}, cfg,
+                                      docs, lambda *_: None)
+        self.assertIn("=== SUBJECT PROFILE: EMBEDDED ===", master)
+        self.assertIn("register:data", master)
+        self.assertIn("memory_region:location", master)
+        self.assertEqual(facts["layers"][2:], ["profile:embedded", "contract", "scene_vocabulary:embedded"])
+        self.assertEqual(stages.profile_reason_code(types.SimpleNamespace(
+            path=Path("lesson.md"), sources={"lesson.md": "# X\n\nRun `arm-none-eabi-gcc -c main.c`.\n"})),
+            "embedded_toolchain")
 
     def test_selector_missing_profile_fails_clearly(self):
         with self.assertRaisesRegex(ValueError, "scene vocabulary profile is required"):
