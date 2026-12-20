@@ -25,6 +25,10 @@ export default function App() {
     document.documentElement.lang = locale;
   }, [locale]);
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view.kind]);
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-background text-foreground">

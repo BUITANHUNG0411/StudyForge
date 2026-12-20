@@ -63,7 +63,7 @@ Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`.
 - `contracts/`: versioned block/scene/API JSON Schemas; Python validation and generated UI types derive from them.
 - `samples/`, `tests/fixtures/`: sample lessons, golden output, recorded responses; fixtures stay outside ignored `out/`.
 - `spikes/<name>/`: throwaway experiments with `REPORT.md`; product code never imports from `spikes/`.
-- `api/`: local HTTP/SSE API over `pipeline/`; `ui/`: React/TS run screen (tokens, vi/en strings, bundled fonts, generated contracts); `ui/src-tauri/`: Tauri v2 shell launching the API sidecar and shell-picked lesson paths. Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
+- `api/`: local HTTP/SSE API over `pipeline/`; `ui/`: React/TS run screen and reader (tokens, vi/en strings, bundled fonts, generated contracts); `ui/src-tauri/`: Tauri v2 shell launching the API sidecar and shell-picked lesson paths. Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
 - `config.toml`/`opencode.json`: runtime configuration; `README.md` for non-technical users; developer details in `docs/DEVELOPMENT.md`; UI screenshots in `docs/screenshots/`.
 
 ## Rule map

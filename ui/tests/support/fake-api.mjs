@@ -26,7 +26,30 @@ function upgradeScene(scene) {
   return upgraded;
 }
 
+function syntheticLongDocument() {
+  const blocks = [];
+  for (let section = 0; section < 12; section += 1) {
+    blocks.push({
+      id: `h${section}`,
+      type: "heading",
+      provenance: "source",
+      title: `Section ${section + 1}`,
+      level: section % 3 === 0 ? 1 : 2,
+    });
+    for (let paragraph = 0; paragraph < 4; paragraph += 1) {
+      blocks.push({
+        id: `p${section}_${paragraph}`,
+        type: "theory",
+        provenance: "source",
+        text: `Paragraph ${section + 1}.${paragraph + 1} with **bold** text.`,
+      });
+    }
+  }
+  return { schema_version: 2, blocks, scenes: [] };
+}
+
 export function recordedDocument(lessonName = "vi-gpio.md") {
+  if (lessonName === "long.md") return syntheticLongDocument();
   const relative = FIXTURES[lessonName] ?? FIXTURES["lesson.md"];
   const raw = readFileSync(path.join(repoRoot, relative), "utf8");
   const match = raw.match(/<<<BLOCKS\s*([\s\S]*?)\s*BLOCKS>>>/);

@@ -119,16 +119,6 @@ export function isLongLesson(blocks: BlocksBlock[]): boolean {
   return blocks.length >= LONG_LESSON_BLOCKS;
 }
 
-export function collectAssetPaths(blocks: BlocksBlock[]): string[] {
-  const paths: string[] = [];
-  for (const block of blocks) {
-    if (block.type === "diagram" && block.kind === "embedded" && typeof block.asset_path === "string") {
-      if (!paths.includes(block.asset_path)) paths.push(block.asset_path);
-    }
-  }
-  return paths;
-}
-
 export interface ScenePlacements {
   after: Record<string, SceneDocument[]>;
   end: SceneDocument[];

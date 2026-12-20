@@ -33,6 +33,7 @@ test("reader renders vi-gpio blocks, embedded diagram, terminal states, scene pl
   try {
     await configurePage(page, api);
     await openReaderForLesson(page, "vi-gpio.md");
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.getByTestId("reader-toc")).toContainText("Khái niệm");
     await expect(page.getByTestId("toc-h1")).toHaveAttribute("data-active", "true");
     const content = page.getByTestId("reader-content");
@@ -100,6 +101,26 @@ test("degrades a broken embedded diagram to its captioned placeholder", async ({
     await expect(placeholder).toContainText("Illustration unavailable.");
     await expect(embeddedBlock.locator('[data-testid="embedded-diagram"]')).toHaveCount(0);
     await expect(embeddedBlock.getByRole("figure")).toContainText("Mạch LED");
+  } finally {
+    await api.close();
+  }
+});
+
+test("long lessons apply content-visibility virtualization and keep TOC navigation working", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await openReaderForLesson(page, "long.md");
+    const content = page.getByTestId("reader-content");
+    await expect(content).toHaveClass(/reader-long/);
+    await expect(content.locator('[data-block-type="heading"]')).toHaveCount(12);
+    const visibility = await content
+      .locator(".reader-block")
+      .first()
+      .evaluate((element) => getComputedStyle(element).contentVisibility);
+    expect(visibility).toBe("auto");
+    await page.getByTestId("toc-h11").click();
+    await expect(page.getByTestId("toc-h11")).toHaveAttribute("data-active", "true");
   } finally {
     await api.close();
   }

@@ -14,7 +14,6 @@ import { BlockView, type ReaderBlockContext } from "../../src/reader/BlockView";
 import { tokenizeCode } from "../../src/reader/highlight";
 import {
   buildToc,
-  collectAssetPaths,
   detectLessonLanguage,
   isLongLesson,
   isNonLinuxTerminal,
@@ -36,6 +35,7 @@ function context(lessonLocale: "vi" | "en" = "vi"): ReaderBlockContext {
     headings,
     assetUrls: { "assets/led.svg": "blob:asset-led" },
     assetErrors: {},
+    onAssetRequest: vi.fn(),
     onAssetError: vi.fn(),
     onExternal: vi.fn(),
     onAnchor: vi.fn(),
@@ -408,7 +408,6 @@ describe("reader model and highlighter", () => {
     expect(isNonLinuxTerminal({ ...terminal, shell: "powershell" })).toBe(true);
     expect(isNonLinuxTerminal({ ...terminal, input: "C:\\work\\run.cmd" })).toBe(true);
     expect(isNonLinuxTerminal(terminal)).toBe(false);
-    expect(collectAssetPaths([embeddedDiagram, { ...embeddedDiagram, asset_path: "assets/led.svg" }])).toEqual(["assets/led.svg"]);
     expect(isLongLesson([theory])).toBe(false);
     expect(isLongLesson(Array.from({ length: 60 }, (_, index) => ({ ...theory, id: `t${index}` })))).toBe(true);
     const tokens = tokenizeCode("def f(x):\n  return \"ok\"  # done", "python");

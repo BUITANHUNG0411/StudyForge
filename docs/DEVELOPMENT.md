@@ -149,10 +149,10 @@ The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
 recorded-response replay, validation, agent instructions, notices and the
 local API; the full suite contains 186 tests. They are offline/mocked-provider
-and never send live AI requests. UI verification: 26 Vitest tests, 10
+and never send live AI requests. UI verification: 26 Vitest tests, 11
 Playwright Chromium e2e tests against the Vite dev server and fake
 recorded-response API (run screen and reader over the recorded vi-gpio,
-04-maths-formulas and 06-long-lab lessons), and one Tauri smoke test
+04-maths-formulas and 06-long-lab lessons plus a synthetic long lesson), and one Tauri smoke test
 (`npm run test:tauri`) that launches the debug app through
 `tauri-driver`/`WebKitWebDriver`, runs a recorded-response lesson through the
 real API with the source-only fake adapter, opens the lesson reader, and checks

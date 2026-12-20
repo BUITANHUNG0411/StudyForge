@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ListTree } from "lucide-react";
 import type { SceneDocument } from "../generated/contracts";
 import { fetchAsset } from "../api/client";
@@ -11,7 +11,6 @@ import { AiMarker, BlockView, type ReaderBlockContext } from "./BlockView";
 import {
   blockAnchorId,
   buildToc,
-  collectAssetPaths,
   detectLessonLanguage,
   isLongLesson,
   placeScenes,
@@ -38,7 +37,7 @@ function ScenePlaceholder({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {isScene ? scene.id : "scene"}
+            {isScene ? scene.id : text.scenePlaceholderLabel}
           </p>
           <h3 className="mt-0.5 text-base font-bold">{scene.caption}</h3>
         </div>
@@ -71,36 +70,49 @@ export function ReaderScreen({ data, onBack }: { data: ReaderData; onBack: () =>
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const [assetErrors, setAssetErrors] = useState<Record<string, boolean>>({});
   const [linkError, setLinkError] = useState<string | null>(null);
+  const assetControllers = useRef<Set<AbortController>>(new Set());
+  const assetObjectUrls = useRef<string[]>([]);
+  const requestedAssets = useRef<Set<string>>(new Set());
+  const assetsActive = useRef(true);
 
   useEffect(() => {
-    const paths = collectAssetPaths(blocks);
-    if (paths.length === 0) return;
-    const controller = new AbortController();
-    const created: string[] = [];
-    let active = true;
+    assetsActive.current = true;
     setAssetUrls({});
     setAssetErrors({});
-    for (const assetPath of paths) {
-      fetchAsset(data.runId, assetPath, controller.signal)
-        .then((blob) => {
-          if (!active) return;
-          const url = URL.createObjectURL(blob);
-          created.push(url);
-          setAssetUrls((previous) => ({ ...previous, [assetPath]: url }));
-        })
-        .catch(() => {
-          if (!active || controller.signal.aborted) return;
-          setAssetErrors((previous) => ({ ...previous, [assetPath]: true }));
-        });
-    }
     return () => {
-      active = false;
-      controller.abort();
-      for (const url of created) URL.revokeObjectURL(url);
+      assetsActive.current = false;
+      requestedAssets.current.clear();
+      for (const controller of assetControllers.current) controller.abort();
+      assetControllers.current.clear();
+      for (const url of assetObjectUrls.current) URL.revokeObjectURL(url);
+      assetObjectUrls.current = [];
       setAssetUrls({});
       setAssetErrors({});
     };
   }, [data.runId, blocks]);
+
+  const requestAsset = useCallback(
+    (assetPath: string) => {
+      if (!assetsActive.current || requestedAssets.current.has(assetPath)) return;
+      requestedAssets.current.add(assetPath);
+      const controller = new AbortController();
+      assetControllers.current.add(controller);
+      fetchAsset(data.runId, assetPath, controller.signal)
+        .then((blob) => {
+          assetControllers.current.delete(controller);
+          if (!assetsActive.current) return;
+          const url = URL.createObjectURL(blob);
+          assetObjectUrls.current.push(url);
+          setAssetUrls((previous) => ({ ...previous, [assetPath]: url }));
+        })
+        .catch(() => {
+          assetControllers.current.delete(controller);
+          if (!assetsActive.current || controller.signal.aborted) return;
+          setAssetErrors((previous) => ({ ...previous, [assetPath]: true }));
+        });
+    },
+    [data.runId],
+  );
 
   const scrollToHeading = useCallback((headingId: string) => {
     setActiveHeading(headingId);
@@ -165,6 +177,7 @@ export function ReaderScreen({ data, onBack }: { data: ReaderData; onBack: () =>
     headings: toc,
     assetUrls,
     assetErrors,
+    onAssetRequest: requestAsset,
     onAssetError: markAssetError,
     onExternal: openExternal,
     onAnchor: scrollToHeading,

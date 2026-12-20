@@ -76,6 +76,7 @@ export interface UiStrings {
   sceneViewerComingNext: string;
   sceneSteps: (count: number) => string;
   sceneUnavailable: string;
+  scenePlaceholderLabel: string;
   quickSummary: string;
   needsVerification: string;
   terminalInputLabel: string;
@@ -245,6 +246,7 @@ const vi: UiStrings = {
   sceneViewerComingNext: "Trình xem cảnh sẽ có ở bước tiếp theo",
   sceneSteps: (count) => `${count} bước`,
   sceneUnavailable: "Không thể hiển thị cảnh.",
+  scenePlaceholderLabel: "cảnh",
   quickSummary: "Tóm tắt nhanh",
   needsVerification: "Cần kiểm chứng",
   terminalInputLabel: "Lệnh",
@@ -358,6 +360,7 @@ const en: UiStrings = {
   sceneViewerComingNext: "Scene viewer coming next",
   sceneSteps: (count) => `${count} ${count === 1 ? "step" : "steps"}`,
   sceneUnavailable: "Scene unavailable.",
+  scenePlaceholderLabel: "scene",
   quickSummary: "Quick summary",
   needsVerification: "Needs verification",
   terminalInputLabel: "Command",

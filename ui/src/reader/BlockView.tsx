@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ImageOff, Images, Terminal as TerminalIcon } from "lucide-react";
 import type {
   BlocksBlock,
@@ -30,6 +30,7 @@ export interface ReaderBlockContext {
   headings: HeadingItem[];
   assetUrls: Record<string, string>;
   assetErrors: Record<string, boolean>;
+  onAssetRequest: (assetPath: string) => void;
   onAssetError: (assetPath: string) => void;
   onExternal: (url: string) => void;
   onAnchor: (headingId: string) => void;
@@ -254,11 +255,37 @@ function TableBlock({ block, ctx }: { block: BlocksTable; ctx: ReaderBlockContex
 
 function DiagramBlock({ block, ctx }: { block: BlocksDiagram; ctx: ReaderBlockContext }) {
   const embedded = diagramBlockAsEmbedded(block);
-  const assetUrl = embedded ? ctx.assetUrls[block.asset_path] : undefined;
-  const assetFailed = embedded ? ctx.assetErrors[block.asset_path] : false;
+  const assetPath = embedded ? block.asset_path : null;
+  const assetUrl = assetPath ? ctx.assetUrls[assetPath] : undefined;
+  const assetFailed = assetPath ? Boolean(ctx.assetErrors[assetPath]) : false;
+  const figureRef = useRef<HTMLElement>(null);
+  const shouldRequest = Boolean(assetPath && !assetUrl && !assetFailed);
+  const onAssetRequest = ctx.onAssetRequest;
+
+  useEffect(() => {
+    if (!shouldRequest || !assetPath) return;
+    const node = figureRef.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === "undefined") {
+      onAssetRequest(assetPath);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          onAssetRequest(assetPath);
+        }
+      },
+      { rootMargin: "400px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [assetPath, onAssetRequest, shouldRequest]);
+
   return (
     <BlockFrame block={block} ctx={ctx} className="reader-diagram">
-      <figure className="m-0">
+      <figure ref={figureRef} className="m-0">
         {embedded && !assetFailed ? (
           assetUrl ? (
             <img
@@ -268,7 +295,9 @@ function DiagramBlock({ block, ctx }: { block: BlocksDiagram; ctx: ReaderBlockCo
               className="mx-auto max-h-96 max-w-full rounded-md border border-border bg-surface-muted object-contain p-2"
               data-testid="embedded-diagram"
               data-asset-path={block.asset_path}
-              onError={() => ctx.onAssetError(block.asset_path)}
+              onError={() => {
+                if (assetPath) ctx.onAssetError(assetPath);
+              }}
             />
           ) : (
             <div
