@@ -28,7 +28,7 @@ FIXTURE = REPO_ROOT / "tests" / "fixtures" / "vi_gpio_v15_live" / "attempt0.raw.
 LESSON = REPO_ROOT / "samples" / "vi-gpio" / "lesson.md"
 TAURI_DRIVER = Path.home() / ".local" / "bin" / "tauri-driver"
 WEBKIT_DRIVER = Path("/usr/bin/WebKitWebDriver")
-DEFAULT_APPIMAGE = REPO_ROOT / "ui" / "src-tauri" / "target" / "release" / "bundle" / "appimage" / "StudyForge_0.2.0_amd64.AppImage"
+DEFAULT_APPIMAGE = REPO_ROOT / "ui" / "src-tauri" / "target" / "release" / "bundle" / "appimage" / "StudyForge_0.3.0_amd64.AppImage"
 DEFAULT_SHOTS = REPO_ROOT / "docs" / "screenshots" / "installed"
 
 

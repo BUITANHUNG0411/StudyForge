@@ -157,6 +157,28 @@ describe("reader block rendering", () => {
     expect(reference).toContain("Text diagram");
   });
 
+  it("renders a failed-part placeholder with heading, cause and AI marker", () => {
+    const failedNote: BlocksNote = {
+      id: "b2",
+      type: "note",
+      provenance: "ai-generated",
+      title: "Failed section",
+      text: "Section not generated: Failed section. First cause: parse error: bad json",
+    };
+    const html = renderBlock(failedNote, {
+      ...context("en"),
+      failedParts: {
+        b2: { part: 2, heading: "Failed section", cause: "parse error: bad json", block_id: "b2", attempts: 2 },
+      },
+    });
+    expect(html).toContain('data-testid="failed-part-placeholder"');
+    expect(html).toContain("Failed section");
+    expect(html).toContain("Section not generated: Failed section. First cause: parse error: bad json");
+    expect(html).toContain('data-testid="failed-placeholder-label"');
+    expect(html).toContain("AI-generated, unverified");
+    expect(html).toContain('data-testid="ai-marker"');
+  });
+
   it("renders terminal output states, markers on AI output only, and non-Linux labels", () => {
     const knownEmpty = renderBlock(terminal);
     expect(knownEmpty).toContain("(không có đầu ra)");

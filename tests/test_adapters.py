@@ -40,7 +40,7 @@ class InterfaceConformance(unittest.TestCase):
             with fixture_models_cache(), \
                     mock.patch.object(opencode, "_executable", return_value=str(script)):
                 result = opencode.run("prompt", {"lesson.md": "source"}, cancel,
-                                      model="provider/model", idle_timeout=5, max_timeout=5)
+                                      model="provider/model", timeout=5)
         self.assertEqual(result["text"], "ok")
         self.assertEqual(result["raw_response"], raw)
         self.assertEqual(result["events"], [json.loads(raw)])
@@ -57,7 +57,7 @@ class InterfaceConformance(unittest.TestCase):
             with mock.patch.object(opencode, "_executable", return_value=str(script)):
                 with self.assertRaisesRegex(RuntimeError, "Run cancelled"):
                     opencode.run("prompt", cancel=cancel, model="provider/model",
-                                 idle_timeout=5, max_timeout=5)
+                                 timeout=5)
 
 
 class Detection(unittest.TestCase):
@@ -193,7 +193,7 @@ class Selection(unittest.TestCase):
                 return 1000
 
             def run(self, prompt, lesson_files=None, cancel=None, *, model, tools="",
-                    idle_timeout, max_timeout, log=print, on_start=None, on_progress=None):
+                    timeout, log=print, on_start=None, on_progress=None):
                 calls.append((prompt, lesson_files, model, tools, cancel))
                 raise RuntimeError("fake adapter failed")
 
@@ -205,8 +205,8 @@ class Selection(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         prompt, lesson_files, model, tools, cancel = calls[0]
         self.assertEqual(lesson_files, {"lesson.md": "# Lesson\nSource text.\n"})
-        self.assertEqual((model, tools, cancel), ("model-x", "", None))
-        self.assertIsNone(cancel)
+        self.assertEqual((model, tools), ("model-x", ""))
+        self.assertTrue(callable(cancel))
 
     def test_validate_model_accepts_custom_model_from_signed_in_providers(self):
         with mock.patch.object(opencode, "list_models", return_value=["provider/known"]), \

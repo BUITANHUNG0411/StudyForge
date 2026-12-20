@@ -304,12 +304,38 @@ export interface ApiShellPathResponse {
 }
 /**
  * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
+ * via the `definition` "ApiPart_state".
+ */
+export interface ApiPartState {
+  part: number;
+  heading: string;
+  level?: number;
+  status: "pending" | "running" | "done" | "failed" | "cancelled";
+  started_at?: number | null;
+  elapsed_s?: number | null;
+  attempt?: number;
+  prompt_chars?: number;
+  message?: string;
+}
+/**
+ * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
+ * via the `definition` "ApiFailed_part".
+ */
+export interface ApiFailedPart {
+  part: number;
+  heading: string;
+  cause: string;
+  block_id: string;
+  attempts?: number;
+}
+/**
+ * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
  * via the `definition` "ApiRun".
  */
 export interface ApiRun {
   run_id: string;
   lesson: string;
-  status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  status: "queued" | "running" | "succeeded" | "succeeded_with_errors" | "failed" | "cancelled";
   adapter: string;
   model: string;
   created_at: number;
@@ -363,6 +389,7 @@ export interface ApiRunResult {
   blocks: BlocksDocument;
   warnings: string[];
   warning_entries?: ApiWarningEntry[];
+  failed_parts?: ApiFailedPart[];
 }
 /**
  * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
@@ -424,4 +451,10 @@ export interface ApiEvent {
   output_states?: ApiOutputStates;
   message?: string;
   validation_errors?: string[];
+  parts_total?: number;
+  parts_done?: number;
+  parts_running?: number;
+  parts_failed?: number;
+  parts?: ApiPartState[];
+  failed_parts?: ApiFailedPart[];
 }

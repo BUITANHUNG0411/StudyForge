@@ -30,6 +30,8 @@ The reader screen displays the validated `blocks.json` document (from a just-fin
 - Valid scenes render at their referenced block position in the interactive isometric scene viewer (see Scene visual language); rejected scene placeholders show their caption and one localized AI marker.
 - Links follow `security.md`: `http(s)` targets open in the system browser through the shell/platform module, `#...` anchors matching a source heading scroll to that heading, and every other target renders as plain text with its target visible.
 - Long block lists virtualize offscreen blocks (with intrinsic size hints) while keeping the table of contents, heading anchors and active-heading tracking usable; images load lazily. Keyboard users can reach the skip link, table of contents, links and back button with visible focus.
+- Failed-part placeholders render distinctly with their section heading, first cause and AI marker. A reader banner lists failed parts and offers one action to re-run only the failed parts; that action starts a retry run and shows its progress.
+- The run screen reports the part count as `n of m parts` with running/failed counts and each part's heading, state and elapsed time. A completed-with-errors run shows a distinct title, failed-part list and keeps the lesson openable; history shows the status and opens the result.
 
 ## Scene visual language
 

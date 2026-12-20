@@ -1,4 +1,11 @@
-import type { ApiEvent, ApiRunResult, ApiTokens, ApiWarningEntry } from "../generated/contracts";
+import type {
+  ApiEvent,
+  ApiFailedPart,
+  ApiPartState,
+  ApiRunResult,
+  ApiTokens,
+  ApiWarningEntry,
+} from "../generated/contracts";
 
 export type StepName = "read" | "prompt" | "generate" | "validate";
 export type StepStatus = "pending" | "running" | "done" | "failed" | "cancelled";
@@ -32,6 +39,12 @@ export interface RunProgress {
   cancelledMessage: string | null;
   blockCount: number | null;
   sceneCount: number | null;
+  parts: ApiPartState[];
+  partsTotal: number;
+  partsDone: number;
+  partsRunning: number;
+  partsFailed: number;
+  failedParts: ApiFailedPart[];
 }
 
 const STEP_NAMES: StepName[] = ["read", "prompt", "generate", "validate"];
@@ -76,6 +89,12 @@ export function initialProgress(): RunProgress {
     cancelledMessage: null,
     blockCount: null,
     sceneCount: null,
+    parts: [],
+    partsTotal: 0,
+    partsDone: 0,
+    partsRunning: 0,
+    partsFailed: 0,
+    failedParts: [],
   };
 }
 
@@ -179,9 +198,25 @@ export function reduceRunEvent(
       if (!name || !STEP_NAMES.includes(name)) return state;
       const previous = state.steps[name];
       const terminal = ["done", "failed", "cancelled"].includes(previous.status);
+      const parts = Array.isArray(event.parts) ? event.parts : state.parts;
+      const sampled = Array.isArray(event.parts);
+      const count = (status: ApiPartState["status"]) => parts.filter((item) => item.status === status).length;
       return {
         ...state,
         currentStep: terminal ? state.currentStep : name,
+        parts,
+        partsTotal: typeof event.parts_total === "number"
+          ? event.parts_total
+          : sampled ? parts.length : state.partsTotal,
+        partsDone: typeof event.parts_done === "number"
+          ? event.parts_done
+          : sampled ? count("done") : state.partsDone,
+        partsRunning: typeof event.parts_running === "number"
+          ? event.parts_running
+          : sampled ? count("running") : state.partsRunning,
+        partsFailed: typeof event.parts_failed === "number"
+          ? event.parts_failed
+          : sampled ? count("failed") : state.partsFailed,
         steps: {
           ...state.steps,
           [name]: {
@@ -234,6 +269,9 @@ export function reduceRunEvent(
         queued: false,
         endedAtMs: nowMs,
         blockCount: typeof event.block_count === "number" ? event.block_count : state.blockCount,
+        failedParts: Array.isArray(event.failed_parts)
+          ? event.failed_parts.filter((item) => item && typeof item.block_id === "string")
+          : state.failedParts,
       };
     default:
       return state;
@@ -247,6 +285,9 @@ export function applyResult(state: RunProgress, result: ApiRunResult): RunProgre
     blockCount: result.blocks.blocks.length,
     sceneCount: scenes.filter((scene) => scene.kind === "scene").length,
     warnings: mergeWarningEntries(state.warnings, result.warning_entries, result.warnings),
+    failedParts: Array.isArray(result.failed_parts) && result.failed_parts.length > 0
+      ? result.failed_parts
+      : state.failedParts,
   };
 }
 

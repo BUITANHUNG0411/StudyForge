@@ -73,7 +73,7 @@ class FakeAdapter:
         return 10000
 
     def run(self, prompt, lesson_files=None, cancel=None, *, model, tools="",
-            idle_timeout, max_timeout, log=print, on_start=None, on_progress=None):
+            timeout, log=print, on_start=None, on_progress=None):
         self.calls.append(model)
         if self.started is not None:
             self.started.set()
@@ -175,7 +175,7 @@ class ApiTest(unittest.TestCase):
             status, body, _ = self.request("GET", f"/runs/{run_id}")
             self.assertEqual(status, 200)
             run = body["run"]
-            if not terminal or run["status"] in ("succeeded", "failed", "cancelled"):
+            if not terminal or run["status"] in ("succeeded", "succeeded_with_errors", "failed", "cancelled"):
                 return run
             time.sleep(0.01)
         self.fail("run did not finish")
@@ -239,12 +239,18 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(generate[0]["kind"], "step")
         self.assertEqual(generate[0]["status"], "running")
         progress = [event for event in generate if event["kind"] == "progress"]
-        self.assertEqual([event["output_chars"] for event in progress], [512, 900])
-        self.assertIsNone(progress[0]["tokens"])
-        self.assertFalse(progress[0]["tokens_reported"])
-        self.assertEqual(progress[1]["tokens"], {"input": 10, "output": 4})
-        self.assertTrue(progress[1]["tokens_reported"])
-        self.assertIn("duration_s", progress[0])
+        measured = [event for event in progress if "output_chars" in event]
+        self.assertEqual([event["output_chars"] for event in measured], [512, 900])
+        self.assertIsNone(measured[0]["tokens"])
+        self.assertFalse(measured[0]["tokens_reported"])
+        self.assertEqual(measured[1]["tokens"], {"input": 10, "output": 4})
+        self.assertTrue(measured[1]["tokens_reported"])
+        self.assertIn("duration_s", measured[0])
+        self.assertTrue(all(event.get("parts_total") == 1 for event in progress))
+        self.assertTrue(any(event.get("parts_running") == 1 for event in progress))
+        self.assertTrue(any(event.get("parts_done") == 1 for event in progress))
+        self.assertTrue(all(isinstance(event.get("parts"), list) and event["parts"][0]["elapsed_s"] is not None
+                            for event in progress if event["parts"][0]["status"] != "pending"))
 
     def test_adapters_endpoint_lists_registry_models(self):
         status, body, _ = self.request("GET", "/adapters")
@@ -817,6 +823,123 @@ class ApiTest(unittest.TestCase):
         status, error, _ = self.request("GET", f"/runs/{run_id}/result")
         self.assertEqual(status, 409)
         self.assert_contract(error, "error")
+
+    def test_completed_with_errors_result_and_retry_failed_parts_endpoint(self):
+        self.fake.response = make_response("<<<BLOCKS\n{not json}\nBLOCKS>>>")
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        run_id = body["run"]["run_id"]
+        events = self.read_events(run_id)
+        self.assertEqual(events[-1]["kind"], "done")
+        self.assertEqual(len(events[-1]["failed_parts"]), 1)
+        failed = events[-1]["failed_parts"][0]
+        self.assertIn("parse error", failed["cause"])
+        self.assertEqual(len(self.fake.calls), 2)  # one retry only
+        run = self.wait_run(run_id)
+        self.assertEqual(run["status"], "succeeded_with_errors")
+        self.assertTrue(run["result_available"])
+        status, result, _ = self.request("GET", f"/runs/{run_id}/result")
+        self.assertEqual(status, 200)
+        self.assert_contract(result, "run_result")
+        self.assert_contract(result["blocks"], "blocks.v2.schema.json")
+        self.assertEqual(len(result["failed_parts"]), 1)
+        self.assertEqual(result["failed_parts"][0]["block_id"], "b1")
+        self.assertEqual(result["blocks"]["blocks"][0]["type"], "note")
+        status, result, _ = self.request("GET", f"/runs/{run_id}/result")
+        self.assertEqual(result["failed_parts"][0]["heading"], "Lesson")
+
+        self.fake.response = make_response(simple_raw)
+        status, retry_body, _ = self.request("POST", f"/runs/{run_id}/retry-failed-parts")
+        self.assertEqual(status, 202)
+        self.assert_contract(retry_body, "run_response")
+        retry_id = retry_body["run"]["run_id"]
+        self.assertNotEqual(retry_id, run_id)
+        retry_events = self.read_events(retry_id)
+        self.assertEqual(retry_events[-1]["kind"], "done")
+        retry_run = self.wait_run(retry_id)
+        self.assertEqual(retry_run["status"], "succeeded")
+        self.assertEqual(len(self.fake.calls), 3)  # only the failed part was requested again
+        status, retry_result, _ = self.request("GET", f"/runs/{retry_id}/result")
+        self.assertEqual(status, 200)
+        self.assert_contract(retry_result, "run_result")
+        self.assertEqual(retry_result["failed_parts"], [])
+        self.assertEqual(retry_result["blocks"]["blocks"][0]["type"], "theory")
+        retry_summary = json.loads(next(self.outputs.rglob("summary.json")).read_text(encoding="utf-8"))
+        self.assertEqual(retry_summary["pipeline_requests"], 1)
+        self.assertIn("retried_from", retry_summary)
+
+        # A successful run has nothing to retry.
+        status, error, _ = self.request("POST", f"/runs/{retry_id}/retry-failed-parts")
+        self.assertEqual(status, 409)
+        self.assert_contract(error, "error")
+        self.assertEqual(error["error"]["code"], "retry_unavailable")
+
+    def test_persisted_completed_with_errors_result_and_retry_after_restart(self):
+        self.fake.response = make_response("<<<BLOCKS\n{not json}\nBLOCKS>>>")
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        self.assertEqual(self.wait_run(body["run"]["run_id"])["status"], "succeeded_with_errors")
+        original_id = body["run"]["run_id"]
+        self.assertEqual(len(self.fake.calls), 2)
+
+        self.fake.response = make_response('<<<BLOCKS\n{"blocks":[{"id":"b","type":"theory","provenance":"source","text":"Source text."}]}\nBLOCKS>>>')
+        restart = ApiServer(token="test-token", input_roots=[self.inputs],
+                            development=True, output_root=self.outputs)
+        httpd = restart.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        port = httpd.server_address[1]
+
+        def call(method, path):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request(method, path, None, {"Authorization": "Bearer test-token"})
+            response = conn.getresponse()
+            data = response.read()
+            status_code = response.status
+            conn.close()
+            return status_code, json.loads(data.decode("utf-8")) if data else None
+
+        try:
+            status, listed = call("GET", "/runs")
+            self.assertEqual(status, 200)
+            persisted = listed["runs"][0]
+            self.assertEqual(persisted["status"], "succeeded_with_errors")
+            self.assertTrue(persisted["result_available"])
+            status, result = call("GET", f"/runs/{persisted['run_id']}/result")
+            self.assertEqual(status, 200)
+            self.assert_contract(result, "run_result")
+            self.assertEqual(result["failed_parts"][0]["block_id"], "b1")
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("POST", f"/runs/{persisted['run_id']}/retry-failed-parts",
+                         headers={"Authorization": "Bearer test-token"})
+            response = conn.getresponse()
+            retry_body = json.loads(response.read().decode("utf-8"))
+            conn.close()
+            self.assertEqual(response.status, 202)
+            self.assert_contract(retry_body, "run_response")
+            retry_id = retry_body["run"]["run_id"]
+            deadline = time.time() + 5
+            state = None
+            while time.time() < deadline:
+                status, state = call("GET", f"/runs/{retry_id}")
+                if state["run"]["status"] in ("succeeded", "succeeded_with_errors", "failed", "cancelled"):
+                    break
+                time.sleep(0.01)
+            self.assertEqual(state["run"]["status"], "succeeded")
+            self.assertEqual(len(self.fake.calls), 3)
+            status, retry_result = call("GET", f"/runs/{retry_id}/result")
+            self.assertEqual(status, 200)
+            self.assertEqual(retry_result["blocks"]["blocks"][0]["id"], "b1")
+            self.assertEqual(retry_result["failed_parts"], [])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            restart.manager.close()
+        self.assertTrue(original_id.startswith("run-"))
 
     def test_unknown_run_and_unknown_endpoint_return_error_contracts(self):
         run_id = "run-0123456789abcdef"

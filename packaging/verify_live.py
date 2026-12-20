@@ -31,13 +31,28 @@ LESSONS = [
 CONFIGURED_MODEL = "opencode-go/deepseek-v4.1-flash"
 
 
-def generation_wait_timeout():
-    """Wait slightly longer than the configured maximum generation timeout."""
+def generation_wait_timeout(lesson_path=None):
+    """Bound the wait by the split part count, parallelism and one retry per part."""
     try:
         cfg = tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))
-        return float(cfg["flow"]["stage2_max_timeout_s"]) + 120
-    except (OSError, KeyError, TypeError, ValueError):
-        return 3000
+        part_timeout = float(cfg["flow"]["stage2_part_timeout_s"])
+        parallel = max(1, int(cfg["flow"].get("max_parallel_generate", 2)))
+        parts = None
+        if lesson_path is not None:
+            sys.path.insert(0, str(REPO_ROOT))
+            from pipeline import splitting
+            text = Path(lesson_path).read_text(encoding="utf-8")
+            plan = splitting.split_lesson(
+                text, min_chars=int(cfg["flow"]["split_min_chars"]),
+                max_chars=int(cfg["flow"]["split_max_chars"]),
+                fallback_title=Path(lesson_path).stem)
+            parts = len(plan.parts)
+        if parts is None:
+            parts = parallel * 2
+        waves = (parts + parallel - 1) // parallel
+        return waves * 2 * part_timeout + 300
+    except (OSError, KeyError, TypeError, ValueError, ImportError):
+        return 4500
 
 
 def is_cli_process(proc):
@@ -225,6 +240,7 @@ def inspect_reader(driver):
         embeddedImages: images.length,
         loadedImages: images.filter((img) => img.complete && img.naturalWidth > 0).length,
         referencePlaceholders: references.length,
+        failedPlaceholders: content.querySelectorAll('[data-testid="failed-part-placeholder"]').length,
         horizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
         pageHeight: document.documentElement.scrollHeight,
       };
@@ -271,7 +287,7 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
         result["screenshots"].append(base.write_screenshot(driver, shots_dir, f"{slug}-picked.png"))
         started = time.monotonic()
         driver.execute("document.querySelector('[data-testid=\"start-run\"]').click(); return true;")
-        timeout = generation_wait_timeout()
+        timeout = generation_wait_timeout(lesson)
         next_progress_shot = started + 1.5
         progress_shots = 0
         progress_snapshots = []
@@ -290,6 +306,12 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
                     generateStatus: generate ? generate.getAttribute('data-status') : null,
                     generateElapsed: document.querySelector('[data-testid="step-elapsed-generate"]')?.textContent ?? null,
                     progressText: document.querySelector('[data-testid="step-progress-generate"]')?.textContent ?? null,
+                    partsProgress: document.querySelector('[data-testid="parts-progress"]')?.textContent ?? null,
+                    partRows: [...document.querySelectorAll('[data-testid^="part-row-"]')].map((row) => ({
+                      testid: row.getAttribute('data-testid'),
+                      status: row.getAttribute('data-status'),
+                      text: row.textContent,
+                    })),
                     elapsed: document.querySelector('[data-testid="elapsed"]')?.textContent ?? null,
                     profile: document.querySelector('[data-testid="profile-badge"]')?.textContent ?? '',
                     stage: progress?.querySelector('[role="status"]')?.textContent ?? '',
@@ -313,7 +335,7 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
                     result["screenshots"].append(str(legacy))
                     result["progress_profile"] = state.get("profile", "")
                 progress_shots += 1
-                next_progress_shot = now + 90.0
+                next_progress_shot = now + 60.0
             if state.get("terminal"):
                 terminal = True
                 break
@@ -384,6 +406,10 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
                 "status": summary.get("status"),
                 "stage": summary.get("stage"),
                 "error": summary.get("error"),
+                "split": summary.get("split"),
+                "parts": summary.get("parts") or [],
+                "failed_parts": summary.get("failed_parts") or [],
+                "retried_from": summary.get("retried_from"),
                 "profile": summary.get("profile"),
                 "profile_reason": summary.get("profile_reason"),
                 "prompt_version": summary.get("prompt_version"),
@@ -392,6 +418,8 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
                 "actual_model": summary.get("actual_model"),
                 "tokens": summary.get("tokens"),
                 "tokens_reported": summary.get("tokens_reported"),
+                "reported_cost": summary.get("reported_cost"),
+                "cost_reported": summary.get("cost_reported"),
                 "pipeline_requests": summary.get("pipeline_requests"),
                 "ai_requests": summary.get("ai_requests"),
                 "validation_errors": summary.get("validation_errors"),

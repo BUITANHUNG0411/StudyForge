@@ -21,7 +21,7 @@
   opt-in condensed review edition. The default faithful lesson with chapter
   summaries must not compress lab lessons.
 - **Deferred product features:** public GitHub input, further subject profiles and
-  detection refinements beyond `embedded`/`coding`/`general`, large-lesson splitting, caching
+  detection refinements beyond `embedded`/`coding`/`general`, caching
   and diagram verification refinements.
 
 ## Features to rebuild in the new UI/API

@@ -4,7 +4,7 @@ disabled; it never falls back to Claude or any other model."""
 import codecs, json, os, re, selectors, shutil, signal, subprocess, tempfile, threading, time, uuid
 from pathlib import Path
 from pipeline import cancellation
-from backends.base import CONTEXT_FLOOR
+from backends.base import CONTEXT_FLOOR, GenerationTimeout
 
 NAME = "opencode"
 EXECUTABLE = "opencode"
@@ -32,11 +32,13 @@ def _sandbox_config(model):
     }
 
 _requests = 0  # AI generation requests issued this process, for usage metadata.
+_requests_lock = threading.Lock()
 
 
 def request_count():
     """Number of live generation requests issued so far (no secrets)."""
-    return _requests
+    with _requests_lock:
+        return _requests
 
 
 def _executable():
@@ -338,10 +340,6 @@ def _check_cancelled(cancel):
         raise RuntimeError("Run cancelled")
 
 
-class _GenerationTimeout(Exception):
-    pass
-
-
 def _event_text_chars(ev):
     """Assistant text characters reported by one CLI event (same shapes as _parse_stream)."""
     if not isinstance(ev, dict):
@@ -360,7 +358,7 @@ def _event_text_chars(ev):
     return total
 
 
-def run(prompt, lesson_files=None, cancel=None, *, model, tools="", idle_timeout, max_timeout,
+def run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout,
         log=print, on_start=None, on_progress=None):
     """One fresh, archived session running the configured model with no tools.
     Returns text/session/context metadata, parsed stream events, the raw provider
@@ -369,8 +367,9 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", idle_timeout
     `tools` is accepted for interface compatibility but ignored: tool-free always.
     `cancel`, when given, is an event with `is_set()` or a zero-argument callable.
     `on_start`, when given, is called once the provider process is launched.
-    Generation stops after `idle_timeout` seconds without any output or after
-    `max_timeout` seconds total; both paths kill and reap the whole process tree.
+    Generation stops after `timeout` seconds total (no idle timer: OpenCode can
+    stay silent until the model finishes); timeout and cancellation kill and reap
+    the whole process tree.
     `on_progress`, when given, receives measured counts as the CLI reports them:
     received assistant text characters and provider-reported token usage."""
     global _requests
@@ -476,25 +475,17 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", idle_timeout
                         pass
                     selector.register(stream.fileno(), selectors.EVENT_READ, stream)
                     streams_open += 1
-            last_activity = time.monotonic()
-            max_deadline = started + max_timeout
+            deadline = started + timeout
             try:
                 while True:
                     _check_cancelled(cancel)
                     now = time.monotonic()
-                    if now >= max_deadline:
-                        raise _GenerationTimeout(
-                            f"OpenCode generation timed out after maximum {max_timeout:g}s.")
-                    if now - last_activity >= idle_timeout:
-                        raise _GenerationTimeout(
-                            f"OpenCode generation timed out: no output for {idle_timeout:g}s.")
+                    if now >= deadline:
+                        raise GenerationTimeout(
+                            f"OpenCode generation timed out after {timeout:g}s.")
                     if proc.poll() is not None and streams_open == 0:
                         break
-                    wait_for = max(0.0, min(
-                        0.1,
-                        max_deadline - now,
-                        idle_timeout - (now - last_activity),
-                    ))
+                    wait_for = max(0.0, min(0.1, deadline - now))
                     if streams_open:
                         for key, _mask in selector.select(timeout=wait_for):
                             stream = key.data
@@ -509,7 +500,6 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", idle_timeout
                                     pass
                                 streams_open -= 1
                                 continue
-                            last_activity = time.monotonic()
                             if stream is proc.stdout:
                                 process_stdout_chunk(chunk)
                             emit_progress()
@@ -519,10 +509,10 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", idle_timeout
                         except subprocess.TimeoutExpired:
                             pass
                     emit_progress()
-            except _GenerationTimeout as exc:
+            except GenerationTimeout:
                 _reap(proc)
                 reaped = True
-                raise RuntimeError(str(exc)) from None
+                raise
             except BaseException:
                 _reap(proc)
                 reaped = True
@@ -543,7 +533,8 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", idle_timeout
                             stream.close()
                         except (OSError, ValueError):
                             pass
-    _requests += 1
+    with _requests_lock:
+        _requests += 1
     if proc.returncode != 0:
         raise RuntimeError(f"OpenCode generation failed (exit {proc.returncode}). "
                            "Check `opencode auth list` and that the configured model is available.")

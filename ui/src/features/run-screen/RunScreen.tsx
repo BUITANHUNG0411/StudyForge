@@ -13,7 +13,7 @@ import {
   Terminal,
   XCircle,
 } from "lucide-react";
-import type { ApiAdapter, ApiRun, ApiRunResult } from "../../generated/contracts";
+import type { ApiAdapter, ApiPartState, ApiRun, ApiRunResult } from "../../generated/contracts";
 import type { ReaderData } from "../../reader/model";
 import {
   applyResult,
@@ -93,6 +93,70 @@ function StepElapsed({ startedAtS }: { startedAtS: number }) {
   return <span>{formatElapsed(Math.max(0, now / 1000 - startedAtS))}</span>;
 }
 
+function PartsProgress({ progress, text }: { progress: RunProgress; text: UiStrings }) {
+  const parts = progress.parts;
+  const anyRunning = parts.some((part) => part.status === "running");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!anyRunning) {
+      setNow(Date.now());
+      return;
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(timer);
+  }, [anyRunning]);
+  if (parts.length === 0 && progress.partsTotal === 0) return null;
+  const elapsed = (part: ApiPartState): number => {
+    if (part.status === "running" && typeof part.started_at === "number") {
+      return Math.max(0, now / 1000 - part.started_at);
+    }
+    return typeof part.elapsed_s === "number" ? part.elapsed_s : 0;
+  };
+  return (
+    <div className="rounded-md border border-border bg-surface-muted/40 px-3 py-2" data-testid="parts-progress-block">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {text.partsLabel}
+        </p>
+        <p className="text-sm font-semibold" data-testid="parts-progress">
+          {text.partsProgress(progress.partsDone, progress.partsTotal)}
+        </p>
+      </div>
+      <p className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span data-testid="parts-running">
+          {text.stepStatus.running}: {progress.partsRunning}
+        </span>
+        <span data-testid="parts-failed">
+          {text.stepStatus.failed}: {progress.partsFailed}
+        </span>
+      </p>
+      {parts.length > 0 && (
+        <ol className="mt-2 flex flex-col gap-1.5">
+          {parts.map((part) => (
+            <li
+              key={part.part}
+              data-testid={`part-row-${part.part}`}
+              data-status={part.status}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border/70 bg-surface px-2 py-1.5 text-xs"
+            >
+              <span className="min-w-0 truncate font-semibold" title={part.heading}>
+                {text.partLabel(part.part)}: {part.heading}
+              </span>
+              <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+                <span>{text.stepStatus[part.status]}</span>
+                {part.attempt && part.attempt > 1 ? (
+                  <span>{text.partAttempt(part.attempt)}</span>
+                ) : null}
+                <span data-testid={`part-elapsed-${part.part}`}>{formatElapsed(elapsed(part))}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 function stepProgressText(info: StepState, text: UiStrings): string {
   const parts: string[] = [];
   if (info.outputChars !== null) parts.push(text.receivedChars(info.outputChars));
@@ -124,10 +188,12 @@ export function RunScreen({
   locale: localeProp,
   onOpenResult,
   onOpenHistory,
+  attachedRun,
 }: {
   locale?: UiLocale;
   onOpenResult?: (data: ReaderData) => void;
   onOpenHistory?: () => void;
+  attachedRun?: ApiRun;
 }) {
   const locale = localeProp ?? currentLocale();
   const text = strings[locale];
@@ -363,27 +429,11 @@ export function RunScreen({
     }
   };
 
-  const executeRun = async () => {
-    if (!lessonPath || !selectedAdapter || !model || running) return;
-    setConfirmUnsigned(false);
-    resetRun();
-    const requestedLesson = lessonPath;
-    let run;
-    try {
-      run = await startRun({ path: requestedLesson, adapter: adapterName, model });
-    } catch (error) {
-      const cause = errorText(error);
-      setProgress({
-        ...initialProgress(),
-        phase: "error",
-        startedAtMs: Date.now(),
-        endedAtMs: Date.now(),
-        errorMessage: cause,
-        errorCause: cause,
-      });
-      return;
-    }
+  const followRun = async (run: ApiRun) => {
+    streamAbort.current?.abort();
     let current = startProgress(run.run_id, Date.now());
+    setResult(null);
+    setResultLoading(false);
     setProgress(current);
     const controller = new AbortController();
     streamAbort.current = controller;
@@ -408,6 +458,36 @@ export function RunScreen({
       };
       setProgress(current);
     }
+  };
+
+  useEffect(() => {
+    if (!attachedRun) return;
+    void followRun(attachedRun);
+    // The parent mounts a new RunScreen keyed by run id for each attached run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attachedRun?.run_id]);
+
+  const executeRun = async () => {
+    if (!lessonPath || !selectedAdapter || !model || running) return;
+    setConfirmUnsigned(false);
+    resetRun();
+    const requestedLesson = lessonPath;
+    let run;
+    try {
+      run = await startRun({ path: requestedLesson, adapter: adapterName, model });
+    } catch (error) {
+      const cause = errorText(error);
+      setProgress({
+        ...initialProgress(),
+        phase: "error",
+        startedAtMs: Date.now(),
+        endedAtMs: Date.now(),
+        errorMessage: cause,
+        errorCause: cause,
+      });
+      return;
+    }
+    await followRun(run);
   };
 
   const requestRun = () => {
@@ -830,6 +910,7 @@ export function RunScreen({
                       })}
                     </ol>
                   </div>
+                  <PartsProgress progress={progress} text={text} />
                   {progress.warnings.length > 0 && (
                     <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning">
                       <p className="font-semibold">
@@ -850,25 +931,48 @@ export function RunScreen({
               transition={{ duration: tokens.motion.normalMs / 1000 }}
             >
               <Card
-                className="border-success-border"
+                className={progress.failedParts.length > 0 ? "border-warning-border" : "border-success-border"}
                 role="status"
                 aria-live="polite"
-                aria-label={text.doneAria}
+                aria-label={progress.failedParts.length > 0 ? text.doneWithErrorsAria : text.doneAria}
                 data-testid="done-card"
               >
                 <CardHeader className="flex-row items-start gap-3">
-                  <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-success" aria-hidden="true" />
+                  {progress.failedParts.length > 0 ? (
+                    <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-warning" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-success" aria-hidden="true" />
+                  )}
                   <div>
-                    <CardTitle>{text.doneTitle}</CardTitle>
+                    <CardTitle data-testid="done-title">
+                      {progress.failedParts.length > 0 ? text.doneWithErrorsTitle : text.doneTitle}
+                    </CardTitle>
                     <CardDescription data-testid="done-summary">
                       {result
                         ? text.doneSummary(progress.blockCount ?? 0, progress.sceneCount ?? 0)
                         : text.loadingResult}
                     </CardDescription>
+                    {progress.failedParts.length > 0 && (
+                      <p className="mt-1 text-sm text-warning" data-testid="failed-parts-summary">
+                        {text.doneWithErrorsSummary(progress.failedParts.length)}
+                      </p>
+                    )}
                   </div>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
                   {profileBadge}
+                  {progress.failedParts.length > 0 && (
+                    <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning" data-testid="failed-parts-list">
+                      <p className="font-semibold">{text.failedPartsTitle}</p>
+                      <ul className="mt-1 list-disc space-y-1 pl-5">
+                        {progress.failedParts.map((part) => (
+                          <li key={`${part.part}-${part.block_id}`}>
+                            <span className="font-semibold">{part.heading}</span>: {part.cause}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   {resultLoading && !result && (
                     <p className="flex items-center gap-2 text-sm text-muted-foreground">
                       <Loader2 className="sf-spinner h-4 w-4" aria-hidden="true" />
@@ -890,7 +994,7 @@ export function RunScreen({
                         if (!result || !progress.runId || !onOpenResult) return;
                         onOpenResult({
                           runId: progress.runId,
-                          lesson: basename(lessonPath ?? "lesson.md"),
+                          lesson: lessonPath ? basename(lessonPath) : (attachedRun?.lesson ?? "lesson.md"),
                           result,
                         });
                       }}
@@ -1015,7 +1119,7 @@ export function RunScreen({
                       {text.runStatus[run.status] ?? run.status}
                     </p>
                   </div>
-                  {run.status === "succeeded" && run.result_available && onOpenResult ? (
+                  {(run.status === "succeeded" || run.status === "succeeded_with_errors") && run.result_available && onOpenResult ? (
                     <Button
                       type="button"
                       size="sm"

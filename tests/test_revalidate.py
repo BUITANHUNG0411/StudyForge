@@ -33,9 +33,12 @@ class SourceMetadataTests(unittest.TestCase):
         patch_fixture_models_cache(self)
 
     def test_file_and_folder_meta_record_source_path_and_hashes(self):
+        def empty_reply(prompt, **kwargs):
+            return {"text": '<<<BLOCKS\n{"schema_version": 2, "blocks": []}\nBLOCKS>>>',
+                    "session_id": "empty", "context_window": 1000}
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(run.stages, "stage1", return_value=("p", {"session_id": "a", "context_window": 1000})), \
-                patch.object(run.stages, "stage2_and_gate", side_effect=lambda *a, **kw: (kw["state"].update(document={"schema_version": 2, "blocks": []}) or [], 0, {})), \
+                patch("pipeline.stages.backend.run", side_effect=empty_reply), \
                 contextlib.redirect_stdout(io.StringIO()):
             base = Path(directory)
             source = base / "src"

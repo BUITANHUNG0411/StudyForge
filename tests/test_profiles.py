@@ -154,7 +154,7 @@ class ProfileSelection(unittest.TestCase):
                 patch.object(stages.backend, "run", side_effect=AssertionError("provider called")):
             with self.assertRaisesRegex(ValueError, "scene vocabulary profile is required"):
                 stages.stage2_and_gate("M", "lesson", "", Path(directory), {"lesson.md": "lesson"},
-                                       {"flow": {"stage2_idle_timeout_s": 5, "stage2_max_timeout_s": 10}}, "s0", Path(directory), print)
+                                       {"flow": {"stage2_part_timeout_s": 5}}, "s0", Path(directory), print)
         with self.assertRaisesRegex(FileNotFoundError, "missing profile"):
             stages.load_scene_profile("absent")
         with self.assertRaisesRegex(ValueError, "invalid profile name"):
@@ -166,7 +166,7 @@ class ProfileSelection(unittest.TestCase):
                 patch.object(stages.backend, "run", side_effect=AssertionError("provider called")):
             with self.assertRaisesRegex(ValueError, "profile rules are required"):
                 stages.stage2_and_gate("M", "lesson", "", Path(directory), {"lesson.md": "lesson"},
-                                       {"flow": {"stage2_idle_timeout_s": 5, "stage2_max_timeout_s": 10}}, "s0", Path(directory), print,
+                                       {"flow": {"stage2_part_timeout_s": 5}}, "s0", Path(directory), print,
                                        scene_profile=self.coding)
 
     def test_profile_rules_load_for_selected_profile_and_fail_clearly(self):
@@ -216,8 +216,14 @@ class SecondProfileEndToEnd(unittest.TestCase):
     def test_fake_second_profile_is_selected_for_prompt_and_scene_vocabulary(self):
         blocks_path, _ = self.run_lesson(science_document())
         out = json.loads(blocks_path.read_text(encoding="utf-8"))
-        self.assertEqual(out["blocks"], science_document()["blocks"])
-        self.assertEqual(out["scenes"], science_document()["scenes"])
+        expected = science_document()
+        self.assertEqual([b["id"] for b in out["blocks"]], ["b1"])
+        self.assertEqual([{k: v for k, v in b.items() if k != "id"} for b in out["blocks"]],
+                         [{k: v for k, v in b.items() if k != "id"} for b in expected["blocks"]])
+        self.assertEqual(out["scenes"][0]["id"], "s1")
+        self.assertEqual(out["scenes"][0]["block_ids"], ["b1"])
+        self.assertEqual({k: v for k, v in out["scenes"][0].items() if k not in ("id", "block_ids")},
+                         {k: v for k, v in expected["scenes"][0].items() if k not in ("id", "block_ids")})
         summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
         prompt_event = {event["step"]: event for event in summary["events"]}["prompt"]
         self.assertEqual(prompt_event["layers"],

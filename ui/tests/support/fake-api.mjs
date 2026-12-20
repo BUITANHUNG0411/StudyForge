@@ -63,6 +63,24 @@ export function recordedDocument(lessonName = "vi-gpio.md") {
   };
 }
 
+function partialDocument() {
+  const document = recordedDocument("vi-gpio.md");
+  return {
+    schema_version: 2,
+    blocks: [
+      ...document.blocks,
+      {
+        id: "failed_section",
+        type: "note",
+        provenance: "ai-generated",
+        title: "Failed section",
+        text: "Section not generated: Failed section. First cause: parse error: simulated",
+      },
+    ],
+    scenes: document.scenes ?? [],
+  };
+}
+
 function json(res, status, body, origin) {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
@@ -97,7 +115,7 @@ function publicRun(run) {
     error: run.error,
     warnings: run.warnings,
     warning_entries: run.warningEntries,
-    result_available: Boolean(run.result) && run.status === "succeeded",
+    result_available: Boolean(run.result) && ["succeeded", "succeeded_with_errors"].includes(run.status),
   };
 }
 
@@ -137,12 +155,15 @@ export async function startFakeApi(options = {}) {
     for (const listener of run.listeners) listener(event);
     if (["done", "error", "cancelled"].includes(kind)) {
       run.terminal = true;
-      run.status = kind === "done" ? "succeeded" : kind === "cancelled" ? "cancelled" : "failed";
+      run.status = kind === "done"
+        ? (payload.failed_parts?.length ? "succeeded_with_errors" : "succeeded")
+        : kind === "cancelled" ? "cancelled" : "failed";
       for (const listener of run.listeners) listener(null);
     }
   }
 
-  function scheduleSuccess(run, document, lessonName) {
+  function scheduleSuccess(run, document, lessonName, failedParts = []) {
+    run.failedParts = failedParts;
     run.status = "running";
     run.started_at = Date.now() / 1000;
     emit(run, "queued");
@@ -187,6 +208,20 @@ export async function startFakeApi(options = {}) {
             request_sent: true,
             started_at: generateStarted,
           });
+          emit(run, "progress", {
+            step: "generate",
+            status: "running",
+            started_at: generateStarted,
+            duration_s: 0.05,
+            parts_total: 2,
+            parts_done: 0,
+            parts_running: 1,
+            parts_failed: 0,
+            parts: [
+              { part: 1, heading: "Introduction", level: 2, status: "running", started_at: generateStarted, elapsed_s: 0.05, attempt: 1, prompt_chars: 14000 },
+              { part: 2, heading: "Practice", level: 2, status: "pending", started_at: null, elapsed_s: null, attempt: 0, prompt_chars: 13000 },
+            ],
+          });
           setTimeout(() => {
             emit(run, "progress", {
               step: "generate",
@@ -196,13 +231,21 @@ export async function startFakeApi(options = {}) {
               output_chars: 512,
               tokens: null,
               tokens_reported: false,
+              parts_total: 2,
+              parts_done: 1,
+              parts_running: 1,
+              parts_failed: 0,
+              parts: [
+                { part: 1, heading: "Introduction", level: 2, status: "done", started_at: generateStarted, elapsed_s: 0.4, attempt: 1, prompt_chars: 14000 },
+                { part: 2, heading: "Practice", level: 2, status: "running", started_at: generateStarted + 0.4, elapsed_s: 0.05, attempt: 1, prompt_chars: 13000 },
+              ],
             });
           }, 350);
           setTimeout(() => {
             emit(run, "step", {
               step: "generate",
               status: "done",
-              duration_s: 1.2,
+              duration_s: 1.6,
               request_sent: true,
               tokens: { input: 4200, output: 300, reasoning: 40, cache_read: 0, cache_write: 0 },
               tokens_reported: true,
@@ -236,14 +279,15 @@ export async function startFakeApi(options = {}) {
                 blocks: document,
                 warnings,
                 warning_entries: entries,
+                failed_parts: failedParts,
               };
               run.assets = document.blocks
                 .filter((block) => block.type === "diagram" && block.kind === "embedded")
                 .map((block) => block.asset_path);
-              emit(run, "done", {});
+              emit(run, "done", { failed_parts: failedParts });
               run.ended_at = Date.now() / 1000;
             }, 250);
-          }, 1200);
+          }, 1600);
         }, 200);
       }, 150);
     }, 50);
@@ -373,7 +417,15 @@ export async function startFakeApi(options = {}) {
         json(res, 202, { schema_version: 1, run: publicRun(run) }, allowOrigin);
         if (basename === "error.md") scheduleError(run);
         else if (basename === "cancel.md") scheduleCancel(run);
-        else scheduleSuccess(run, recordedDocument(basename), basename);
+        else if (basename === "partial.md") {
+          scheduleSuccess(run, partialDocument(), basename, [{
+            part: 2,
+            heading: "Failed section",
+            cause: "parse error: simulated",
+            block_id: "failed_section",
+            attempts: 2,
+          }]);
+        } else scheduleSuccess(run, recordedDocument(basename), basename);
       });
       return;
     }
@@ -417,7 +469,7 @@ export async function startFakeApi(options = {}) {
       json(res, 200, { schema_version: 1, run_id: deleteMatch[1], deleted: true }, allowOrigin);
       return;
     }
-    const runMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)(?:\/(events|cancel|result))?$/);
+    const runMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)(?:\/(events|cancel|result|retry-failed-parts))?$/);
     if (runMatch) {
       const run = runs.get(runMatch[1]);
       if (!run) {
@@ -441,8 +493,44 @@ export async function startFakeApi(options = {}) {
         json(res, 202, { schema_version: 1, run: publicRun(run) }, allowOrigin);
         return;
       }
+      if (action === "retry-failed-parts" && req.method === "POST") {
+        requests.push({ method: "POST", path: url.pathname, body: null });
+        if (["queued", "running"].includes(run.status) && !run.terminal) {
+          json(res, 409, { schema_version: 1, error: { code: "run_active", message: "run is still active" } }, allowOrigin);
+          return;
+        }
+        if (!Array.isArray(run.failedParts) || run.failedParts.length === 0 || !run.result) {
+          json(res, 409, { schema_version: 1, error: { code: "retry_unavailable", message: "run has no failed parts to retry" } }, allowOrigin);
+          return;
+        }
+        counter += 1;
+        const retryId = `run-${counter.toString(16).padStart(16, "0")}`;
+        const retryRun = {
+          run_id: retryId,
+          lesson: run.lesson,
+          status: "queued",
+          adapter: run.adapter,
+          model: run.model,
+          created_at: Date.now() / 1000,
+          started_at: null,
+          ended_at: null,
+          error: null,
+          warnings: [],
+          warningEntries: [],
+          events: [],
+          listeners: new Set(),
+          terminal: false,
+          result: null,
+          assets: [],
+          failedParts: [],
+        };
+        runs.set(retryId, retryRun);
+        json(res, 202, { schema_version: 1, run: publicRun(retryRun) }, allowOrigin);
+        scheduleSuccess(retryRun, recordedDocument("vi-gpio.md"), run.lesson);
+        return;
+      }
       if (action === "result" && req.method === "GET") {
-        if (!run.result || run.status !== "succeeded") {
+        if (!run.result || !["succeeded", "succeeded_with_errors"].includes(run.status)) {
           json(res, 409, { schema_version: 1, error: { code: "run_not_ready", message: "run has no validated result" } }, allowOrigin);
           return;
         }

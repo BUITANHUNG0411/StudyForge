@@ -6,7 +6,9 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 
 - Chọn hoặc kéo thả một tệp Markdown.
 - Chọn CLI AI đã cài đặt, đăng nhập trên máy bạn và chọn mô hình của CLI đó; ứng dụng mặc định chọn CLI và mô hình đã cấu hình sẵn, chỉ liệt kê mô hình từ các nhà cung cấp bạn đã đăng nhập (mặc định trước), có tùy chọn “Hiện tất cả mô hình” kèm ô lọc theo tên và cảnh báo xác nhận trước khi chạy mô hình thuộc nhà cung cấp chưa đăng nhập.
-- Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian, số ký tự/token đã nhận do CLI báo trong lúc gọi mô hình), hủy giữa chừng và xem lỗi đầu tiên rõ ràng; thời gian chờ dừng khi CLI không có đầu ra trong thời gian cấu hình hoặc vượt mức tối đa cấu hình thay vì cắt ngang một lượt tạo dài; cảnh báo và lý do chọn hồ sơ môn học hiển thị bằng ngôn ngữ giao diện.
+- Tự động chia bài học dài thành các phần theo chương (cấu hình giới hạn kích thước trong `config.toml`), gửi mỗi phần trong một yêu cầu mới tới CLI/mô hình bạn đã chọn (có thể chạy song song tối đa `max_parallel_generate` phần), rồi ghép các phần đã kiểm tra theo đúng thứ tự nguồn và đánh lại mã định danh cố định.
+- Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian, số phần đã xong/đang chạy/lỗi kèm thời gian từng phần, số ký tự/token đã nhận do CLI báo trong lúc gọi mô hình), hủy giữa chừng và xem lỗi đầu tiên rõ ràng; mỗi phần có giới hạn thời gian tối đa riêng (`stage2_part_timeout_s`) thay vì bộ đếm “không có đầu ra” vì OpenCode có thể im lặng cho tới khi mô hình trả lời xong; cảnh báo và lý do chọn hồ sơ môn học hiển thị bằng ngôn ngữ giao diện.
+- Nếu một phần lỗi kiểm tra hoặc hết giờ, ứng dụng chỉ thử lại đúng phần đó một lần với lỗi kiểm tra làm phản hồi; nếu vẫn lỗi, phần đó được thay bằng chỗ trống được đánh dấu rõ (tiêu đề mục và nguyên nhân đầu tiên), các phần còn lại được giữ nguyên, lần chạy đánh dấu “Hoàn tất nhưng có lỗi”, và trình đọc cho phép chạy lại chỉ các phần lỗi. Lỗi bảo mật hoặc dữ liệu đầu vào không hợp lệ vẫn dừng lần chạy; không tự động thử lại hay chuyển sang CLI/mô hình khác.
 - Xem trạng thái hoàn tất với số khối và số cảnh đã tạo, mở bài học vừa xong, chạy lại đúng bài học đó, hoặc mở lịch sử các lần chạy đã lưu để xem lại kết quả và xóa từng lần chạy sau khi xác nhận (chỉ xóa trong thư mục dữ liệu của ứng dụng).
 - Mở nhanh bài học gần đây đã chọn qua hộp thoại hoặc kéo thả; ứng dụng nhớ CLI và mô hình bạn chọn gần nhất cho lần sau.
 - Đọc bài học với mục lục theo tiêu đề và làm nổi mục đang xem, hiển thị đủ loại khối (lý thuyết, ghi chú/tóm tắt, mã có tô sáng cú pháp cục bộ, terminal, bảng, hình minh họa nhúng), trình xem cảnh isometric từng bước (nút Trước/Tiếp, phím mũi tên, chú thích từng bước và văn bản thay thế), liên kết an toàn và đánh dấu nội dung do AI tạo theo ngôn ngữ của bài học.
@@ -22,24 +24,24 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 
 **Yêu cầu bắt buộc:** máy cần có một CLI AI được hỗ trợ đã cài đặt và đăng nhập sẵn. Hiện tại ứng dụng hỗ trợ **OpenCode**; hãy cài OpenCode và đăng nhập bằng `opencode auth login` trước khi dùng. StudyForge không lưu khóa API hay mật khẩu của CLI; nếu chưa tìm thấy CLI đã đăng nhập, ứng dụng hiện thông báo rõ ràng ngay lần mở đầu tiên. Bạn chọn CLI và mô hình trong ứng dụng trước khi bắt đầu.
 
-Ứng dụng có hai gói cài đặt Linux (phiên bản 0.2.0), không cần cài Python hay Node:
+Ứng dụng có hai gói cài đặt Linux (phiên bản 0.3.0), không cần cài Python hay Node:
 
-- **Gói RPM cho Fedora** (`StudyForge-0.2.0-1.x86_64.rpm`). Cài bằng dòng lệnh (cần quyền quản trị):
+- **Gói RPM cho Fedora** (`StudyForge-0.3.0-1.x86_64.rpm`). Cài bằng dòng lệnh (cần quyền quản trị):
 
   ```sh
-  sudo dnf install ./StudyForge-0.2.0-1.x86_64.rpm
+  sudo dnf install ./StudyForge-0.3.0-1.x86_64.rpm
   ```
 
   Sau đó mở **StudyForge** từ menu ứng dụng hoặc chạy lệnh `studyforge`. Gói đã kèm sẵn bộ xử lý Python (sidecar) và cần WebKitGTK 4.1/GTK 3 của Fedora.
 
-- **AppImage** (`StudyForge_0.2.0_amd64.AppImage`), không cần quyền quản trị và đã đóng gói sẵn các thư viện cần thiết:
+- **AppImage** (`StudyForge_0.3.0_amd64.AppImage`), không cần quyền quản trị và đã đóng gói sẵn các thư viện cần thiết:
 
   ```sh
-  chmod +x StudyForge_0.2.0_amd64.AppImage
-  ./StudyForge_0.2.0_amd64.AppImage
+  chmod +x StudyForge_0.3.0_amd64.AppImage
+  ./StudyForge_0.3.0_amd64.AppImage
   ```
 
-  Nếu máy chưa có FUSE2, chạy `./StudyForge_0.2.0_amd64.AppImage --appimage-extract-and-run`.
+  Nếu máy chưa có FUSE2, chạy `./StudyForge_0.3.0_amd64.AppImage --appimage-extract-and-run`.
 
 - **Cài đặt cục bộ không cần sudo từ mã nguồn** (dùng AppImage khớp HEAD, thêm mục menu StudyForge và lệnh `studyforge`):
 
@@ -69,7 +71,7 @@ Một số nguyên tắc của bộ máy xử lý:
 - Hình ảnh có sẵn trong bài học được giữ lại; sơ đồ chỉ được mô tả bằng lời sẽ được biểu diễn bằng chú thích, không tự vẽ lại.
 - Hình minh họa không hợp lệ được thay bằng chú thích và cảnh báo để bài học vẫn tiếp tục xử lý.
 - Tiêu đề cha bị AI bỏ sót được khôi phục từ bài gốc, giữ đúng thứ tự và kèm cảnh báo.
-- Mỗi lần chạy chỉ gửi một yêu cầu tới CLI AI do bạn chọn; không tự động thử lại, không chuyển sang CLI hay mô hình khác, không có AI ẩn.
+- Mỗi phần của bài học được gửi thành một yêu cầu mới tới đúng CLI/mô hình bạn chọn; chỉ phần lỗi kiểm tra hoặc hết giờ được thử lại một lần với cùng CLI/mô hình, không chuyển sang CLI hay mô hình khác, không có AI ẩn.
 - Bộ máy xử lý dùng hợp đồng dữ liệu có phiên bản; dữ liệu bài học cũ vẫn đọc được. Môi trường Python cần thêm gói `jsonschema` trong `requirements.txt`.
 
 Ứng dụng được phát hành theo [giấy phép MIT](LICENSE).

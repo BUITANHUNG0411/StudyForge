@@ -44,6 +44,10 @@ test("runs a lesson, shows live progress and done counts with profile", async ({
     await expect(page.getByTestId("step-generate")).toHaveAttribute("data-status", "running");
     await expect(page.getByTestId("step-elapsed-generate")).toContainText("s");
     await expect(page.getByTestId("step-progress-generate")).toContainText("512 chars received");
+    await expect(page.getByTestId("parts-progress")).toContainText("1 of 2 parts");
+    await expect(page.getByTestId("part-row-1")).toHaveAttribute("data-status", "done");
+    await expect(page.getByTestId("part-row-2")).toHaveAttribute("data-status", "running");
+    await expect(page.getByTestId("part-elapsed-1")).toContainText("s");
     await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
     const document = recordedDocument();
     await expect(page.getByTestId("done-summary")).toHaveText(
@@ -212,6 +216,37 @@ test("toggles themes by keyboard and respects reduced motion", async ({ page }) 
       expect(await spinner.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
     }
     await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await api.close();
+  }
+});
+
+test("shows completed-with-errors parts and re-runs failed parts from the reader", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await expect(page.getByTestId("cli-select")).toContainText("opencode");
+    await chooseTypedLesson(page, "/tmp/partial.md");
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("done-title")).toHaveText("Completed with errors");
+    await expect(page.getByTestId("failed-parts-list")).toContainText("Failed section");
+    await expect(page.getByTestId("failed-parts-list")).toContainText("parse error: simulated");
+    await page.getByTestId("open-lesson").click();
+    await expect(page.getByTestId("reader-content")).toBeVisible();
+    await expect(page.getByTestId("failed-parts-banner")).toContainText("Failed section");
+    const placeholder = page.getByTestId("failed-part-placeholder");
+    await expect(placeholder).toContainText("Failed section");
+    await expect(placeholder).toContainText("Section not generated: Failed section");
+    await expect(placeholder.getByTestId("ai-marker")).toHaveText("Do AI tạo, chưa kiểm chứng");
+    await page.getByTestId("retry-failed-parts").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("done-title")).toHaveText("Lesson ready");
+    expect(api.requests.some((entry: { method: string; path: string }) =>
+      entry.method === "POST" && entry.path.endsWith("/retry-failed-parts"))).toBe(true);
+    await page.getByTestId("open-lesson").click();
+    await expect(page.getByTestId("reader-content")).toBeVisible();
+    await expect(page.getByTestId("failed-parts-banner")).toHaveCount(0);
   } finally {
     await api.close();
   }

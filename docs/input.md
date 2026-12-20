@@ -22,13 +22,32 @@ The deferred contract in `BACKLOG.md` is:
 - Private repo, bad URL, or rate limit: fail early with a clear error. No credential prompts.
 - Record source URL and commit in `meta`.
 
-## Context-size splitting (deferred; finding 7)
+## Context-size splitting (finding 7)
 
-Current runs estimate the context budget before Stage 2 and stop if the lesson
-exceeds `context_use_fraction` of the active backend's context (`config.toml`).
-Automatic splitting is deferred in `BACKLOG.md`: split on heading boundaries,
-use separate fresh sessions with the same master prompt, then concatenate
-blocks in source order and renumber their IDs.
+Every lesson is split deterministically before Stage 2; splitting is not gated
+on the lesson being oversized. Top-level chapter headings (the highest heading
+level below the lesson title, parsed outside fenced code) define sections.
+Sections are packed in source order into parts within `[flow].split_min_chars`
+and `[flow].split_max_chars` (`config.toml`); very small chapters merge with
+neighbours so no part is tiny, and a chapter larger than the maximum is
+recursively split at its next heading level (an indivisible heading-free block
+may exceed the maximum but is still checked against the context budget). A
+small lesson naturally becomes one part.
+
+Each part is one fresh generation request through the selected CLI/model with
+the same deterministic master prompt (no lesson content), the lesson title and
+full outline as context, and only that part's source Markdown, mentioned code
+sources and referenced assets. The per-part estimated context budget is checked
+before any provider request (`context_use_fraction`). Parts run concurrently up
+to `[flow].max_parallel_generate`; each has a total `stage2_part_timeout_s`
+maximum (there is no idle timer because OpenCode can stream nothing until the
+model finishes).
+
+Validated part documents are concatenated in source order, block and scene IDs
+are renumbered deterministically, and whole-lesson checks run after merging
+(canonical headings/order/restoration, provenance, schema, diagrams/scenes,
+summaries and source URLs). Failed part validation/timeout handling and retry
+rules are in `docs/flow.md` and the product invariants in `AGENTS.md`.
 
 ## Encoding (finding 8)
 

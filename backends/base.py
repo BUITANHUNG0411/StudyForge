@@ -9,6 +9,10 @@ from typing import Protocol, runtime_checkable
 CONTEXT_FLOOR = 32000  # conservative budget floor when a model reports no window
 
 
+class GenerationTimeout(RuntimeError):
+    """Raised when one generation request exceeds its total timeout."""
+
+
 @runtime_checkable
 class Adapter(Protocol):
     EXECUTABLE: str
@@ -30,12 +34,13 @@ class Adapter(Protocol):
         ...
 
     def run(self, prompt: str, lesson_files=None, cancel=None, *, model: str,
-            tools: str = "", idle_timeout: float, max_timeout: float, log=print,
+            tools: str = "", timeout: float, log=print,
             on_start=None, on_progress=None) -> dict:
         """Run one fresh tool-free request and return its parsed result and raw response.
 
-        Stop on cancel, after `idle_timeout` seconds without any process output,
-        or after `max_timeout` seconds total, always reaping the process tree.
+        Stop on cancel or after `timeout` seconds total, always reaping the
+        process tree. There is no idle timer: some CLIs (OpenCode) stay silent
+        while the model generates and return the answer at the end.
         `on_progress`, when given, receives measured CLI-reported progress counts
         (received output characters and token usage when the CLI reports it).
         """

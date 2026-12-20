@@ -19,6 +19,7 @@ _PATTERNS = (
     ("language_check_skipped", re.compile(r"^block\[\d+\] id='([^']+)': language check skipped:.*$")),
     ("legacy_fields_omitted", re.compile(r"^block\[(\d+)\] legacy extension fields omitted.*$")),
     ("context_window_fallback", re.compile(r"^could not determine context window for (.+); using floor \d+$")),
+    ("part_failed", re.compile(r"^part (\d+) \(([^)]*)\) failed: (.*); placeholder inserted$")),
 )
 _FIXED = (
     ("source_unverified", re.compile(r"^source could not be verified as unchanged \(old run has no source hash\)$")),
@@ -43,6 +44,8 @@ def warning_entry(message):
             detail = match.group(1) if match.groups() else ""
             if code == "encoding_converted":
                 detail = f"{match.group(1)} ({match.group(2)})"
+            elif code == "part_failed":
+                detail = f"{match.group(1)} ({match.group(2)}): {match.group(3)}"
             entry = {"code": code}
             if detail:
                 entry["detail"] = detail

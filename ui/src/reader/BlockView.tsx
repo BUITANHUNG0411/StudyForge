@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ImageOff, Images, Terminal as TerminalIcon } from "lucide-react";
 import type {
+  ApiFailedPart,
   BlocksBlock,
   BlocksCode,
   BlocksDiagram,
@@ -34,6 +35,7 @@ export interface ReaderBlockContext {
   onAssetError: (assetPath: string) => void;
   onExternal: (url: string) => void;
   onAnchor: (headingId: string) => void;
+  failedParts?: Record<string, ApiFailedPart>;
 }
 
 export function AiMarker({ text, className }: { text: string; className?: string }) {
@@ -60,12 +62,14 @@ function BlockFrame({
   className,
   children,
   marker = blockNeedsAiMarker(block) && block.type !== "terminal",
+  testId,
 }: {
   block: BlocksBlock;
   ctx: ReaderBlockContext;
   className?: string;
   children: ReactNode;
   marker?: boolean;
+  testId?: string;
 }) {
   const title = typeof block.title === "string" && block.provenance !== "source" ? block.title : null;
   return (
@@ -76,6 +80,7 @@ function BlockFrame({
       data-block-type={block.type}
       data-provenance={block.provenance}
       data-role={block.type === "note" && block.role === "summary" ? "summary" : undefined}
+      data-testid={testId}
     >
       {(marker || title) && (
         <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -124,6 +129,26 @@ function TheoryBlock({ block, ctx }: { block: BlocksTheory; ctx: ReaderBlockCont
 }
 
 function NoteBlock({ block, ctx }: { block: BlocksNote; ctx: ReaderBlockContext }) {
+  const failed = ctx.failedParts?.[block.id];
+  if (failed) {
+    return (
+      <BlockFrame
+        block={block}
+        ctx={ctx}
+        className="reader-placeholder border-l-4 border-l-danger-border bg-danger-soft/40 px-4 py-3"
+        testId="failed-part-placeholder"
+      >
+        <div className="mb-2">
+          <Badge variant="warning" data-testid="failed-placeholder-label">
+            {ctx.text.failedPlaceholderLabel}
+          </Badge>
+        </div>
+        <p className="text-sm" data-testid="failed-placeholder-cause">
+          {block.text}
+        </p>
+      </BlockFrame>
+    );
+  }
   if (block.role === "summary") {
     return (
       <BlockFrame

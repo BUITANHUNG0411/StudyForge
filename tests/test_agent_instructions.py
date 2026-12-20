@@ -76,7 +76,7 @@ class AgentInstructions(unittest.TestCase):
             script.chmod(script.stat().st_mode | stat.S_IXUSR)
             with fixture_models_cache(), \
                     mock.patch.object(opencode, "_executable", return_value=str(script)):
-                opencode.run("prompt", model="provider/model", idle_timeout=5, max_timeout=5,
+                opencode.run("prompt", model="provider/model", timeout=5,
                              log=lambda _m: None)
             env_values = (Path(directory) / "env.txt").read_text(encoding="utf-8").split("|")
             args = (Path(directory) / "args.txt").read_text(encoding="utf-8").splitlines()

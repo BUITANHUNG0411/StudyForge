@@ -7,7 +7,7 @@ max_total_bytes      = 50_000_000
 max_file_count       = 500
 max_directory_count  = 500
 max_image_pixels     = 20000000
-context_use_fraction = 0.6   # split a lesson if est. tokens exceed this fraction of the active backend's context
+context_use_fraction = 0.6   # reject a part before generation if est. tokens exceed this fraction of the active backend's context
 
 [backend]
 # Default CLI adapter and model. The user may choose another detected CLI/model
@@ -17,14 +17,20 @@ model    = "opencode-go/deepseek-v4.1-flash"
 
 [flow]
 leak_ngram_words = 15        # reject master prompt if >= this many consecutive source words appear verbatim
-# Stage 2 generation limits: stop when the CLI has produced no output for the idle
-# timeout, or when the whole generation request reaches the maximum timeout.
-# OpenCode's JSON stream can stay silent while a model step is generating, so the
-# default idle limit is deliberately generous; lower it if your CLI streams output.
-stage2_idle_timeout_s = 1200
-stage2_max_timeout_s  = 2700
-review_rounds    = 0         # automatic AI correction rounds. 0 = one request, no live retries; raise only on an explicit user request.
-max_parallel_generate = 2    # API runs one background worker at a time and queues requests; reserved for parallel generation
+# Lesson splitting: every lesson is split deterministically on top-level chapter
+# headings into ordered parts within these character limits (oversized chapters
+# split at their next heading level; tiny chapters merge). The per-part context
+# budget check still applies before any provider request.
+split_min_chars  = 9000
+split_max_chars  = 20000
+# Stage 2 generation limit: total per-part maximum seconds. There is no idle
+# timeout because OpenCode's JSON stream can stay silent until a model step
+# finishes; a timeout kills and reaps the whole process tree.
+stage2_part_timeout_s = 1200
+max_parallel_generate = 2    # generation parts run concurrently up to this limit
+# Direct stage2_and_gate() callers may request legacy correction rounds; split runs
+# always give a failed part one retry with validator errors, never a hidden retry loop.
+review_rounds    = 0
 summary_min_source_words = 150  # keep a chapter summary only when its top-level chapter has >= this many source words or >= 2 subsections
 summary_copy_overlap = 0.70     # drop a summary bullet when token Jaccard overlap with one source sentence is >= this
 

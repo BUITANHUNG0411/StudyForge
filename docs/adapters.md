@@ -15,15 +15,16 @@ CLI adds one module and one registry entry without changing `pipeline/` or
 - `context_window(model, log=...)` returns the model's context window in tokens
   or falls back to the conservative floor.
 - `run(prompt, lesson_files=None, cancel=None, *, model, tools="",
-  idle_timeout, max_timeout, log=..., on_start=None, on_progress=None)` makes
-  one fresh tool-free request, streams process output so it stops after
-  `idle_timeout` seconds without any output or `max_timeout` seconds total,
-  returns the parsed result, provider events and raw response, and reaps the
-  whole process tree on cancel/timeout. `on_progress` receives only measured
-  counts as the CLI reports them (received assistant text characters and
+  timeout, log=..., on_start=None, on_progress=None)` makes one fresh
+  tool-free request and stops after `timeout` seconds total (no idle timer:
+  OpenCode's JSON stream can stay silent until the model finishes), returns
+  the parsed result, provider events and raw response, and reaps the whole
+  process tree on cancel/timeout. `on_progress` receives only measured counts
+  as the CLI reports them (received assistant text characters and
   provider-reported token usage; nothing estimated). `lesson_files` carries
   source names and text for adapters that can use them; lesson content stays
-  untrusted data.
+  untrusted data. The pipeline calls this once per lesson part, with one
+  retry of a failed part on validation failure/timeout.
 
 `backends.detect_adapters()` runs detection for every registered adapter and
 returns rows with `adapter` plus the status fields above. The current registry

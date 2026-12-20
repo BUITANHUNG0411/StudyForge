@@ -115,6 +115,73 @@ describe("run event reducer", () => {
     expect(state.steps.generate.tokensReported).toBe(true);
   });
 
+  it("tracks part progress states and completed-with-errors failed parts", () => {
+    let state = startProgress("run-0123456789abcdef", 1000);
+    state = reduceRunEvent(
+      state,
+      event("progress", {
+        step: "generate",
+        status: "running",
+        started_at: 50,
+        duration_s: 0.2,
+        parts_total: 3,
+        parts_done: 1,
+        parts_running: 1,
+        parts_failed: 0,
+        parts: [
+          { part: 1, heading: "One", level: 2, status: "done", started_at: 40, elapsed_s: 1.2, attempt: 1, prompt_chars: 100 },
+          { part: 2, heading: "Two", level: 2, status: "running", started_at: 41, elapsed_s: 0.3, attempt: 1, prompt_chars: 100 },
+          { part: 3, heading: "Three", level: 2, status: "pending", started_at: null, elapsed_s: null, attempt: 0, prompt_chars: 100 },
+        ],
+      }),
+      2000,
+    );
+    expect(state.partsTotal).toBe(3);
+    expect(state.partsDone).toBe(1);
+    expect(state.partsRunning).toBe(1);
+    expect(state.partsFailed).toBe(0);
+    expect(state.parts.map((part) => part.status)).toEqual(["done", "running", "pending"]);
+    expect(state.parts[0].elapsed_s).toBe(1.2);
+
+    state = reduceRunEvent(
+      state,
+      event("progress", {
+        step: "generate",
+        status: "running",
+        parts_total: 3,
+        parts_done: 2,
+        parts_running: 0,
+        parts_failed: 1,
+        parts: [
+          { part: 1, heading: "One", status: "done", elapsed_s: 1.2, attempt: 1 },
+          { part: 2, heading: "Two", status: "failed", elapsed_s: 2.0, attempt: 2, message: "parse error" },
+          { part: 3, heading: "Three", status: "done", elapsed_s: 1.0, attempt: 1 },
+        ],
+      }),
+      2500,
+    );
+    expect(state.partsFailed).toBe(1);
+    const failed = {
+      part: 2,
+      heading: "Two",
+      cause: "parse error",
+      block_id: "b2",
+      attempts: 2,
+    };
+    state = reduceRunEvent(state, event("done", { failed_parts: [failed] }), 3000);
+    expect(state.phase).toBe("done");
+    expect(state.failedParts).toEqual([failed]);
+    const result = {
+      schema_version: 1,
+      run_id: "run-0123456789abcdef",
+      blocks: { schema_version: 2, blocks: [], scenes: [] },
+      warnings: [],
+      failed_parts: [failed],
+    } as ApiRunResult;
+    state = applyResult(state, result);
+    expect(state.failedParts).toEqual([failed]);
+  });
+
   it("tracks elapsed time while running", () => {
     const state = startProgress("run-0123456789abcdef", 1000);
     expect(elapsedSeconds(state, 3500)).toBe(2.5);

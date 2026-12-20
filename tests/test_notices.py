@@ -45,6 +45,8 @@ class NoticeCodes(unittest.TestCase):
              {"code": "source_unverified"}),
             ("old run has no recorded scene profile; using coding",
              {"code": "scene_profile_fallback"}),
+            ("part 2 (Beta chapter) failed: invalid type; placeholder inserted",
+             {"code": "part_failed", "detail": "2 (Beta chapter): invalid type"}),
         ]
         for message, expected in cases:
             with self.subTest(message=message):

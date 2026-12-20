@@ -96,7 +96,7 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(blocks_path.is_file())
         self.assertEqual(blocks_path.name, "blocks.json")
         for path in (blocks_path, repeated):
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": [block]})
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"schema_version": 2, "blocks": [dict(block, id="b1")]})
 
     def test_provider_error_is_terminal_and_private(self):
         private = "private-account-diagnostic"
@@ -115,9 +115,12 @@ class PipelineTests(unittest.TestCase):
         self.assertNotIn(private, error["log_path"].read_text())
         self.assertIn("ERROR [stage2]", error["log_path"].read_text())
 
-    def test_failed_run_persists_partial_summary_usage_and_validation_errors(self):
+    def test_part_validation_failure_completes_with_errors_and_persists_usage(self):
+        calls = []
+
         def answer(prompt, *, model, tools, **kwargs):
-            return dict(text="<<<BLOCKS\n{not json}\nBLOCKS>>>", session_id="s1",
+            calls.append(1)
+            return dict(text="<<<BLOCKS\n{not json}\nBLOCKS>>>", session_id=f"s{len(calls)}",
                         context_window=10000, model=model,
                         requested_model=model, actual_model="deepseek-v4.1-flash",
                         provider="opencode-go",
@@ -125,34 +128,39 @@ class PipelineTests(unittest.TestCase):
                         cost=0.012, usage_reported=True, cost_reported=True,
                         auxiliary_requests=None, elapsed_s=1.25)
         with patch.object(opencode, "run", side_effect=answer):
-            with self.assertRaises(RuntimeError):
-                self.invoke(self.observe)
-        error = self.events[-1]
-        self.assertEqual(error["kind"], "error")
-        self.assertTrue(error["validation_errors"])
-        summary_path = error["output_dir"] / "summary.json"
+            blocks_path = self.invoke(self.observe)
+        self.assertEqual(len(calls), 2)
+        done = self.events[-1]
+        self.assertEqual(done["kind"], "done")
+        self.assertEqual(len(done["failed_parts"]), 1)
+        summary_path = blocks_path.parent / "summary.json"
         self.assertTrue(summary_path.is_file())
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        self.assertEqual(summary["status"], "failed")
-        self.assertEqual(summary["stage"], "stage2")
+        self.assertEqual(summary["status"], "done_with_errors")
         self.assertEqual(summary["requested_model"], "opencode-go/deepseek-v4.1-flash")
         self.assertEqual(summary["actual_model"], "deepseek-v4.1-flash")
         self.assertEqual(summary["model"], "opencode-go/deepseek-v4.1-flash")
-        self.assertEqual(summary["pipeline_requests"], 1)
-        self.assertEqual(summary["ai_requests"], 1)
+        self.assertEqual(summary["pipeline_requests"], 2)
+        self.assertEqual(summary["ai_requests"], 2)
         self.assertIsNone(summary["auxiliary_requests"])
         self.assertFalse(summary["auxiliary_requests_reported"])
-        self.assertEqual(summary["fix_rounds"], 0)
-        self.assertEqual(summary["tokens"], {"input": 120, "output": 30, "reasoning": 4,
-                                             "cache_read": 5, "cache_write": 6})
+        self.assertEqual(summary["fix_rounds"], 1)
+        self.assertEqual(summary["tokens"], {"input": 240, "output": 60, "reasoning": 8,
+                                             "cache_read": 10, "cache_write": 12})
         self.assertTrue(summary["tokens_reported"])
-        self.assertEqual(summary["reported_cost"], 0.012)
+        self.assertEqual(summary["reported_cost"], 0.024)
         self.assertTrue(summary["cost_reported"])
         self.assertGreaterEqual(summary["elapsed_s"], 0)
-        self.assertEqual(summary["validation_errors"], error["validation_errors"])
-        self.assertEqual(summary["warnings"], ["missing or unusable asset: led.png"])
-        self.assertEqual(error["summary"], summary)
-        self.assertFalse((error["output_dir"] / "blocks.json").exists())
+        self.assertEqual(summary["warnings"], [
+            "missing or unusable asset: led.png",
+            "part 1 (Đèn) failed: parse error: Expecting property name enclosed in double "
+            "quotes: line 1 column 2 (char 1); placeholder inserted",
+        ])
+        self.assertEqual(done["summary"], summary)
+        self.assertTrue(blocks_path.is_file())
+        blocks = json.loads(blocks_path.read_text(encoding="utf-8"))["blocks"]
+        self.assertEqual(blocks[0]["type"], "note")
+        self.assertIn("parse error", summary["failed_parts"][0]["cause"])
 
     def test_cancelled_run_persists_partial_summary(self):
         with patch.object(opencode, "run", side_effect=RuntimeError("Run cancelled")):

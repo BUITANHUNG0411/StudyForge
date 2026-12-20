@@ -15,11 +15,12 @@ from urllib.parse import unquote, urlsplit
 
 import backends
 from api import contracts as api_contracts
-from api.runs import RunActive, RunAssetNotFound, RunDeleteRefused, RunManager, RunNotReady, RunNotFound, TERMINAL_KINDS
+from api.runs import (RunActive, RunAssetNotFound, RunDeleteRefused, RunManager, RunNotReady,
+                      RunNotFound, RunRetryUnavailable, TERMINAL_KINDS)
 
 ROOT = Path(__file__).resolve().parent.parent
 _RUN_PATH = re.compile(r"^/runs/(run-[0-9a-f]{8,32})$")
-_RUN_ACTION = re.compile(r"^/runs/(run-[0-9a-f]{8,32})/(events|cancel|result)$")
+_RUN_ACTION = re.compile(r"^/runs/(run-[0-9a-f]{8,32})/(events|cancel|result|retry-failed-parts)$")
 _RUN_ASSET = re.compile(r"^/runs/(run-[0-9a-f]{8,32})/assets/(.+)$")
 
 
@@ -187,6 +188,17 @@ class ApiServer:
             raise ApiError(400, "invalid_selection", str(exc)) from None
         lesson_path = self._resolve_path(payload["path"])
         run = self.manager.start(lesson_path, payload["adapter"], payload["model"])
+        return {"schema_version": 1, "run": run}
+
+    def retry_failed_parts(self, run_id):
+        info = self.manager.retry_info(run_id)
+        lesson_path = self._resolve_path(str(info["source_path"]))
+        try:
+            backends.select_adapter({}, info["adapter"], info["model"])
+        except ValueError as exc:
+            raise ApiError(400, "invalid_selection", str(exc)) from None
+        run = self.manager.start(lesson_path, info["adapter"], info["model"],
+                                 retry_from=info["run_dir"])
         return {"schema_version": 1, "run": run}
 
     def make_server(self, host="127.0.0.1", port=0):
@@ -399,6 +411,9 @@ class _Handler(BaseHTTPRequestHandler):
                 if action == "events" and method == "GET":
                     self._stream_events(run_id)
                     return
+                if action == "retry-failed-parts" and method == "POST":
+                    self._send_json(202, self.api.retry_failed_parts(run_id), "run_response")
+                    return
             self._send_error(404, "not_found", "unknown endpoint")
         except ApiError as exc:
             self._send_error(exc.status, exc.code, exc.message)
@@ -410,6 +425,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_error(409, "run_active", "run is still active")
         except RunDeleteRefused:
             self._send_error(400, "delete_refused", "run directory cannot be deleted safely")
+        except RunRetryUnavailable:
+            self._send_error(409, "retry_unavailable", "run has no failed parts to retry")
         except (BrokenPipeError, ConnectionResetError):
             return
         except Exception:

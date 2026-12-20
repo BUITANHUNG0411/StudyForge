@@ -5,6 +5,7 @@ import { RunScreen } from "./features/run-screen/RunScreen";
 import { HistoryScreen } from "./features/history/HistoryScreen";
 import { ReaderScreen } from "./reader/ReaderScreen";
 import type { ReaderData } from "./reader/model";
+import type { ApiRun } from "./generated/contracts";
 import { Button } from "./components/ui/button";
 import { applyTheme, initialTheme, type ThemeName } from "./tokens";
 import {
@@ -16,7 +17,7 @@ import {
 import { strings } from "./strings";
 
 type View =
-  | { kind: "run" }
+  | { kind: "run"; attached?: ApiRun }
   | { kind: "history" }
   | { kind: "reader"; data: ReaderData; returnTo: "run" | "history" };
 
@@ -107,6 +108,8 @@ export default function App() {
         </header>
         {view.kind === "run" ? (
           <RunScreen
+            key={view.attached?.run_id ?? "fresh"}
+            attachedRun={view.attached}
             locale={locale}
             onOpenResult={(data) => setView({ kind: "reader", data, returnTo: "run" })}
             onOpenHistory={() => setView({ kind: "history" })}
@@ -123,6 +126,7 @@ export default function App() {
             data={view.data}
             locale={locale}
             onBack={() => setView({ kind: view.returnTo })}
+            onRetryRun={(run) => setView({ kind: "run", attached: run })}
           />
         )}
       </div>

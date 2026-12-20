@@ -141,7 +141,7 @@ export function HistoryScreen({
             <ul className="flex flex-col divide-y divide-border">
               {runs.map((run) => {
                 const deletable = canDelete(run);
-                const openable = run.status === "succeeded" && run.result_available;
+                const openable = (run.status === "succeeded" || run.status === "succeeded_with_errors") && run.result_available;
                 const confirming = confirmId === run.run_id;
                 const busy = deletingId === run.run_id;
                 return (
@@ -150,7 +150,7 @@ export function HistoryScreen({
                       <div className="min-w-0">
                         <p className="truncate font-mono text-sm font-semibold">{run.lesson}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          <Badge variant={run.status === "succeeded" ? "success" : run.status === "failed" ? "warning" : "default"}>
+                          <Badge variant={run.status === "succeeded" ? "success" : run.status === "failed" || run.status === "succeeded_with_errors" ? "warning" : "default"}>
                             {text.runStatus[run.status] ?? run.status}
                           </Badge>
                           <span>{timeFormatter.format(new Date(run.created_at * 1000))}</span>

@@ -719,9 +719,12 @@ def restore_whitespace_code_blocks(blocks, source_texts=None):
 
 def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
                             min_summary_words=150, summary_copy_overlap=0.70,
-                            lesson_dir=None, cfg=None):
+                            lesson_dir=None, cfg=None, restore_headings=True,
+                            summary_filter=True, ensure_urls=True, summary_md_text=None):
     """Apply deterministic legacy-diagram, code-whitespace, summary and source-reference
-    normalization, returning (blocks, warnings)."""
+    normalization, returning (blocks, warnings). Per-part validation passes
+    restore_headings/summary_filter/ensure_urls=False; the whole-lesson gate runs
+    them after parts are merged."""
     diagram_warnings = []
     normalized = []
     for block in blocks:
@@ -737,12 +740,21 @@ def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
         normalized, rejected_warnings = visuals.degrade_diagrams(
             normalized, md_text, lesson_dir, source_texts or {}, cfg)
         diagram_warnings += rejected_warnings
-    blocks, heading_warnings = headings.restore(normalized, md_text)
+    if restore_headings:
+        blocks, heading_warnings = headings.restore(normalized, md_text)
+    else:
+        blocks, heading_warnings = normalized, []
     blocks, code_warnings = restore_whitespace_code_blocks(blocks, source_texts)
-    blocks, summary_warnings = sanitize_summaries(
-        blocks, md_text, source_texts, min_source_words=min_summary_words,
-        copy_overlap=summary_copy_overlap)
-    blocks, url_warnings = ensure_source_urls(blocks, md_text, source_texts)
+    if summary_filter:
+        blocks, summary_warnings = sanitize_summaries(
+            blocks, summary_md_text or md_text, source_texts, min_source_words=min_summary_words,
+            copy_overlap=summary_copy_overlap)
+    else:
+        blocks, summary_warnings = blocks, []
+    if ensure_urls:
+        blocks, url_warnings = ensure_source_urls(blocks, md_text, source_texts)
+    else:
+        blocks, url_warnings = blocks, []
     return blocks, diagram_warnings + heading_warnings + code_warnings + summary_warnings + url_warnings
 
 

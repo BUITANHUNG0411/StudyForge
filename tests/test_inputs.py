@@ -150,8 +150,11 @@ class InputTests(unittest.TestCase):
             (folder / f"{name}.md").write_text(f"# {name}\n![photo](same.png)")
             Image.new("RGB", (2, 2), color).save(folder / "same.png")
 
+        def empty_reply(prompt, **kwargs):
+            return {"text": '<<<BLOCKS\n{"schema_version": 2, "blocks": []}\nBLOCKS>>>',
+                    "session_id": "empty", "context_window": 1000}
         with patch.object(run.stages, "stage1", return_value=("prompt", dict(session_id="a", context_window=1000))), \
-             patch.object(run.stages, "stage2_and_gate", side_effect=lambda *a, **kw: (kw["state"].update(document={"schema_version": 2, "blocks": []}) or [], 0, {})), \
+             patch("pipeline.stages.backend.run", side_effect=empty_reply), \
              contextlib.redirect_stdout(io.StringIO()):
             paths = run.main(source, output_root=self.root / "runs")
         self.assertEqual(len(set(paths)), 2)

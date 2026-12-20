@@ -51,7 +51,13 @@ class FixtureStepEvents(unittest.TestCase):
         events = []
         out_root = tempfile.TemporaryDirectory()
         self.addCleanup(out_root.cleanup)
-        patches = [patch("pipeline.stages.backend.run", side_effect=fixture_reply(fixture))]
+        real_split = run.splitting.split_lesson
+
+        def single_part_split(md_text, **kwargs):
+            return real_split(md_text, **{**kwargs, "max_chars": 10**12})
+
+        patches = [patch("pipeline.stages.backend.run", side_effect=fixture_reply(fixture)),
+                   patch("pipeline.run.splitting.split_lesson", side_effect=single_part_split)]
         for item in patches:
             item.start()
             self.addCleanup(item.stop)
@@ -80,6 +86,7 @@ class FixtureStepEvents(unittest.TestCase):
             profile_rules=stages.load_profile_rules(profile_name))
         self.assertEqual(errors, [])
         actual = json.loads(blocks_path.read_text(encoding="utf-8"))
+        expected = [dict(block, id=f"b{index}") for index, block in enumerate(expected, start=1)]
         self.assertEqual(actual["blocks"], expected)
         self.assertNotIn("scenes", actual)
 
@@ -133,12 +140,18 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertNotIn("percent", receiving[0])
         self.assertNotIn("progress", receiving[0])
         progress = [e for e in events if e.get("kind") == "progress"]
-        self.assertEqual(len(progress), 1)
-        self.assertEqual(progress[0]["step"], "generate")
-        self.assertEqual(progress[0]["status"], "running")
-        self.assertEqual(progress[0]["output_chars"], 123)
-        self.assertIsNone(progress[0]["tokens"])
-        self.assertFalse(progress[0]["tokens_reported"])
+        self.assertGreaterEqual(len(progress), 3)
+        self.assertTrue(all(e["step"] == "generate" and e["status"] == "running" for e in progress))
+        self.assertTrue(all(e.get("parts_total") == 1 for e in progress))
+        measured = [e for e in progress if "output_chars" in e]
+        self.assertEqual(len(measured), 1)
+        self.assertEqual(measured[0]["output_chars"], 123)
+        self.assertIsNone(measured[0]["tokens"])
+        self.assertFalse(measured[0]["tokens_reported"])
+        self.assertTrue(any(e["parts"][0]["status"] == "running" and e["parts"][0]["elapsed_s"] is not None
+                            for e in progress))
+        self.assertTrue(any(e["parts"][0]["status"] == "done" and e["parts"][0]["elapsed_s"] is not None
+                            for e in progress))
         self.assertEqual(summary["events"][2]["step"], "generate")
         self.assertNotIn("progress", [event.get("kind") for event in summary["events"]])
         generate = by_step["generate"]
@@ -150,9 +163,9 @@ class FixtureStepEvents(unittest.TestCase):
         validate = by_step["validate"]
         self.assertEqual(validate["block_count"], 16)
         self.assertEqual(len(validate["warnings"]), 8)
-        self.assertIn("diagram block 'tikz-sodotrinhtu': legacy tikz converted to reference placeholder",
+        self.assertIn("diagram block 'b16': legacy tikz converted to reference placeholder",
                       validate["warnings"])
-        self.assertTrue(any("img-board" in w and "source diagram caption must be an exact source sentence" in w
+        self.assertTrue(any("source diagram caption must be an exact source sentence" in w
                             for w in validate["warnings"]))
         self.assertEqual(validate["summaries_kept"], 0)
         self.assertEqual(validate["summaries_dropped"], 6)
@@ -188,24 +201,34 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(validate["output_states"], {"known_empty": 10, "unknown": 35})
         self.assert_blocks(events, blocks_path, V7, "BAI_02_C_TO_ELF.md")
 
-    def test_validation_failure_marks_validate_step_and_persists_message(self):
+    def test_part_validation_failure_retries_once_then_inserts_placeholder(self):
         with tempfile.TemporaryDirectory() as d:
+            calls = []
+
             def reply(prompt, **kwargs):
-                return {"text": "<<<BLOCKS\n{not json}\nBLOCKS>>>", "session_id": "s1",
+                calls.append(prompt)
+                return {"text": "<<<BLOCKS\n{not json}\nBLOCKS>>>", "session_id": f"s{len(calls)}",
                         "context_window": 1000}
+
             events = []
             with patch("pipeline.stages.backend.run", side_effect=reply), \
                     contextlib.redirect_stdout(io.StringIO()):
-                with self.assertRaises(RuntimeError):
-                    run.main(V8 / "lesson" / "lesson.md", events.append, output_root=Path(d))
-            summary = next(e["summary"] for e in reversed(events) if e.get("kind") == "error")
-            steps = {event["step"]: event for event in summary["events"]}
-            self.assertEqual(steps["validate"]["status"], "failed")
-            self.assertIn("parse error", steps["validate"]["message"])
-            self.assertFalse((events[-1]["output_dir"] / "blocks.json").exists())
-            self.assertEqual(summary["status"], "failed")
-            on_disk = json.loads((Path(next(e["output_dir"] for e in events if e.get("kind") == "error"))
-                                  / "summary.json").read_text(encoding="utf-8"))
+                blocks_path = run.main(V8 / "lesson" / "lesson.md", events.append, output_root=Path(d))
+            self.assertEqual(len(calls), 2)
+            self.assertIn("Your previous answer was rejected by validation", calls[1])
+            self.assertEqual(events[-1]["kind"], "done")
+            summary = events[-1]["summary"]
+            self.assertEqual(summary["status"], "done_with_errors")
+            self.assertEqual(summary["pipeline_requests"], 2)
+            self.assertEqual(len(summary["failed_parts"]), 1)
+            self.assertEqual(summary["failed_parts"][0]["heading"], "Khái niệm")
+            self.assertIn("parse error", summary["failed_parts"][0]["cause"])
+            blocks = json.loads(blocks_path.read_text(encoding="utf-8"))["blocks"]
+            self.assertEqual(blocks[0]["type"], "note")
+            self.assertEqual(blocks[0]["provenance"], "ai-generated")
+            self.assertEqual(blocks[0]["title"], "Khái niệm")
+            self.assertIn(summary["failed_parts"][0]["cause"], blocks[0]["text"])
+            on_disk = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(on_disk["events"], summary["events"])
 
     def test_cancellation_marks_generate_step_as_cancelled(self):

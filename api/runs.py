@@ -19,7 +19,7 @@ from pipeline import cancellation, notices
 from pipeline import run as pipeline_run
 from pipeline.stages import redact
 
-TERMINAL_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
+TERMINAL_STATUSES = frozenset({"succeeded", "succeeded_with_errors", "failed", "cancelled"})
 TERMINAL_KINDS = frozenset({"done", "error", "cancelled"})
 STEP_FIELDS = (
     "step", "status", "started_at", "ended_at", "duration_s", "title",
@@ -28,6 +28,7 @@ STEP_FIELDS = (
     "phase", "request_sent", "tokens", "tokens_reported",
     "block_count", "warnings", "warning_entries", "summaries_kept", "summaries_dropped",
     "output_states", "message", "attempt",
+    "parts_total", "parts_done", "parts_running", "parts_failed", "parts", "failed_parts",
 )
 TOKEN_KEYS = ("input", "output", "reasoning", "cache_read", "cache_write")
 _RUN_DIR_NAME = re.compile(r"^\d{8}-\d{6}-[A-Za-z0-9_]+$")
@@ -56,13 +57,18 @@ class RunDeleteRefused(RuntimeError):
     pass
 
 
+class RunRetryUnavailable(RuntimeError):
+    pass
+
+
 class _Run:
-    def __init__(self, run_id, lesson_path, adapter, model):
+    def __init__(self, run_id, lesson_path, adapter, model, retry_from=None):
         self.run_id = run_id
         self.lesson_path = lesson_path
         self.lesson = lesson_path.name
         self.adapter = adapter
         self.model = model
+        self.retry_from = retry_from
         self.status = "queued"
         self.created_at = round(time.time(), 6)
         self.started_at = None
@@ -70,6 +76,7 @@ class _Run:
         self.error = None
         self.warnings = []
         self.warning_entries = []
+        self.failed_parts = []
         self.result_available = False
         self.blocks_path = None
         self.output_dir = None
@@ -120,7 +127,8 @@ class RunManager:
         run.events.append(event)
         self._condition.notify_all()
 
-    def _finish(self, run, status, kind, *, message=None, validation_errors=None):
+    def _finish(self, run, status, kind, *, message=None, validation_errors=None,
+                failed_parts=None):
         if run.terminal:
             return
         run.terminal = True
@@ -132,6 +140,9 @@ class RunManager:
                 path = Path(run.blocks_path).resolve()
                 run.result_available = path.is_file() and path.is_relative_to(self.output_root)
             run.error = None
+            if failed_parts:
+                run.failed_parts = [dict(item) for item in failed_parts]
+                fields["failed_parts"] = [dict(item) for item in failed_parts]
         elif kind == "cancelled":
             run.error = message or "Run cancelled"
             fields["message"] = run.error
@@ -148,9 +159,9 @@ class RunManager:
             raise RunNotFound(run_id)
         return run
 
-    def start(self, lesson_path, adapter, model):
+    def start(self, lesson_path, adapter, model, retry_from=None):
         run_id = "run-" + uuid.uuid4().hex[:16]
-        run = _Run(run_id, Path(lesson_path).resolve(), adapter, model)
+        run = _Run(run_id, Path(lesson_path).resolve(), adapter, model, retry_from=retry_from)
         with self._condition:
             if self._closed:
                 raise RuntimeError("run manager is closed")
@@ -234,7 +245,8 @@ class RunManager:
             return None
         if not isinstance(summary, dict):
             return None
-        status = {"done": "succeeded", "failed": "failed", "cancelled": "cancelled"}.get(summary.get("status"))
+        status = {"done": "succeeded", "done_with_errors": "succeeded_with_errors",
+                  "failed": "failed", "cancelled": "cancelled"}.get(summary.get("status"))
         if status is None:
             return None
         lesson = ""
@@ -283,7 +295,7 @@ class RunManager:
             log_path=run_dir / "logs" / "run.log") if error else None
         blocks_path = self._safe_regular_file(
             run_dir / "blocks.json", max_bytes=_MAX_BLOCKS_BYTES, parent=run_dir)
-        result_available = status == "succeeded" and blocks_path is not None
+        result_available = status in ("succeeded", "succeeded_with_errors") and blocks_path is not None
         relative = run_dir.relative_to(self.output_root).as_posix()
         run_id = "run-" + hashlib.sha256(relative.encode("utf-8")).hexdigest()[:24]
         return {
@@ -371,6 +383,47 @@ class RunManager:
         unique.sort(key=lambda item: (item["created_at"], item["run_id"]))
         return unique
 
+    def retry_info(self, run_id):
+        """Return the stored source/adapter/model and run directory for retrying failed parts."""
+        with self._lock:
+            run = self._runs.get(run_id)
+            if run is not None:
+                if not run.terminal:
+                    raise RunActive(run_id)
+                if run.status != "succeeded_with_errors" or not run.failed_parts:
+                    raise RunRetryUnavailable(run_id)
+                target = run.output_dir
+                source_path = run.lesson_path
+                adapter, model = run.adapter, run.model
+            else:
+                entry = self._persisted_entry(run_id)
+                if entry is None:
+                    raise RunNotFound(run_id)
+                public, persisted_dir = entry
+                if public["status"] != "succeeded_with_errors" \
+                        or not self._persisted_failed_parts(persisted_dir):
+                    raise RunRetryUnavailable(run_id)
+                target = persisted_dir
+                meta_path = self._safe_regular_file(
+                    persisted_dir / "meta.json", max_bytes=_MAX_META_BYTES, parent=persisted_dir)
+                if meta_path is None:
+                    raise RunRetryUnavailable(run_id)
+                try:
+                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, ValueError):
+                    raise RunRetryUnavailable(run_id) from None
+                if not isinstance(meta, dict) or not isinstance(meta.get("source_path"), str):
+                    raise RunRetryUnavailable(run_id)
+                source_path = Path(meta["source_path"])
+                adapter, model = public["adapter"], public["model"]
+        if target is None:
+            raise RunRetryUnavailable(run_id)
+        resolved = self._safe_run_dir(target)
+        if resolved is None:
+            raise RunRetryUnavailable(run_id)
+        return {"source_path": Path(source_path), "adapter": adapter, "model": model,
+                "run_dir": resolved}
+
     def cancel(self, run_id):
         with self._condition:
             run = self._require(run_id)
@@ -413,11 +466,80 @@ class RunManager:
             self._runs.pop(run_id, None)
         return {"schema_version": 1, "run_id": run_id, "deleted": True}
 
+    def _failed_parts_payload(self, run, items, event=None):
+        cleaned = []
+        for item in items or []:
+            if not isinstance(item, dict):
+                continue
+            part = item.get("part")
+            if type(part) is not int or part < 1:
+                continue
+            heading = self._sanitize(run, item.get("heading") or f"Part {part}", event)
+            cause = self._sanitize(run, item.get("cause") or "generation failed", event)
+            block_id = item.get("block_id")
+            if not isinstance(block_id, str) or not block_id:
+                continue
+            entry = {"part": part, "heading": heading, "cause": cause, "block_id": block_id}
+            attempts = item.get("attempts")
+            if type(attempts) is int and attempts >= 1:
+                entry["attempts"] = attempts
+            cleaned.append(entry)
+        return cleaned
+
+    def _persisted_failed_parts(self, run_dir):
+        summary_path = self._safe_regular_file(
+            run_dir / "summary.json", max_bytes=_MAX_SUMMARY_BYTES, parent=run_dir)
+        if summary_path is None:
+            return []
+        try:
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            return []
+        if not isinstance(summary, dict) or not isinstance(summary.get("failed_parts"), list):
+            return []
+        lesson = ""
+        source_path = None
+        meta_path = self._safe_regular_file(run_dir / "meta.json", max_bytes=_MAX_META_BYTES,
+                                            parent=run_dir)
+        if meta_path is not None:
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError):
+                meta = {}
+            if isinstance(meta, dict):
+                if isinstance(meta.get("lesson"), str):
+                    lesson = Path(meta["lesson"].strip()).name
+                if isinstance(meta.get("source_path"), str):
+                    source_path = meta["source_path"]
+        cleaned = []
+        for item in summary["failed_parts"]:
+            if not isinstance(item, dict):
+                continue
+            part = item.get("part")
+            block_id = item.get("block_id")
+            if type(part) is not int or part < 1 or not isinstance(block_id, str) or not block_id:
+                continue
+            entry = {
+                "part": part,
+                "heading": self._sanitize_text(item.get("heading") or "", lesson_path=source_path,
+                                               lesson=lesson, output_dir=run_dir,
+                                               log_path=run_dir / "logs" / "run.log"),
+                "cause": self._sanitize_text(item.get("cause") or "", lesson_path=source_path,
+                                             lesson=lesson, output_dir=run_dir,
+                                             log_path=run_dir / "logs" / "run.log"),
+                "block_id": block_id,
+            }
+            attempts = item.get("attempts")
+            if type(attempts) is int and attempts >= 1:
+                entry["attempts"] = attempts
+            cleaned.append(entry)
+        return cleaned
+
     def result(self, run_id):
         with self._lock:
             run = self._runs.get(run_id)
             if run is not None:
-                if run.status != "succeeded" or not run.result_available or run.blocks_path is None:
+                if run.status not in ("succeeded", "succeeded_with_errors") or not run.result_available or run.blocks_path is None:
                     raise RunNotReady(run_id)
                 path = Path(run.blocks_path).resolve()
                 if not path.is_file() or not path.is_relative_to(self.output_root):
@@ -426,12 +548,13 @@ class RunManager:
                 entries = [dict(entry) for entry in run.warning_entries]
                 document = json.loads(path.read_text(encoding="utf-8"))
                 return {"schema_version": 1, "run_id": run_id, "blocks": document,
-                        "warnings": warnings, "warning_entries": entries}
+                        "warnings": warnings, "warning_entries": entries,
+                        "failed_parts": [dict(item) for item in run.failed_parts]}
         entry = self._persisted_entry(run_id)
         if entry is None:
             raise RunNotFound(run_id)
         public, run_dir = entry
-        if public["status"] != "succeeded" or not public["result_available"]:
+        if public["status"] not in ("succeeded", "succeeded_with_errors") or not public["result_available"]:
             raise RunNotReady(run_id)
         blocks_path = self._safe_regular_file(
             run_dir / "blocks.json", max_bytes=_MAX_BLOCKS_BYTES, parent=run_dir)
@@ -443,13 +566,14 @@ class RunManager:
             raise RunNotReady(run_id) from None
         return {"schema_version": 1, "run_id": run_id, "blocks": document,
                 "warnings": list(public["warnings"]),
-                "warning_entries": [dict(entry) for entry in public["warning_entries"]]}
+                "warning_entries": [dict(entry) for entry in public["warning_entries"]],
+                "failed_parts": self._persisted_failed_parts(run_dir)}
 
     def asset(self, run_id, asset_path):
         with self._lock:
             run = self._runs.get(run_id)
             if run is not None:
-                if run.status != "succeeded" or not run.result_available or run.blocks_path is None:
+                if run.status not in ("succeeded", "succeeded_with_errors") or not run.result_available or run.blocks_path is None:
                     raise RunNotReady(run_id)
                 run_dir = Path(run.blocks_path).resolve().parent
             else:
@@ -459,7 +583,7 @@ class RunManager:
             if entry is None:
                 raise RunNotFound(run_id)
             public, persisted_dir = entry
-            if public["status"] != "succeeded" or not public["result_available"]:
+            if public["status"] not in ("succeeded", "succeeded_with_errors") or not public["result_available"]:
                 raise RunNotReady(run_id)
             run_dir = persisted_dir
         assets_root = run_dir / "assets"
@@ -568,6 +692,31 @@ class RunManager:
             elif key == "output_states":
                 if isinstance(value, dict):
                     payload[key] = {name: value.get(name, 0) for name in ("known_empty", "unknown")}
+            elif key == "parts":
+                if isinstance(value, list):
+                    cleaned = []
+                    for item in value:
+                        if not isinstance(item, dict) or type(item.get("part")) is not int:
+                            continue
+                        entry = {"part": item["part"],
+                                 "heading": self._sanitize(run, str(item.get("heading") or ""), event),
+                                 "status": item.get("status")}
+                        if type(item.get("level")) is int:
+                            entry["level"] = item["level"]
+                        if "started_at" in item:
+                            entry["started_at"] = item["started_at"]
+                        if "elapsed_s" in item:
+                            entry["elapsed_s"] = item["elapsed_s"]
+                        if type(item.get("attempt")) is int:
+                            entry["attempt"] = item["attempt"]
+                        if type(item.get("prompt_chars")) is int:
+                            entry["prompt_chars"] = item["prompt_chars"]
+                        if isinstance(item.get("message"), str) and item["message"]:
+                            entry["message"] = self._sanitize(run, item["message"], event)
+                        cleaned.append(entry)
+                    payload[key] = cleaned
+            elif key == "failed_parts":
+                payload[key] = self._failed_parts_payload(run, value, event)
             else:
                 payload[key] = value
         return payload
@@ -594,6 +743,8 @@ class RunManager:
                     entries = notices.warning_entries(summary.get("warnings", []))
                 entries = self._sanitize_entries(run, entries, event)
                 bits = event.get("blocks_path")
+                failed_parts = self._failed_parts_payload(
+                    run, event.get("failed_parts") or summary.get("failed_parts") or [], event)
                 with self._condition:
                     if run.terminal:
                         return
@@ -602,7 +753,10 @@ class RunManager:
                     if bits is not None:
                         run.blocks_path = Path(bits)
                         remember_output_dir(Path(bits).parent)
-                    self._finish(run, "succeeded", "done")
+                    status = "succeeded_with_errors" if (
+                        summary.get("status") == "done_with_errors" or failed_parts
+                    ) else "succeeded"
+                    self._finish(run, status, "done", failed_parts=failed_parts)
                 return
             if kind == "error":
                 summary = event.get("summary") if isinstance(event.get("summary"), dict) else {}
@@ -651,11 +805,12 @@ class RunManager:
             with contextlib.redirect_stdout(io.StringIO()):
                 blocks_path = pipeline_run.main(
                     run.lesson_path, on_event, output_root=self.output_root,
-                    adapter=run.adapter, model=run.model)
+                    adapter=run.adapter, model=run.model, retry_from=run.retry_from)
             with self._condition:
                 if not run.terminal:
                     run.blocks_path = Path(blocks_path)
-                    self._finish(run, "succeeded", "done")
+                    status = "succeeded_with_errors" if run.failed_parts else "succeeded"
+                    self._finish(run, status, "done", failed_parts=run.failed_parts)
         except Exception as exc:
             with self._condition:
                 if run.terminal:

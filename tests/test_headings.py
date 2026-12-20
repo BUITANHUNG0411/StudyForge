@@ -79,7 +79,7 @@ class HeadingRestoration(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
             self.assertEqual(first.read_bytes(), replay.read_bytes())
             blocks = json.loads(first.read_text())['blocks']
-            self.assertEqual([b['id'] for b in blocks], ['sf-heading-0', 'sf-heading-1', 'b'])
+            self.assertEqual([b['id'] for b in blocks], ['b1', 'b2', 'b3'])
             for path in (first, second, replay):
                 summary = json.loads((path.parent / 'summary.json').read_text())
                 self.assertEqual(sum('restored from source (missing parent)' in w for w in summary['warnings']), 2)

@@ -65,9 +65,20 @@ export interface UiStrings {
   runStatus: Record<string, string>;
   queued: string;
   doneTitle: string;
+  doneWithErrorsTitle: string;
+  doneWithErrorsSummary: (failed: number) => string;
   loadingResult: string;
   doneSummary: (blocks: number, scenes: number) => string;
   doneWarnings: string;
+  partsLabel: string;
+  partsProgress: (done: number, total: number) => string;
+  partLabel: (index: number) => string;
+  partAttempt: (attempt: number) => string;
+  failedPartsTitle: string;
+  failedPartsHint: string;
+  retryFailedParts: string;
+  retryStarting: string;
+  failedPlaceholderLabel: string;
   errorTitle: string;
   errorCause: string;
   cancelledTitle: string;
@@ -77,6 +88,7 @@ export interface UiStrings {
   aiMarker: string;
   progressAria: string;
   doneAria: string;
+  doneWithErrorsAria: string;
   errorAria: string;
   warningText: (entry: WarningDisplay) => string;
   recentRunsTitle: string;
@@ -159,6 +171,7 @@ const warningTemplatesVi: Record<string, (detail: string) => string> = {
   context_window_fallback: (detail) => `Không xác định được cửa sổ ngữ cảnh cho ${detail}; dùng mức tối thiểu an toàn`,
   source_unverified: () => "Không thể xác minh bài học nguồn chưa thay đổi",
   scene_profile_fallback: () => "Bản chạy cũ không ghi hồ sơ cảnh; đang dùng coding",
+  part_failed: (detail) => `Phần lỗi ${detail} đã được thay bằng chú thích`,
 };
 
 const warningTemplatesEn: Record<string, (detail: string) => string> = {
@@ -181,6 +194,7 @@ const warningTemplatesEn: Record<string, (detail: string) => string> = {
   context_window_fallback: (detail) => `Could not determine context window for ${detail}; using the safe floor`,
   source_unverified: () => "Source could not be verified as unchanged",
   scene_profile_fallback: () => "Old run has no recorded scene profile; using coding",
+  part_failed: (detail) => `Failed part ${detail} was replaced with a placeholder`,
 };
 
 const vi: UiStrings = {
@@ -272,14 +286,26 @@ const vi: UiStrings = {
     queued: "Đang xếp hàng",
     running: "Đang chạy",
     succeeded: "Hoàn tất",
+    succeeded_with_errors: "Hoàn tất có lỗi",
     failed: "Lỗi",
     cancelled: "Đã hủy",
   },
   queued: "Đang xếp hàng",
   doneTitle: "Bài học đã sẵn sàng",
+  doneWithErrorsTitle: "Hoàn tất nhưng có lỗi",
+  doneWithErrorsSummary: (failed) => `${failed} phần chưa được tạo`,
   loadingResult: "Đang tải kết quả…",
   doneSummary: (blocks, scenes) => `${blocks} khối · ${scenes} cảnh`,
   doneWarnings: "Cảnh báo",
+  partsLabel: "Các phần",
+  partsProgress: (done, total) => `${done}/${total} phần`,
+  partLabel: (index) => `Phần ${index}`,
+  partAttempt: (attempt) => `lần thử ${attempt}`,
+  failedPartsTitle: "Một số phần chưa được tạo",
+  failedPartsHint: "Bạn có thể chạy lại chỉ những phần bị lỗi.",
+  retryFailedParts: "Chạy lại các phần bị lỗi",
+  retryStarting: "Đang bắt đầu chạy lại…",
+  failedPlaceholderLabel: "Phần chưa được tạo",
   errorTitle: "Không thể hoàn tất",
   errorCause: "Nguyên nhân đầu tiên",
   cancelledTitle: "Đã hủy lần chạy",
@@ -289,6 +315,7 @@ const vi: UiStrings = {
   aiMarker: "Do AI tạo, chưa kiểm chứng",
   progressAria: "Tiến trình xử lý bài học",
   doneAria: "Kết quả xử lý bài học",
+  doneWithErrorsAria: "Kết quả xử lý bài học có lỗi",
   errorAria: "Lỗi xử lý bài học",
   warningText: warningFormatter(warningTemplatesVi, (detail) =>
     detail ? `Cảnh báo khác: ${detail}` : "Cảnh báo khác"),
@@ -430,14 +457,26 @@ const en: UiStrings = {
     queued: "Queued",
     running: "Running",
     succeeded: "Succeeded",
+    succeeded_with_errors: "Completed with errors",
     failed: "Failed",
     cancelled: "Cancelled",
   },
   queued: "Queued",
   doneTitle: "Lesson ready",
+  doneWithErrorsTitle: "Completed with errors",
+  doneWithErrorsSummary: (failed) => `${failed} ${failed === 1 ? "part" : "parts"} not generated`,
   loadingResult: "Loading result…",
   doneSummary: (blocks, scenes) => `${blocks} blocks · ${scenes} ${scenes === 1 ? "scene" : "scenes"}`,
   doneWarnings: "Warnings",
+  partsLabel: "Parts",
+  partsProgress: (done, total) => `${done} of ${total} parts`,
+  partLabel: (index) => `Part ${index}`,
+  partAttempt: (attempt) => `attempt ${attempt}`,
+  failedPartsTitle: "Some sections were not generated",
+  failedPartsHint: "You can re-run only the failed parts.",
+  retryFailedParts: "Re-run failed parts",
+  retryStarting: "Starting retry…",
+  failedPlaceholderLabel: "Section not generated",
   errorTitle: "Could not finish",
   errorCause: "First cause",
   cancelledTitle: "Run cancelled",
@@ -447,6 +486,7 @@ const en: UiStrings = {
   aiMarker: "AI-generated, unverified",
   progressAria: "Lesson processing progress",
   doneAria: "Lesson processing result",
+  doneWithErrorsAria: "Lesson processing result with errors",
   errorAria: "Lesson processing error",
   warningText: warningFormatter(warningTemplatesEn, (detail) =>
     detail ? `Other warning: ${detail}` : "Other warning"),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ListTree } from "lucide-react";
-import type { SceneDocument } from "../generated/contracts";
-import { fetchAsset } from "../api/client";
+import type { ApiRun, SceneDocument } from "../generated/contracts";
+import { fetchAsset, retryFailedParts } from "../api/client";
 import { currentLocale, openExternalUrl } from "../platform";
 import { strings, type UiLocale } from "../strings";
 import { Button } from "../components/ui/button";
@@ -92,10 +92,12 @@ export function ReaderScreen({
   data,
   locale: localeProp,
   onBack,
+  onRetryRun,
 }: {
   data: ReaderData;
   locale?: UiLocale;
   onBack: () => void;
+  onRetryRun?: (run: ApiRun) => void;
 }) {
   const uiLocale = localeProp ?? currentLocale();
   const text = strings[uiLocale];
@@ -105,6 +107,16 @@ export function ReaderScreen({
   const placements = useMemo(() => placeScenes(blocks, scenes), [blocks, scenes]);
   const lessonLanguage = useMemo(() => detectLessonLanguage(data.result.blocks), [data.result.blocks]);
   const lessonText = strings[lessonLanguage];
+  const failedParts = data.result.failed_parts ?? [];
+  const failedByBlock = useMemo(() => {
+    const map: Record<string, NonNullable<typeof failedParts[number]>> = {};
+    for (const part of failedParts) {
+      if (part && typeof part.block_id === "string") map[part.block_id] = part;
+    }
+    return map;
+  }, [failedParts]);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
   const [activeHeading, setActiveHeading] = useState<string | null>(toc[0]?.block.id ?? null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const [assetErrors, setAssetErrors] = useState<Record<string, boolean>>({});
@@ -220,6 +232,20 @@ export function ReaderScreen({
     onAssetError: markAssetError,
     onExternal: openExternal,
     onAnchor: scrollToHeading,
+    failedParts: failedByBlock,
+  };
+
+  const retryFailed = async () => {
+    if (!onRetryRun || retrying) return;
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      const run = await retryFailedParts(data.runId);
+      onRetryRun(run);
+    } catch (error) {
+      setRetryError(error instanceof Error && error.message ? error.message.split(/\r?\n/)[0] : String(error));
+      setRetrying(false);
+    }
   };
 
   return (
@@ -306,6 +332,36 @@ export function ReaderScreen({
           )}
           data-testid="reader-content"
         >
+          {failedParts.length > 0 && (
+            <div
+              className="mb-4 rounded-md border border-warning-border bg-warning-soft px-3 py-3 text-sm text-warning"
+              role="alert"
+              data-testid="failed-parts-banner"
+            >
+              <p className="font-semibold">{text.failedPartsTitle}</p>
+              <p className="mt-0.5">{text.failedPartsHint}</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {failedParts.map((part) => (
+                  <li key={`${part.part}-${part.block_id}`}>
+                    <span className="font-semibold">{part.heading}</span>: {part.cause}
+                  </li>
+                ))}
+              </ul>
+              {retryError && (
+                <p className="mt-2 text-danger" role="alert" data-testid="retry-error">{retryError}</p>
+              )}
+              <div className="mt-3">
+                <Button
+                  type="button"
+                  onClick={() => void retryFailed()}
+                  disabled={!onRetryRun || retrying}
+                  data-testid="retry-failed-parts"
+                >
+                  {retrying ? text.retryStarting : text.retryFailedParts}
+                </Button>
+              </div>
+            </div>
+          )}
           <LessonBlocks
             blocks={blocks}
             placements={placements}

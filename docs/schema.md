@@ -96,6 +96,22 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
+## Split parts and failed-part placeholders
+
+Every lesson is split into ordered parts validated through the shared gate in
+part mode (`part_mode=True`): invalid visuals and summaries degrade exactly as
+in a whole run, while heading restoration, source-URL completion and lead-in/
+language advisories wait for the merged whole-lesson gate. Parts are merged in
+source order, the whole-lesson gate completes heading restoration and
+source-reference normalization, and then block and scene IDs are renumbered
+deterministically by final order (`b1..bN`, `s1..sM`); the merged document must
+pass the full schema, heading, order and provenance checks. A part that still fails validation or times out
+after its one retry becomes a `note` block with `provenance: "ai-generated"`,
+the failed section heading as `title`, and localized section-not-generated text
+containing the first cause; the API result lists it in `failed_parts` with its
+`block_id`. The reader marks these blocks distinctly and offers re-running only
+the failed parts.
+
 ## Strict JSON envelope (prompt v20)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed

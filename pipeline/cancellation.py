@@ -8,7 +8,11 @@ def install(event):
     _state.event = event
 
 
+def current():
+    return getattr(_state, 'event', None)
+
+
 def check():
-    event = getattr(_state, 'event', None)
+    event = current()
     if event is not None and event.is_set():
         raise RuntimeError('Run cancelled')

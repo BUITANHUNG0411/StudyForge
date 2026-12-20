@@ -83,6 +83,13 @@ export async function cancelRun(runId: string): Promise<ApiRun> {
   return body.run;
 }
 
+export async function retryFailedParts(runId: string): Promise<ApiRun> {
+  const body = await requestJson<ApiRunResponse>(`/runs/${encodeURIComponent(runId)}/retry-failed-parts`, {
+    method: "POST",
+  });
+  return body.run;
+}
+
 export async function fetchRun(runId: string, signal?: AbortSignal): Promise<ApiRun> {
   const body = await requestJson<ApiRunResponse>(`/runs/${runId}`, { signal });
   return body.run;

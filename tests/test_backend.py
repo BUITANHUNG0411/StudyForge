@@ -39,7 +39,7 @@ def wait_pid_file(path, timeout=3):
 
 
 class ProviderCleanup(unittest.TestCase):
-    def test_idle_timeout_kills_group_and_reaps_process_tree(self):
+    def test_total_timeout_kills_group_and_reaps_process_tree(self):
         with tempfile.TemporaryDirectory() as directory:
             script = fake_executable(directory, '''
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -50,9 +50,9 @@ wait
 ''')
             with mock.patch.object(opencode, "_executable", return_value=str(script)):
                 started = time.monotonic()
-                with self.assertRaisesRegex(RuntimeError, "no output for 0.5s"):
+                with self.assertRaisesRegex(RuntimeError, "timed out after 0.5s"):
                     opencode.run("fixture", model="opencode-go/deepseek-v4.1-flash",
-                                 idle_timeout=0.5, max_timeout=5)
+                                 timeout=0.5)
                 elapsed = time.monotonic() - started
             self.assertLess(elapsed, 3)
             child = wait_pid_file(Path(directory) / "child.pid")
@@ -61,7 +61,7 @@ wait
                 time.sleep(0.02)
             self.assertFalse(process_alive(child))
 
-    def test_max_timeout_applies_while_output_keeps_arriving(self):
+    def test_total_timeout_applies_while_output_keeps_arriving(self):
         with tempfile.TemporaryDirectory() as directory:
             script = fake_executable(directory, '''
 cat >/dev/null
@@ -72,13 +72,13 @@ done
 ''')
             with mock.patch.object(opencode, "_executable", return_value=str(script)):
                 started = time.monotonic()
-                with self.assertRaisesRegex(RuntimeError, "maximum 0.4s"):
+                with self.assertRaisesRegex(RuntimeError, "timed out after 0.4s"):
                     opencode.run("fixture", model="opencode-go/deepseek-v4.1-flash",
-                                 idle_timeout=5, max_timeout=0.4)
+                                 timeout=0.4)
                 elapsed = time.monotonic() - started
             self.assertLess(elapsed, 3)
 
-    def test_idle_timer_resets_on_output_and_progress_reports_measured_counts(self):
+    def test_progress_reports_measured_counts_while_streaming(self):
         with tempfile.TemporaryDirectory() as directory:
             script = fake_executable(directory, '''
 cat >/dev/null
@@ -92,7 +92,7 @@ printf '{"type":"step_finish","sessionID":"ses_x","part":{"type":"step-finish","
             with mock.patch.object(opencode, "_executable", return_value=str(script)), \
                     fixture_models_cache():
                 result = opencode.run("fixture", model="opencode-go/deepseek-v4.1-flash",
-                                      idle_timeout=0.4, max_timeout=5,
+                                      timeout=5,
                                       on_progress=progress.append)
             self.assertEqual(result["text"], "part1part2part3part4")
             self.assertEqual(result["tokens"], {"input": 10, "output": 4})
@@ -115,7 +115,7 @@ sleep 60
                     mock.patch.object(opencode, "_check_cancelled", side_effect=KeyboardInterrupt):
                 with self.assertRaises(KeyboardInterrupt):
                     opencode.run("fixture", model="opencode-go/deepseek-v4.1-flash",
-                                 idle_timeout=5, max_timeout=5)
+                                 timeout=5)
 
     def test_thread_cancellation_reaps_process_tree(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -140,7 +140,7 @@ wait
                 with mock.patch.object(opencode, "_executable", return_value=str(script)):
                     with self.assertRaisesRegex(RuntimeError, "Run cancelled"):
                         opencode.run("fixture", model="opencode-go/deepseek-v4.1-flash",
-                                     idle_timeout=5, max_timeout=5)
+                                     timeout=5)
                 thread.join(timeout=2)
             finally:
                 cancellation.install(None)
@@ -209,7 +209,7 @@ printf '{"text":"ok"}'
             with fixture_models_cache(), \
                     mock.patch.object(opencode, "_executable", return_value=str(script)):
                 result = opencode.run("p", model="opencode-go/deepseek-v4.1-flash",
-                                      idle_timeout=5, max_timeout=5)
+                                      timeout=5)
             args = (Path(directory) / "args.txt").read_text(encoding="utf-8").splitlines()
         self.assertIn("opencode-go/deepseek-v4.1-flash", args)
         self.assertIn("--title", args)
