@@ -99,6 +99,9 @@
 - **Scene viewer language mixing:** scene cards mix UI-language controls
   (Scene/Steps/Previous/Next) with lesson-language captions and AI markers.
 - **Viewer memory and first-render budgets:** Task 4 measured the installed
-  AppImage on the long `BAI_04_STARTUP` output with a recorded response and
-  virtualized reader/lazy scenes; results and budgets are recorded in
-  `docs/DEVELOPMENT.md`. Re-measure after large reader/scene changes.
+  AppImage on the long `BAI_04_STARTUP` output with a recorded response
+  (3 fresh runs each): virtualized reader blocks + lazy scenes reduced initial
+  mounted blocks from 188 to 12, first lesson view median 121 ms -> 65 ms,
+  peak RSS median 686.3 MiB -> 671.6 MiB; budgets live in `tokens.ui.budgets`
+  and details in `docs/DEVELOPMENT.md`. Re-measure after large changes; the
+  WebKitGTK baseline dominates memory, so larger gains need renderer changes.

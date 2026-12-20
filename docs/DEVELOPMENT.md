@@ -68,6 +68,7 @@ Endpoints (all data requests, including `/health`, require the viewer bearer tok
 - `GET /runs`, `GET /runs/<run_id>` — recent runs in creation order, merging this session's runs with persisted run directories scanned from `--output-root` (deterministic `run-<sha256>` ids; terminal statuses only; sanitized warnings/errors; malformed or symlinked dirs skipped)
 - `POST /runs/<run_id>/cancel` — cancels a queued run or requests cancellation of the active run
 - `DELETE /runs/<run_id>` — permanently deletes one terminal run directory strictly inside `--output-root` (rejects active runs with `409 run_active`; path/symlink/artifact guards; returns `run_delete_response`)
+- Live `/events` and `/cancel` apply only to runs in the current API process; persisted runs are readable through `/runs`, `/runs/<id>`, `/result`, assets and delete.
 - `GET /runs/<run_id>/events` — SSE stream with stable kinds `queued`, `started`, `stage`, `master_prompt`, `review_round`, `step`, `warning`, `done`, `error`, `cancelled`; each `data:` JSON has `schema_version`, `run_id`, `seq`, `kind`, `timestamp` and sanitized measured payload fields
 - `GET /runs/<run_id>/result` — the validated `blocks.json` document and warnings
 - `GET /runs/<run_id>/assets/<asset_path>` — an embedded diagram asset from the run's staged `assets/` directory (path-checked, image types only, authenticated, `nosniff` and sandboxed CSP)
@@ -237,6 +238,35 @@ Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20):
   “No installed and logged-in AI CLI was found…”. RPM local installation was not
   performed because it requires sudo; the equivalent command on Fedora is
   `sudo dnf install ./StudyForge-0.1.0-1.x86_64.rpm`.
+
+### Reader memory and first render
+
+Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, installed
+`StudyForge_0.1.0_amd64.AppImage`) with the long `BAI_04_STARTUP` fixture
+output (`tests/fixtures/startup_live_v18/attempt0.raw.txt`, 188 blocks and 7
+scene slots: 2 valid scenes + 5 placeholders under the embedded profile) and a
+fake CLI returning that recorded response, using
+`packaging/measure_long_lesson.py` (no live provider request). Three fresh
+isolated runs per build; first lesson view is the time from clicking **Open
+lesson** to the reader's first rendered block plus two animation frames; peak
+RSS samples the whole app/WebKit/sidecar process tree every 100 ms while
+opening the reader and scrolling through all blocks.
+
+| Build | First lesson view (runs, median) | Initial mounted blocks / scene viewers | Height hint total | Peak RSS (runs, median) |
+|---|---|---|---|---|
+| before Task 4 (Task 1/3 AppImage) | 121, 132, 117 ms — **121 ms** | 188 / 2 | 26,318 px | 686.3, 683.9, 707.6 MiB — **686.3 MiB** |
+| after Task 4 | 65, 63, 68 ms — **65 ms** | 12 / 0 (lazy) | 30,521 px | 671.6, 678.3, 666.9 MiB — **671.6 MiB** |
+
+Long reader blocks are now mounted only near the viewport (initial estimate
+window, measured heights kept for placeholders, heading/TOC anchors preserved)
+and the scene viewer loads when its block approaches the viewport with the
+caption, one AI marker and sr-only step captions available immediately. The
+initial DOM drops from 188 block subtrees to 12 mounted blocks + 176 pinned
+placeholders; first lesson view is 54 ms faster (about −46%) and peak RSS is
+14.7 MiB lower. UI budgets live in `tokens.ui.budgets` (`sceneFrameMs: 25.5`,
+`firstLessonViewMs: 250`, `readerPeakRssMiB: 800`). Runtime ephemeral processes
+(fake CLI, native dialog, cold app launch) still add their own overhead outside
+these reader numbers.
 
 ## Commands and verification
 

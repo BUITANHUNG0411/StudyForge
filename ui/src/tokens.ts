@@ -39,6 +39,11 @@ const sceneKinds = {
 export const tokens = {
   ui: {
     modelOptionLimit: 200,
+    budgets: {
+      sceneFrameMs: 25.5,
+      firstLessonViewMs: 250,
+      readerPeakRssMiB: 800,
+    },
   },
   fonts: {
     sans: "'StudyForge Sans', 'Noto Sans', 'DejaVu Sans', sans-serif",
