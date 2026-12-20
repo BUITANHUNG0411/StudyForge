@@ -370,6 +370,19 @@ def main():
                 driver,
                 "return (document.querySelector('[data-testid=\"model-select\"]')?.textContent ?? '').includes('deepseek-v4.1-flash')",
             )
+            recent_file = flow_dir / "data" / "local.studyforge.app" / "recent-lesson.json"
+            if not recent_file.is_file() or "lesson.md" not in recent_file.read_text(encoding="utf-8"):
+                raise AssertionError(f"shell did not remember the picked recent lesson: {recent_file}")
+            wait_until(
+                driver,
+                "return Boolean(document.querySelector('[data-testid=\"open-recent-lesson\"]'))",
+            )
+            driver.execute("document.querySelector('[data-testid=\"open-recent-lesson\"]').click(); return true;")
+            wait_until(
+                driver,
+                "return (document.querySelector('[data-testid=\"selected-lesson\"]')?.textContent ?? '').includes('lesson.md')",
+            )
+            results["recent_lesson_reopened"] = True
             sampler.start()
             results["screenshots"].append(write_screenshot(driver, shots_dir, "appimage-picked.png"))
             driver.execute("document.querySelector('[data-testid=\"start-run\"]').click(); return true;")
