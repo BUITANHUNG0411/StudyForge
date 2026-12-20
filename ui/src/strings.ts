@@ -8,6 +8,10 @@ export interface WarningDisplay {
 export interface UiStrings {
   appTitle: string;
   appSubtitle: string;
+  languageLabel: string;
+  languageSystem: string;
+  languageVietnamese: string;
+  languageEnglish: string;
   navRun: string;
   navHistory: string;
   themeLight: string;
@@ -28,6 +32,10 @@ export interface UiStrings {
   modelLabel: string;
   modelSearchPlaceholder: string;
   modelSearchHint: (shown: number, total: number) => string;
+  showAllModels: string;
+  signedInModelsOnly: string;
+  unsignedProviderWarning: (provider: string) => string;
+  unsignedProviderConfirm: (provider: string) => string;
   loadingAdapters: string;
   noAdapters: string;
   noModels: string;
@@ -49,6 +57,10 @@ export interface UiStrings {
   stepsLabel: string;
   stepNames: Record<"read" | "prompt" | "generate" | "validate", string>;
   stepStatus: Record<"pending" | "running" | "done" | "failed" | "cancelled", string>;
+  receivedChars: (count: number) => string;
+  inputTokens: (count: number) => string;
+  outputTokens: (count: number) => string;
+  reasoningTokens: (count: number) => string;
   stageNames: Record<string, string>;
   runStatus: Record<string, string>;
   queued: string;
@@ -174,6 +186,10 @@ const warningTemplatesEn: Record<string, (detail: string) => string> = {
 const vi: UiStrings = {
   appTitle: "StudyForge",
   appSubtitle: "Biến bài học thành tài liệu học tập rõ ràng, trung thành với nội dung gốc",
+  languageLabel: "Ngôn ngữ giao diện",
+  languageSystem: "Theo hệ thống",
+  languageVietnamese: "Tiếng Việt",
+  languageEnglish: "English",
   navRun: "Chạy bài học",
   navHistory: "Lịch sử",
   themeLight: "Giao diện sáng",
@@ -194,6 +210,11 @@ const vi: UiStrings = {
   modelLabel: "Mô hình",
   modelSearchPlaceholder: "Lọc mô hình theo tên…",
   modelSearchHint: (shown: number, total: number) => `Hiển thị ${shown}/${total} mô hình; nhập để lọc`,
+  showAllModels: "Hiện tất cả mô hình",
+  signedInModelsOnly: "Chỉ các mô hình từ nhà cung cấp bạn đã đăng nhập trong CLI này.",
+  unsignedProviderWarning: (provider) => `Nhà cung cấp “${provider}” chưa được đăng nhập trong CLI này.`,
+  unsignedProviderConfirm: (provider) =>
+    `Mô hình thuộc nhà cung cấp “${provider}” chưa được đăng nhập. Bạn vẫn muốn chạy?`,
   loadingAdapters: "Đang kiểm tra CLI trên máy…",
   noAdapters: "Không tìm thấy CLI AI nào đã cài đặt và đăng nhập. Hãy cài đặt và đăng nhập một CLI được hỗ trợ rồi thử lại.",
   noModels: "CLI đã chọn không có danh sách mô hình khả dụng. Hãy kiểm tra cấu hình CLI rồi thử lại.",
@@ -237,6 +258,10 @@ const vi: UiStrings = {
     failed: "Lỗi",
     cancelled: "Đã hủy",
   },
+  receivedChars: (count) => `${count.toLocaleString("vi-VN")} ký tự đã nhận`,
+  inputTokens: (count) => `${count.toLocaleString("vi-VN")} token vào`,
+  outputTokens: (count) => `${count.toLocaleString("vi-VN")} token ra`,
+  reasoningTokens: (count) => `${count.toLocaleString("vi-VN")} token suy luận`,
   stageNames: {
     input: "Đang đọc đầu vào",
     stage1: "Đang dựng lời nhắc",
@@ -319,6 +344,10 @@ const vi: UiStrings = {
 const en: UiStrings = {
   appTitle: "StudyForge",
   appSubtitle: "Turn lessons into clear study material faithful to the source",
+  languageLabel: "Interface language",
+  languageSystem: "System default",
+  languageVietnamese: "Tiếng Việt",
+  languageEnglish: "English",
   navRun: "Run lesson",
   navHistory: "History",
   themeLight: "Light theme",
@@ -339,6 +368,11 @@ const en: UiStrings = {
   modelLabel: "Model",
   modelSearchPlaceholder: "Filter models by name…",
   modelSearchHint: (shown: number, total: number) => `Showing ${shown}/${total} models; type to filter`,
+  showAllModels: "Show all models",
+  signedInModelsOnly: "Only models from providers you are signed in to in this CLI.",
+  unsignedProviderWarning: (provider) => `Provider “${provider}” is not signed in to this CLI.`,
+  unsignedProviderConfirm: (provider) =>
+    `This model's provider “${provider}” is not signed in. Run anyway?`,
   loadingAdapters: "Checking installed CLIs…",
   noAdapters: "No installed and logged-in AI CLI was found. Install and sign in to a supported CLI, then try again.",
   noModels: "The selected CLI reported no available models. Check the CLI configuration and try again.",
@@ -382,6 +416,10 @@ const en: UiStrings = {
     failed: "Failed",
     cancelled: "Cancelled",
   },
+  receivedChars: (count) => `${count.toLocaleString("en-US")} chars received`,
+  inputTokens: (count) => `${count.toLocaleString("en-US")} input tokens`,
+  outputTokens: (count) => `${count.toLocaleString("en-US")} output tokens`,
+  reasoningTokens: (count) => `${count.toLocaleString("en-US")} reasoning tokens`,
   stageNames: {
     input: "Reading input",
     stage1: "Building prompt",

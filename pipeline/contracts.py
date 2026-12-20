@@ -272,15 +272,21 @@ def scene_prompt(limits: dict, profile: dict) -> str:
         fields = ', '.join(key + ('' if key in definition['required'] else '?') + ':' + shape(value)
                            for key, value in definition['properties'].items())
         rows.append(name + ' {' + fields + '}')
+    profile_entities = '|'.join(sorted(entity_profile)) or 'none'
+    profile_relations = '|'.join(sorted(relation_profile)) or 'none'
+    entity_parents = ', '.join(f'{kind} -> {parent}'
+                               for kind, parent in sorted(entity_profile.items())) or 'none'
+    relation_parents = ', '.join(f'{kind} -> {parent}'
+                                 for kind, parent in sorted(relation_profile.items())) or 'none'
     rows.extend((
-        'core_entity.kind=' + '|'.join(sorted(CORE_ENTITY_KINDS)),
-        'core_relation.kind=' + '|'.join(sorted(CORE_RELATION_KINDS)),
-        'profile_entity.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(entity_profile.items())),
-        'profile_relation.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(relation_profile.items())),
+        'entity.kind values: ' + '|'.join(sorted(CORE_ENTITY_KINDS)) + ' (core) plus ' + profile_entities + ' (profile)',
+        'relation.kind values: ' + '|'.join(sorted(CORE_RELATION_KINDS)) + ' (core) plus ' + profile_relations + ' (profile)',
+        'entity kind parents (viewer mapping only; never write the parent in kind): ' + entity_parents,
+        'relation kind parents (viewer mapping only; never write the parent in kind): ' + relation_parents,
     ))
     return """Scenes (optional fields use ?; emit literal JSON values):
 """ + '\n'.join(rows) + """
-Use only core kinds and the selected profile's kinds; each profile kind maps to one core parent shown after ':'.
+Use only the listed core and profile kind names in kind; write only the bare kind name, never the parent or a separator.
 Field meanings: IDs unique; block_ids reference illustrated blocks; steps are ordered and introduce endpoints before relations; highlight/change/remove require active targets and incident relations are removed before entities; only change accepts label/value and relations have no value. Only entities carry provenance; scenes, relations and steps have no provenance field and are treated as ai-inferred with the AI marker.
 Example (core kinds):
 """ + SCENE_EXAMPLE + """

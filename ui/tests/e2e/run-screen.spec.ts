@@ -41,6 +41,9 @@ test("runs a lesson, shows live progress and done counts with profile", async ({
     await expect(page.getByTestId("profile-badge")).toContainText("code fences");
     await expect(page.getByTestId("profile-badge")).not.toContainText("coding ·");
     await expect(page.getByTestId("elapsed")).toContainText("Elapsed");
+    await expect(page.getByTestId("step-generate")).toHaveAttribute("data-status", "running");
+    await expect(page.getByTestId("step-elapsed-generate")).toContainText("s");
+    await expect(page.getByTestId("step-progress-generate")).toContainText("512 chars received");
     await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
     const document = recordedDocument();
     await expect(page.getByTestId("done-summary")).toHaveText(
@@ -49,6 +52,58 @@ test("runs a lesson, shows live progress and done counts with profile", async ({
     await expect(page.getByTestId("profile-badge")).toContainText("Coding");
     await expect(page.getByText("Missing or unusable asset: assets/board-photo.png")).toBeVisible();
     expect(api.requests.some((entry: { body: { path?: string } }) => entry.body?.path === "/tmp/lesson.md")).toBe(true);
+  } finally {
+    await api.close();
+  }
+});
+
+test("filters models to signed-in providers, toggles all models and warns before unsigned run", async ({ page }) => {
+  const api = await startFakeApi({
+    adapters: [{
+      adapter: "opencode",
+      installed: true,
+      version: "2.5.1",
+      logged_in: true,
+      models: ["opencode-go/deepseek-v4.1-flash", "opencode-go/second-model", "302ai/alpha"],
+      signed_in_providers: ["opencode-go"],
+      error: null,
+    }],
+  });
+  try {
+    await configurePage(page, api);
+    await expect(page.getByTestId("model-select")).toContainText("opencode-go/deepseek-v4.1-flash");
+    await expect(page.getByTestId("signed-in-models-hint")).toContainText(
+      "Only models from providers you are signed in to",
+    );
+    await page.getByTestId("model-select").click();
+    await expect(page.getByRole("option", { name: "opencode-go/second-model" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "302ai/alpha" })).toHaveCount(0);
+    await page.getByRole("option", { name: "opencode-go/second-model" }).click();
+    await expect(page.getByTestId("model-select")).toContainText("opencode-go/second-model");
+
+    await page.getByTestId("show-all-models").check();
+    await expect(page.getByTestId("signed-in-models-hint")).toHaveCount(0);
+    await page.getByTestId("model-select").click();
+    await page.getByRole("option", { name: "302ai/alpha" }).click();
+    await expect(page.getByTestId("model-select")).toContainText("302ai/alpha");
+    await expect(page.getByTestId("unsigned-provider-warning")).toContainText("302ai");
+
+    await chooseTypedLesson(page, "/tmp/lesson.md");
+    const runs = () => api.requests.filter(
+      (entry: { method: string; path: string }) => entry.method === "POST" && entry.path === "/runs",
+    );
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("unsigned-provider-confirm")).toContainText("302ai");
+    expect(runs()).toHaveLength(0);
+    await page.getByTestId("cancel-unsigned-run").click();
+    await expect(page.getByTestId("unsigned-provider-confirm")).toHaveCount(0);
+    expect(runs()).toHaveLength(0);
+
+    await page.getByTestId("start-run").click();
+    await page.getByTestId("confirm-unsigned-run").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    expect(runs()).toHaveLength(1);
+    expect((runs()[0] as { body: { model?: string } }).body.model).toBe("302ai/alpha");
   } finally {
     await api.close();
   }
@@ -112,6 +167,27 @@ test("explains a missing adapter and missing model clearly", async ({ page }) =>
     await expect(page.getByTestId("start-run")).toBeDisabled();
   } finally {
     await noModels.close();
+  }
+});
+
+test("remembers interface language setting per user", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api, "vi-VN");
+    await expect(page.locator("header")).toContainText("Biến bài học thành tài liệu học tập");
+    await expect(page.getByTestId("locale-select")).toHaveValue("system");
+    await page.getByTestId("locale-select").selectOption("en");
+    await expect(page.locator("header")).toContainText("Turn lessons into clear study material");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.reload();
+    await expect(page.getByTestId("locale-select")).toHaveValue("en");
+    await expect(page.locator("header")).toContainText("Turn lessons into clear study material");
+    await page.getByTestId("locale-select").selectOption("vi");
+    await expect(page.locator("header")).toContainText("Biến bài học thành tài liệu học tập");
+    await page.getByTestId("locale-select").selectOption("system");
+    await expect(page.getByTestId("locale-select")).toHaveValue("system");
+  } finally {
+    await api.close();
   }
 });
 

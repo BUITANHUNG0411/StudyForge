@@ -134,6 +134,17 @@ class _StepTracker:
         started = self.current["started_at"]
         self._send(step, "running", started, None, round(max(0.0, now - started), 3), **facts)
 
+    def progress(self, step, **facts):
+        """Live measured progress for an active step; never persisted to summary."""
+        if not self.current or self.current["step"] != step:
+            return
+        now = time.time()
+        started = self.current["started_at"]
+        payload = {"step": step, "status": "running", "started_at": started,
+                   "duration_s": round(max(0.0, now - started), 3)}
+        payload.update(facts)
+        self.emit("progress", **payload)
+
     def finish(self, step, status="done", **facts):
         now = time.time()
         if self.current and self.current["step"] == step:
@@ -189,7 +200,7 @@ def _folder_source_hashes(root):
     for path in sorted(root.rglob("*")):
         if path.is_symlink() or not path.is_file():
             continue
-        if path.suffix.lower() not in (inputs.CODE | inputs.IMAGES | {".md"}):
+        if path.suffix.lower() not in (inputs.IMAGES | {".md"}) and not inputs.is_code_path(path):
             continue
         hashes[path.relative_to(root).as_posix()] = _sha256_file(path)
     return hashes

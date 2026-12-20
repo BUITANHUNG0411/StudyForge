@@ -12,7 +12,7 @@ PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
 _PROFILE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 # Versioned so a prompt change is traceable. Bump on any wording change below.
-PROMPT_VERSION = "18"
+PROMPT_VERSION = "20"
 # Fixed layer order composed by master_prompt(), reported in pipeline step events.
 PROMPT_LAYERS = ("teaching", "core_rules", "profile", "contract", "scene_vocabulary")
 
@@ -410,8 +410,29 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
         if on_step is not None:
             run_kwargs["on_start"] = lambda: on_step.update(
                 "generate", phase="receiving", request_sent=True)
+
+            def report_progress(info):
+                if not isinstance(info, dict):
+                    return
+                fields = {}
+                chars = info.get("output_chars")
+                if isinstance(chars, int) and not isinstance(chars, bool) and chars >= 0:
+                    fields["output_chars"] = chars
+                tokens = info.get("tokens")
+                numeric = (
+                    {key: value for key, value in tokens.items()
+                     if isinstance(value, (int, float)) and not isinstance(value, bool)}
+                    if isinstance(tokens, dict) else {}
+                )
+                fields["tokens"] = numeric or None
+                fields["tokens_reported"] = bool(info.get("tokens_reported"))
+                on_step.progress("generate", **fields)
+
+            run_kwargs["on_progress"] = report_progress
         r = selected.run(msg, lesson_files=source_texts, cancel=None, model=model, tools="",
-                         timeout=cfg["flow"]["stage2_timeout_s"], log=log, **run_kwargs)
+                         idle_timeout=cfg["flow"]["stage2_idle_timeout_s"],
+                         max_timeout=cfg["flow"]["stage2_max_timeout_s"],
+                         log=log, **run_kwargs)
         if state is not None and isinstance(r, dict):
             state.setdefault("results", []).append(r)
         if s1_session is not None and r["session_id"] == s1_session:

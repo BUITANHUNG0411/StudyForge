@@ -56,6 +56,23 @@ class InputTests(unittest.TestCase):
         self.assertEqual(list(lesson.assets), ["d.svg"])
         self.assertEqual(lesson.warnings, [])
 
+    def test_supported_source_extensions_and_makefile_names(self):
+        self.md.write_text("# Lesson\n[build](build.mk)\n")
+        names = ["file.ld", "Makefile", "rules.mk", "app.cfg", "debug.gdb",
+                 "settings.json", "values.yaml", "values.yml", "config.ini", "notes.txt"]
+        for name in names:
+            (self.root / name).write_text(f"content of {name}\n", encoding="utf-8")
+        lesson, = inputs.load(self.md, self.limits)
+        self.assertEqual(set(lesson.sources), {self.md.name, *names})
+        sub = self.root / "sub"
+        sub.mkdir()
+        (sub / "makefile").write_text("all:\n", encoding="utf-8")
+        (sub / "build.mk").write_text("target:\n", encoding="utf-8")
+        self.md.write_text("# Lesson\n[make](sub/makefile) [build](sub/build.mk)\n")
+        lesson, = inputs.load(self.md, self.limits)
+        self.assertEqual(lesson.sources["sub/makefile"], "all:\n")
+        self.assertEqual(lesson.sources["sub/build.mk"], "target:\n")
+
     def test_linked_source_and_sibling_with_same_basename(self):
         lesson_dir = self.root / "week"
         lesson_dir.mkdir()

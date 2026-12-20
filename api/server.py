@@ -139,19 +139,38 @@ class ApiServer:
             name = status["adapter"]
             module = backends.get_adapter(name)
             models = module.list_models()
+            available_fn = getattr(module, "available_models", None)
+            available = available_fn() if callable(available_fn) else None
+            if isinstance(available, list):
+                available = [item for item in available if isinstance(item, str) and item]
+            else:
+                available = None
             if isinstance(models, list):
-                models = [item for item in models if isinstance(item, str) and item]
-                if name == default_adapter and default_model in models:
-                    models.remove(default_model)
-                    models.insert(0, default_model)
+                known = [item for item in models if isinstance(item, str) and item]
+                if available:
+                    for item in available:
+                        if item not in known:
+                            known.append(item)
+                models = sorted(known)
+            elif models is None and available is not None:
+                models = sorted(available)
             else:
                 models = None
+            if isinstance(models, list) and name == default_adapter and default_model in models:
+                models.remove(default_model)
+                models.insert(0, default_model)
+            signed_in_providers = None
+            if available is not None:
+                signed_in_providers = sorted({
+                    item.split("/", 1)[0] for item in available if "/" in item
+                })
             rows.append({
                 "adapter": name,
                 "installed": bool(status.get("installed")),
                 "version": status.get("version"),
                 "logged_in": status.get("logged_in"),
                 "models": models,
+                "signed_in_providers": signed_in_providers,
                 "error": status.get("error"),
             })
         rows.sort(key=lambda row: row["adapter"] != default_adapter)

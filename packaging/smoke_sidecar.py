@@ -92,6 +92,7 @@ def main():
             "#!/bin/sh\n"
             "if [ \"$1\" = \"--version\" ]; then echo 'opencode 9.9.9'; exit 0; fi\n"
             "if [ \"$1\" = \"auth\" ]; then echo 'credential stored'; exit 0; fi\n"
+            "if [ \"$1\" = \"--standalone\" ] && [ \"$2\" = \"models\" ]; then echo 'opencode-go/deepseek-v4.1-flash'; exit 0; fi\n"
             "if [ \"$1\" = \"--standalone\" ]; then cat >/dev/null; cat \"$FAKE_OPENCODE_RESPONSE\"; exit 0; fi\n"
             "exit 2\n",
             encoding="utf-8",

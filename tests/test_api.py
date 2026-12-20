@@ -56,6 +56,8 @@ class FakeAdapter:
         self.calls = []
         self.response = make_response(simple_raw)
         self.fail_message = None
+        self.progress = None
+        self.available = None
 
     def detect(self):
         return {"installed": True, "version": "9.9.9", "logged_in": True,
@@ -64,16 +66,22 @@ class FakeAdapter:
     def list_models(self):
         return ["model-x"]
 
+    def available_models(self):
+        return self.available
+
     def context_window(self, model, log=print):
         return 10000
 
     def run(self, prompt, lesson_files=None, cancel=None, *, model, tools="",
-            timeout, log=print, on_start=None):
+            idle_timeout, max_timeout, log=print, on_start=None, on_progress=None):
         self.calls.append(model)
         if self.started is not None:
             self.started.set()
         if on_start is not None:
             on_start()
+        if on_progress is not None:
+            for info in self.progress or []:
+                on_progress(info)
         if self.release is not None:
             while not self.release.wait(0.01):
                 cancellation.check()
@@ -215,13 +223,37 @@ class ApiTest(unittest.TestCase):
         finally:
             disabled.manager.close()
 
+    def test_progress_events_are_streamed_with_measured_counts(self):
+        self.fake.progress = [
+            {"output_chars": 512, "tokens": None, "tokens_reported": False},
+            {"output_chars": 900, "tokens": {"input": 10, "output": 4}, "tokens_reported": True},
+        ]
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        events = self.read_events(body["run"]["run_id"])
+        self.assertEqual(events[-1]["kind"], "done")
+        generate = [event for event in events
+                    if event.get("step") == "generate" and event["kind"] in ("step", "progress")]
+        self.assertEqual(generate[0]["kind"], "step")
+        self.assertEqual(generate[0]["status"], "running")
+        progress = [event for event in generate if event["kind"] == "progress"]
+        self.assertEqual([event["output_chars"] for event in progress], [512, 900])
+        self.assertIsNone(progress[0]["tokens"])
+        self.assertFalse(progress[0]["tokens_reported"])
+        self.assertEqual(progress[1]["tokens"], {"input": 10, "output": 4})
+        self.assertTrue(progress[1]["tokens_reported"])
+        self.assertIn("duration_s", progress[0])
+
     def test_adapters_endpoint_lists_registry_models(self):
         status, body, _ = self.request("GET", "/adapters")
         self.assertEqual(status, 200)
         self.assert_contract(body, "adapters")
         self.assertEqual(body["adapters"], [{
             "adapter": "fake", "installed": True, "version": "9.9.9",
-            "logged_in": True, "models": ["model-x"], "error": None,
+            "logged_in": True, "models": ["model-x"],
+            "signed_in_providers": None, "error": None,
         }])
 
     def test_adapters_endpoint_puts_configured_defaults_first(self):
@@ -234,6 +266,17 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assert_contract(body, "adapters")
         self.assertEqual(body["adapters"][0]["models"], ["configured", "alpha", "zeta"])
+        self.assertIsNone(body["adapters"][0]["signed_in_providers"])
+
+    def test_adapters_endpoint_merges_available_models_and_reports_signed_in_providers(self):
+        self.fake.available = ["custom/model", "zeta/z"]
+        with mock.patch.object(self.fake, "list_models", return_value=["alpha/a", "zeta/z"]):
+            status, body, _ = self.request("GET", "/adapters")
+        self.assertEqual(status, 200)
+        self.assert_contract(body, "adapters")
+        row = body["adapters"][0]
+        self.assertEqual(row["models"], ["alpha/a", "custom/model", "zeta/z"])
+        self.assertEqual(row["signed_in_providers"], ["custom", "zeta"])
 
     def test_start_events_result_and_real_blocks_json(self):
         status, body, _ = self.request("POST", "/runs", body={

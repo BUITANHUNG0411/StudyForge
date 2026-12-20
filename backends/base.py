@@ -21,11 +21,22 @@ class Adapter(Protocol):
         """Return locally known model ids, or None when listing is unsupported/unavailable."""
         ...
 
+    def available_models(self) -> list[str] | None:
+        """Return model ids from signed-in providers when reported by the CLI, else None."""
+        ...
+
     def context_window(self, model: str, log=print) -> int:
         """Return the model's context window in tokens, falling back to CONTEXT_FLOOR."""
         ...
 
     def run(self, prompt: str, lesson_files=None, cancel=None, *, model: str,
-            tools: str = "", timeout: float, log=print, on_start=None) -> dict:
-        """Run one fresh tool-free request and return its parsed result and raw response."""
+            tools: str = "", idle_timeout: float, max_timeout: float, log=print,
+            on_start=None, on_progress=None) -> dict:
+        """Run one fresh tool-free request and return its parsed result and raw response.
+
+        Stop on cancel, after `idle_timeout` seconds without any process output,
+        or after `max_timeout` seconds total, always reaping the process tree.
+        `on_progress`, when given, receives measured CLI-reported progress counts
+        (received output characters and token usage when the CLI reports it).
+        """
         ...

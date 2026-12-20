@@ -23,6 +23,7 @@ import {
   startProgress,
   type RunProgress,
   type StepName,
+  type StepState,
 } from "../../api/events";
 import { cancelRun, fetchAdapters, fetchResult, fetchRuns, startRun, streamRunEvents } from "../../api/client";
 import {
@@ -35,9 +36,15 @@ import {
   rememberTypedLesson,
   supportsTypedPath,
 } from "../../platform";
-import { strings, type UiStrings } from "../../strings";
+import { strings, type UiLocale, type UiStrings } from "../../strings";
 import { tokens } from "../../tokens";
-import { visibleModelOptions } from "./models";
+import {
+  modelProvider,
+  modelSignedIn,
+  pickerModelOptions,
+  signedInModels,
+  visibleModelOptions,
+} from "./models";
 import { loadSelection, resolveSelection, saveSelection } from "./storage";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -77,6 +84,26 @@ function ElapsedBadge({ progress, text }: { progress: RunProgress; text: UiStrin
   );
 }
 
+function StepElapsed({ startedAtS }: { startedAtS: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(timer);
+  }, [startedAtS]);
+  return <span>{formatElapsed(Math.max(0, now / 1000 - startedAtS))}</span>;
+}
+
+function stepProgressText(info: StepState, text: UiStrings): string {
+  const parts: string[] = [];
+  if (info.outputChars !== null) parts.push(text.receivedChars(info.outputChars));
+  if (info.tokensReported && info.tokens) {
+    if (typeof info.tokens.output === "number") parts.push(text.outputTokens(info.tokens.output));
+    if (typeof info.tokens.input === "number") parts.push(text.inputTokens(info.tokens.input));
+    if (typeof info.tokens.reasoning === "number") parts.push(text.reasoningTokens(info.tokens.reasoning));
+  }
+  return parts.join(" · ");
+}
+
 function availableAdapters(adapters: ApiAdapter[]): ApiAdapter[] {
   return adapters.filter((adapter) => adapter.installed && adapter.logged_in !== false);
 }
@@ -94,13 +121,15 @@ function StepIcon({ status }: { status: string }) {
 }
 
 export function RunScreen({
+  locale: localeProp,
   onOpenResult,
   onOpenHistory,
 }: {
+  locale?: UiLocale;
   onOpenResult?: (data: ReaderData) => void;
   onOpenHistory?: () => void;
 }) {
-  const locale = useMemo(() => currentLocale(), []);
+  const locale = localeProp ?? currentLocale();
   const text = strings[locale];
   const typedPathAvailable = useMemo(() => supportsTypedPath(), []);
   const [lessonPath, setLessonPath] = useState<string | null>(null);
@@ -112,6 +141,8 @@ export function RunScreen({
   const [adapterName, setAdapterName] = useState("");
   const [model, setModel] = useState("");
   const [modelQuery, setModelQuery] = useState("");
+  const [showAllModels, setShowAllModels] = useState(false);
+  const [confirmUnsigned, setConfirmUnsigned] = useState(false);
   const [progress, setProgress] = useState<RunProgress>(initialProgress);
   const [result, setResult] = useState<ApiRunResult | null>(null);
   const [resultLoading, setResultLoading] = useState(false);
@@ -127,9 +158,17 @@ export function RunScreen({
     [detected, adapterName],
   );
   const models = useMemo(() => modelsFor(selectedAdapter), [selectedAdapter]);
+  const signedInProviders = selectedAdapter?.signed_in_providers ?? null;
+  const activeModels = useMemo(
+    () => pickerModelOptions(models, signedInProviders, showAllModels, model),
+    [models, signedInProviders, showAllModels, model],
+  );
   const filteredModels = useMemo(
-    () => visibleModelOptions(models, modelQuery, model),
-    [models, modelQuery, model],
+    () => visibleModelOptions(activeModels, modelQuery, model),
+    [activeModels, modelQuery, model],
+  );
+  const runNeedsUnsignedConfirm = Boolean(
+    selectedAdapter && model && !modelSignedIn(model, selectedAdapter.signed_in_providers),
   );
   const running = progress.phase === "running";
 
@@ -257,14 +296,17 @@ export function RunScreen({
   const chooseAdapter = (value: string) => {
     setAdapterName(value);
     setModelQuery("");
+    setConfirmUnsigned(false);
     const adapter = detected.find((item) => item.adapter === value);
-    const nextModel = modelsFor(adapter)[0] ?? "";
-    setModel(nextModel);
-    saveSelection({ adapter: value, model: nextModel });
+    const all = modelsFor(adapter);
+    const preferred = signedInModels(all, adapter?.signed_in_providers ?? null)[0] ?? all[0] ?? "";
+    setModel(preferred);
+    saveSelection({ adapter: value, model: preferred });
   };
 
   const chooseModel = (value: string) => {
     setModel(value);
+    setConfirmUnsigned(false);
     saveSelection({ adapter: adapterName, model: value });
   };
 
@@ -276,6 +318,7 @@ export function RunScreen({
     setResultLoading(false);
     setCancelling(false);
     setActionError(null);
+    setConfirmUnsigned(false);
   };
 
   const chooseLesson = async () => {
@@ -320,8 +363,9 @@ export function RunScreen({
     }
   };
 
-  const beginRun = async () => {
+  const executeRun = async () => {
     if (!lessonPath || !selectedAdapter || !model || running) return;
+    setConfirmUnsigned(false);
     resetRun();
     const requestedLesson = lessonPath;
     let run;
@@ -366,6 +410,15 @@ export function RunScreen({
     }
   };
 
+  const requestRun = () => {
+    if (!lessonPath || !selectedAdapter || !model || running) return;
+    if (runNeedsUnsignedConfirm) {
+      setConfirmUnsigned(true);
+      return;
+    }
+    void executeRun();
+  };
+
   const openPastRun = async (run: ApiRun) => {
     if (!onOpenResult) return;
     setActionError(null);
@@ -395,7 +448,7 @@ export function RunScreen({
     <Button
       type="button"
       variant="secondary"
-      onClick={() => void beginRun()}
+      onClick={requestRun}
       disabled={!lessonPath || !selectedAdapter || !model || running}
       data-testid="rerun-lesson"
     >
@@ -570,7 +623,25 @@ export function RunScreen({
                     <label htmlFor="model-select" className="text-sm font-semibold">
                       {text.modelLabel}
                     </label>
-                    {models.length > tokens.ui.modelOptionLimit && (
+                    {signedInProviders !== null && models.length > 0 && (
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-primary"
+                          checked={showAllModels}
+                          onChange={(event) => setShowAllModels(event.target.checked)}
+                          disabled={running}
+                          data-testid="show-all-models"
+                        />
+                        {text.showAllModels}
+                      </label>
+                    )}
+                    {signedInProviders !== null && !showAllModels && models.length > 0 && (
+                      <p className="text-xs text-muted-foreground" data-testid="signed-in-models-hint">
+                        {text.signedInModelsOnly}
+                      </p>
+                    )}
+                    {activeModels.length > tokens.ui.modelOptionLimit && (
                       <div className="flex flex-col gap-1">
                         <input
                           className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -582,7 +653,7 @@ export function RunScreen({
                           data-testid="model-filter"
                         />
                         <p className="text-xs text-muted-foreground">
-                          {text.modelSearchHint(filteredModels.length, models.length)}
+                          {text.modelSearchHint(filteredModels.length, activeModels.length)}
                         </p>
                       </div>
                     )}
@@ -608,13 +679,22 @@ export function RunScreen({
                         {text.noModels}
                       </div>
                     )}
+                    {runNeedsUnsignedConfirm && (
+                      <p
+                        className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning"
+                        role="alert"
+                        data-testid="unsigned-provider-warning"
+                      >
+                        {text.unsignedProviderWarning(modelProvider(model))}
+                      </p>
+                    )}
                   </div>
                 </>
               )}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button
                   type="button"
-                  onClick={() => void beginRun()}
+                  onClick={requestRun}
                   disabled={!canStart}
                   data-testid="start-run"
                 >
@@ -638,6 +718,34 @@ export function RunScreen({
                 <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
                   {actionError}
                 </p>
+              )}
+              {confirmUnsigned && runNeedsUnsignedConfirm && (
+                <div
+                  role="alertdialog"
+                  aria-label={text.unsignedProviderWarning(modelProvider(model))}
+                  className="flex flex-col gap-3 rounded-md border border-warning-border bg-warning-soft px-3 py-3 text-sm text-warning"
+                  data-testid="unsigned-provider-confirm"
+                >
+                  <p className="font-semibold">{text.unsignedProviderConfirm(modelProvider(model))}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      onClick={() => void executeRun()}
+                      data-testid="confirm-unsigned-run"
+                    >
+                      {text.start}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setConfirmUnsigned(false)}
+                      data-testid="cancel-unsigned-run"
+                    >
+                      {text.cancel}
+                    </Button>
+                  </div>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -685,6 +793,9 @@ export function RunScreen({
                       {STEP_ORDER.map((step) => {
                         const info = progress.steps[step];
                         const active = progress.currentStep === step && info.status === "running";
+                        const liveText = step === "generate" && info.status === "running"
+                          ? stepProgressText(info, text)
+                          : "";
                         return (
                           <li
                             key={step}
@@ -698,9 +809,21 @@ export function RunScreen({
                               <StepIcon status={info.status} />
                               {text.stepNames[step]}
                             </span>
-                            <span className="text-xs text-muted-foreground">
-                              {text.stepStatus[info.status]}
-                              {info.durationS !== null ? ` · ${formatElapsed(info.durationS)}` : ""}
+                            <span className="flex flex-col items-end gap-0.5 text-right text-xs text-muted-foreground">
+                              <span className="flex items-center gap-1">
+                                {text.stepStatus[info.status]}
+                                {info.status === "running" && info.startedAtS !== null ? (
+                                  <>
+                                    {" · "}
+                                    <span data-testid={`step-elapsed-${step}`}>
+                                      <StepElapsed startedAtS={info.startedAtS} />
+                                    </span>
+                                  </>
+                                ) : info.durationS !== null ? (
+                                  ` · ${formatElapsed(info.durationS)}`
+                                ) : null}
+                              </span>
+                              {liveText && <span data-testid={`step-progress-${step}`}>{liveText}</span>}
                             </span>
                           </li>
                         );
@@ -889,7 +1012,7 @@ export function RunScreen({
                   <div className="min-w-0">
                     <p className="truncate font-mono text-sm font-semibold">{run.lesson}</p>
                     <p className="text-xs text-muted-foreground">
-                      {text.runStatus[run.status] ?? run.status} · {run.run_id}
+                      {text.runStatus[run.status] ?? run.status}
                     </p>
                   </div>
                   {run.status === "succeeded" && run.result_available && onOpenResult ? (

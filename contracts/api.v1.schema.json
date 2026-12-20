@@ -40,9 +40,13 @@
           "type": ["array", "null"],
           "items": {"type": "string", "minLength": 1}
         },
+        "signed_in_providers": {
+          "type": ["array", "null"],
+          "items": {"type": "string", "minLength": 1}
+        },
         "error": {"type": ["string", "null"]}
       },
-      "required": ["adapter", "installed", "version", "logged_in", "models", "error"],
+      "required": ["adapter", "installed", "version", "logged_in", "models", "signed_in_providers", "error"],
       "additionalProperties": false
     },
     "adapters": {
@@ -203,7 +207,7 @@
         "kind": {
           "enum": [
             "queued", "started", "stage", "master_prompt", "review_round",
-            "step", "warning", "done", "error", "cancelled"
+            "step", "progress", "warning", "done", "error", "cancelled"
           ]
         },
         "timestamp": {"type": "number"},
@@ -221,6 +225,7 @@
         "code_file_count": {"type": "integer", "minimum": 0},
         "prompt_version": {"type": "string"},
         "chars": {"type": "integer", "minimum": 0},
+        "output_chars": {"type": "integer", "minimum": 0},
         "layers": {"type": "array", "items": {"type": "string"}},
         "profile": {"type": "string"},
         "profile_reason": {"type": "string"},

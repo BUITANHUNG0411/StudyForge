@@ -36,8 +36,12 @@ def validate_model(adapter, model):
     if not isinstance(model, str) or not model.strip() or model != model.strip():
         raise ValueError(f"invalid model {model!r} for adapter {name!r}; set [backend].model in config.toml")
     models = module.list_models()
-    if models is not None and model.split("#", 1)[0] not in models:
-        raise ValueError(f"unknown model {model!r} for adapter {name!r}")
+    base = model.split("#", 1)[0]
+    if models is not None and base not in models:
+        available_fn = getattr(module, "available_models", None)
+        available = available_fn() if callable(available_fn) else None
+        if not isinstance(available, list) or base not in available:
+            raise ValueError(f"unknown model {model!r} for adapter {name!r}")
     return model
 
 

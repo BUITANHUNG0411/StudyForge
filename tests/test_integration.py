@@ -100,10 +100,12 @@ class PipelineTests(unittest.TestCase):
 
     def test_provider_error_is_terminal_and_private(self):
         private = "private-account-diagnostic"
-        from unittest.mock import Mock
-        result = Mock(returncode=1)
-        result.communicate.return_value = (private, private)
-        with patch.object(opencode.subprocess, "Popen", return_value=result):
+        import stat
+        script = self.root / "fake-opencode"
+        script.write_text(f"#!/bin/sh\ncat >/dev/null\necho '{private}' >&2\nexit 1\n",
+                          encoding="utf-8")
+        script.chmod(script.stat().st_mode | stat.S_IXUSR)
+        with patch.object(opencode, "_executable", return_value=str(script)):
             with self.assertRaisesRegex(RuntimeError, "OpenCode generation failed"):
                 self.invoke(self.observe)
         error = self.events[-1]

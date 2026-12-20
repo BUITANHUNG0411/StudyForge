@@ -265,6 +265,7 @@ export interface ApiAdapter {
   version: string | null;
   logged_in: boolean | null;
   models: string[] | null;
+  signed_in_providers: string[] | null;
   error: string | null;
 }
 /**
@@ -386,6 +387,7 @@ export interface ApiEvent {
     | "master_prompt"
     | "review_round"
     | "step"
+    | "progress"
     | "warning"
     | "done"
     | "error"
@@ -405,6 +407,7 @@ export interface ApiEvent {
   code_file_count?: number;
   prompt_version?: string;
   chars?: number;
+  output_chars?: number;
   layers?: string[];
   profile?: string;
   profile_reason?: string;

@@ -17,7 +17,10 @@ model    = "opencode-go/deepseek-v4.1-flash"
 
 [flow]
 leak_ngram_words = 15        # reject master prompt if >= this many consecutive source words appear verbatim
-stage2_timeout_s = 600
+# Stage 2 generation limits: stop when the CLI has produced no output for the idle
+# timeout, or when the whole generation request reaches the maximum timeout.
+stage2_idle_timeout_s = 300
+stage2_max_timeout_s  = 2700
 review_rounds    = 0         # automatic AI correction rounds. 0 = one request, no live retries; raise only on an explicit user request.
 max_parallel_generate = 2    # API runs one background worker at a time and queues requests; reserved for parallel generation
 summary_min_source_words = 150  # keep a chapter summary only when its top-level chapter has >= this many source words or >= 2 subsections

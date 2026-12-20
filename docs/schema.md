@@ -22,7 +22,7 @@ Visual degradation now runs before final document validation. Invalid diagrams
 and scenes become captioned placeholders with logged warnings, including visual
 security failures. Input/process security failures remain fatal. Source-aware scene checks run through the same gate;
 the run screen's TypeScript contract types and profile scene vocabulary maps are generated from these schemas and `profiles/*.scenes.v1.json` by `ui/scripts/generate-types.mjs`; the reader renders the block list, the interactive isometric scene viewer and captioned placeholders for rejected scenes. Prompt
-v18 describes the versioned envelope and compact core-plus-profile scene vocabulary.
+v20 describes the versioned envelope and compact core-plus-profile scene vocabulary, listing profile kinds as bare names with viewer-only `kind -> parent` metadata so the model never copies a parent into `kind`.
 
 ## Block
 
@@ -96,7 +96,7 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
-## Strict JSON envelope (prompt v18)
+## Strict JSON envelope (prompt v20)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,

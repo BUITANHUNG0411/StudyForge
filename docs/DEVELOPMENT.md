@@ -62,14 +62,14 @@ running from source) to load a recorded-response adapter instead of real CLIs.
 Endpoints (all data requests, including `/health`, require the viewer bearer token; only exact-origin browser preflight `OPTIONS` is exempt; `/shell/lesson-path` requires only the shell bearer token):
 
 - `GET /health`
-- `GET /adapters` — registry detection status and models per adapter, with the configured `[backend]` adapter and model listed first so the viewer's default selection matches `config.toml`
+- `GET /adapters` — registry detection status, models per adapter (all locally known models merged with signed-in-provider models, configured `[backend]` adapter and model listed first) and `signed_in_providers` (provider ids reported by the CLI for signed-in accounts, or `null` when the adapter cannot report it); the viewer defaults to models from signed-in providers, keeps a “Show all models” toggle with search and warns before running a model from a provider the user is not signed in to. The OpenCode adapter reads the documented `opencode --standalone models` command for signed-in providers while `~/.cache/opencode/models.json` remains the full catalog
 - `POST /runs` — body `{"schema_version": 1, "path": "...", "adapter": "...", "model": "..."}` for one Markdown lesson file (folders are rejected); validates the explicit adapter/model selection before queuing
 - `POST /shell/lesson-path` — shell-only body `{"schema_version": 1, "path": "..."}`; validates one Markdown file and registers its canonical path for later `/runs` requests
 - `GET /runs`, `GET /runs/<run_id>` — recent runs in creation order, merging this session's runs with persisted run directories scanned from `--output-root` (deterministic `run-<sha256>` ids; terminal statuses only; sanitized warnings/errors; malformed or symlinked dirs skipped)
 - `POST /runs/<run_id>/cancel` — cancels a queued run or requests cancellation of the active run
 - `DELETE /runs/<run_id>` — permanently deletes one terminal run directory strictly inside `--output-root` (rejects active runs with `409 run_active`; path/symlink/artifact guards; returns `run_delete_response`)
 - Live `/events` and `/cancel` apply only to runs in the current API process; persisted runs are readable through `/runs`, `/runs/<id>`, `/result`, assets and delete.
-- `GET /runs/<run_id>/events` — SSE stream with stable kinds `queued`, `started`, `stage`, `master_prompt`, `review_round`, `step`, `warning`, `done`, `error`, `cancelled`; each `data:` JSON has `schema_version`, `run_id`, `seq`, `kind`, `timestamp` and sanitized measured payload fields
+- `GET /runs/<run_id>/events` — SSE stream with stable kinds `queued`, `started`, `stage`, `master_prompt`, `review_round`, `step`, `progress`, `warning`, `done`, `error`, `cancelled`; each `data:` JSON has `schema_version`, `run_id`, `seq`, `kind`, `timestamp` and sanitized measured payload fields; live `progress` events during `generate` carry received output character counts and provider-reported tokens only (never estimates)
 - `GET /runs/<run_id>/result` — the validated `blocks.json` document and warnings
 - `GET /runs/<run_id>/assets/<asset_path>` — an embedded diagram asset from the run's staged `assets/` directory (path-checked, image types only, authenticated, `nosniff` and sandboxed CSP)
 
@@ -82,7 +82,11 @@ localizes the stable codes from `ui/src/strings.ts`.
 Requests, responses, errors and SSE events are versioned in
 `contracts/api.v1.schema.json`. Runs execute in one FIFO background worker, one
 at a time, with start requests queued; cancellation sets the worker cancellation
-event so the adapter reaps its CLI process tree. API responses and events never
+event so the adapter reaps its CLI process tree. Generation uses the two
+`[flow]` limits in `config.toml`: it stops after `stage2_idle_timeout_s` with no
+CLI output or at the `stage2_max_timeout_s` total maximum, reaping the whole
+process tree in both cases; the progress step shows elapsed time and live
+received output counts from SSE progress events. API responses and events never
 include run directory, log paths, secrets or tokens. If a run is queued or
 running, `/result` returns `409 run_not_ready`.
 
@@ -120,7 +124,9 @@ cd ui && npx tauri build                          # rpm + AppImage in src-tauri/
   dark palettes, spacing, radii, motion, fonts) and feeds Tailwind through CSS
   variables; `ui/src/strings.ts` holds Vietnamese and English strings (system
   locale, Vietnamese by default); `ui/src/platform.ts` is the only module that
-  knows Tauri IPC or the API connection; `ui/src/api/` holds the typed API
+  knows Tauri IPC or the API connection and loads/saves the per-user interface
+  language preference (`system`/`vi`/`en`, `localStorage` key
+  `studyforge.locale.v1`); `ui/src/api/` holds the typed API
   client and SSE event reducer; `ui/src/features/run-screen/` is the run screen
   (including recent runs); `ui/src/reader/` is the lesson reader (TOC and active
   heading tracking, escaped inline Markdown with short inline code kept whole
@@ -163,7 +169,11 @@ cd ui && npx tauri build                          # rpm + AppImage in src-tauri/
   `localStorage` (`studyforge.selection.v1`) with validation against the
   detected adapters/models, offers "Open recent lesson" through the shell
   command or browser development fallback, and has an explicit "Re-run this
-  lesson" action that keeps the registered lesson/adapter/model. The reader
+  lesson" action that keeps the registered lesson/adapter/model. The header
+  language setting (system default, Vietnamese, English) is remembered per user;
+  internal run ids are hidden from the history and recent-run lists; a model
+  from a provider the user is not signed in to shows a warning and requires
+  confirmation before the run starts. The reader
   virtualizes long block lists and lazy-loads offscreen scenes; measurements
   and budgets are recorded below.
 - **Screenshots:** `docs/screenshots/run-screen/` holds every run-screen state
@@ -199,7 +209,7 @@ user data directory unless `--output-root` or `STUDYFORGE_OUTPUT_ROOT` is set;
 Tauri bundles the sidecar through `bundle.externalBin`
 (`binaries/studyforge-api`) as `/usr/bin/studyforge-api` in the RPM and
 `usr/bin/studyforge-api` inside the AppImage, next to the main executable. The
-app version lives once in `ui/src-tauri/Cargo.toml` (`0.1.0`); `tauri.conf.json`
+app version lives once in `ui/src-tauri/Cargo.toml` (`0.2.0`); `tauri.conf.json`
 and `ui/package.json` carry no duplicate app version. `bundle.targets` is
 `["rpm", "appimage"]`, with icons in `ui/src-tauri/icons/`. `npx tauri build`
 runs `npm run build:sidecar && npm run build` first. Build prerequisites on
@@ -207,7 +217,7 @@ Fedora include Rust/Tauri CLI, Node 22, `rpmbuild`, `patchelf`, FUSE and the
 repo `.venv`; the Tauri AppImage bundler downloads its official `linuxdeploy`
 helper tools into the user cache on first build (network needed once).
 
-Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20):
+Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20) for the historical 0.1.0 build (current app version is 0.2.0):
 
 - RPM `StudyForge-0.1.0-1.x86_64.rpm`: 42,058,854 bytes (40.11 MiB) installer;
   installed size 54,053,742 bytes (51.55 MiB); requires system GTK 3 and
@@ -238,12 +248,12 @@ Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20):
   session no app or sidecar process remained. A separate no-CLI launch showed the clear first-run message
   “No installed and logged-in AI CLI was found…”. RPM local installation was not
   performed because it requires sudo; the equivalent command on Fedora is
-  `sudo dnf install ./StudyForge-0.1.0-1.x86_64.rpm`.
+  `sudo dnf install ./StudyForge-<version>-1.x86_64.rpm`.
 
 ### Reader memory and first render
 
-Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, installed
-`StudyForge_0.1.0_amd64.AppImage`) with the long `BAI_04_STARTUP` fixture
+Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, historical 0.1.0
+`StudyForge_0.1.0_amd64.AppImage`; current version 0.2.0) with the long `BAI_04_STARTUP` fixture
 output (`tests/fixtures/startup_live_v18/attempt0.raw.txt`, 188 blocks and 7
 scene slots: 2 valid scenes + 5 placeholders under the embedded profile) and a
 fake CLI returning that recorded response, using
@@ -280,7 +290,7 @@ these reader numbers.
 The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
 recorded-response replay, validation, agent instructions, notices, the local
-API and packaged default output/source gate; the full suite contains 191 tests
+API and packaged default output/source gate; the full suite contains 198 tests
 and is hermetic: tests that run the pipeline point OpenCode's models cache at
 `tests/fixtures/opencode_models.json` (or patch the adapter) and the doctor
 test controls executable detection, so no installed CLI or developer cache is
@@ -289,16 +299,19 @@ directories and no `opencode` on `PATH`; reproduce locally with empty temporary
 `HOME`/`XDG_CACHE_HOME`/`XDG_CONFIG_HOME` directories and a `PATH` containing
 only the Python interpreter directory plus `/usr/bin:/bin`.
 They are offline/mocked-provider and never send live AI requests. UI
-verification: 52 Vitest tests (including scene
+verification: 55 Vitest tests (including scene
 layout/routing/projection/clipping and polish regressions on the recorded
 scenes, long-label fitting and relation-label changes, viewer
 state/keyboard stepping, one-marker/no-internal-ID rendering, inline-code line
-breaking, reader virtualization estimates, model filtering and remembered
-selection storage), 14 Playwright Chromium e2e tests against the Vite dev
-server and fake recorded-response API (run screen, reader/scene viewer over
-the recorded vi-gpio, 04-maths-formulas and 06-long-lab lessons, synthetic
-long-lesson virtualization, run history/open/guarded delete, remembered
-selection and re-run), three cargo unit tests and one Tauri smoke test
+breaking, reader virtualization estimates, signed-in-provider model filtering,
+the “Show all models” toggle and warning state, live progress reduction and
+remembered selection/language storage), 16 Playwright Chromium e2e tests
+against the Vite dev server and fake recorded-response API (run screen live
+progress and signed-in model picker, language setting persistence, reader/scene
+viewer over the recorded vi-gpio, 04-maths-formulas and 06-long-lab lessons,
+synthetic long-lesson virtualization, run history/open/guarded delete without
+internal run IDs, remembered selection and re-run), three cargo unit tests and
+one Tauri smoke test
 (`npm run test:tauri`) that launches
 the debug app through `tauri-driver`/`WebKitWebDriver`, runs a
 recorded-response lesson through the real API with the source-only fake
@@ -315,7 +328,7 @@ native picker as recorded above.
 `.github/workflows/ci.yml` (read-only token, no secrets, no publishing or
 releases, no live provider requests) runs three jobs: Python tests on 3.11 and
 the latest stable Python (`3.x`); UI generated-types freshness, typecheck,
-production build, 52 Vitest tests and 14 Playwright Chromium tests; and a Linux
+production build, 55 Vitest tests and 16 Playwright Chromium tests; and a Linux
 installer build (Ubuntu 22.04, Rust, Python 3.12, PyInstaller, WebKitGTK dev
 packages, rpm/patchelf/FUSE) that smoke-tests the frozen sidecar and uploads the
 `.rpm` and `.AppImage` as workflow artifacts. **WebKitGTK and Tauri smoke tests
@@ -402,7 +415,7 @@ It preserves terminal output states, filters invalid summaries, restores
 whitespace-only code drift from the source, appends missing source references
 and records advisory warnings. Contracts in `contracts/` derive structural validation;
 scene checks enforce source-exact values, references, entity provenance and lifecycle. Input loading retains unsafe-SVG rejection.
-Prompt v18 keeps the v17 scene contract semantics and consolidates the prompt into four layers (framing, universal rules, coding profile, output contract) with each behavior rule stated once; scene v2 carries provenance on entities only, and legacy v1 scenes are accepted with other provenance fields ignored.
+Prompt v20 keeps the v18 four-layer consolidation and v17 scene contract semantics (scene v2 carries provenance on entities only; legacy v1 scenes are accepted with other provenance fields ignored) and fixes the scene vocabulary contract to list profile kinds as bare `kind` values with separate viewer-only `kind -> parent` metadata, so models write only the kind name instead of copying a `kind:parent` pair.
 Saved legacy diagrams normalize to reference placeholders with warnings through
 the shared validation gate; raw schema validation accepts only current kinds.
 
@@ -414,8 +427,10 @@ diagnostics without writing a successful block list.
 
 `pipeline.run.main` returns the block-list path (or ordered paths for a folder).
 Callbacks receive synchronous `stage`, `master_prompt`, `review_round`, `step`,
-`warning`, `error` and `done` events; `done` carries `blocks_path`. The four
-steps are `read`, `prompt`, `generate` and `validate`. Finalized step events and
+`progress`, `warning`, `error` and `done` events; `done` carries `blocks_path`.
+`progress` carries only live measured generate counts (received output
+characters and provider-reported tokens when reported). The four steps are
+`read`, `prompt`, `generate` and `validate`. Finalized step events and
 reported usage are persisted in `summary.json`, including partial summaries
 for failed or cancelled runs. Unreported usage remains unknown.
 

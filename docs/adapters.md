@@ -10,13 +10,20 @@ CLI adds one module and one registry entry without changing `pipeline/` or
   own version/status commands, never generation.
 - `list_models()` returns locally known model ids when supported, or `None`
   when listing is unavailable.
+- `available_models()` returns model ids from providers the user is signed in
+  to when the CLI reports it, or `None` when that is unavailable.
 - `context_window(model, log=...)` returns the model's context window in tokens
   or falls back to the conservative floor.
-- `run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout,
-  log=..., on_start=None)` makes one fresh tool-free request, returns the parsed
-  result, provider events and raw response, and reaps its process tree on
-  cancel/timeout. `lesson_files` carries source names and text for adapters that
-  can use them; lesson content stays untrusted data.
+- `run(prompt, lesson_files=None, cancel=None, *, model, tools="",
+  idle_timeout, max_timeout, log=..., on_start=None, on_progress=None)` makes
+  one fresh tool-free request, streams process output so it stops after
+  `idle_timeout` seconds without any output or `max_timeout` seconds total,
+  returns the parsed result, provider events and raw response, and reaps the
+  whole process tree on cancel/timeout. `on_progress` receives only measured
+  counts as the CLI reports them (received assistant text characters and
+  provider-reported token usage; nothing estimated). `lesson_files` carries
+  source names and text for adapters that can use them; lesson content stays
+  untrusted data.
 
 `backends.detect_adapters()` runs detection for every registered adapter and
 returns rows with `adapter` plus the status fields above. The current registry
@@ -41,7 +48,12 @@ project config that disables every tool and denies edit/bash/webfetch
 permissions and pins `small_model`. `opencode --version` reports the version;
 `opencode auth list` reports whether a credential is stored without reading its
 value; model metadata and context limits come from OpenCode's local
-`~/.cache/opencode/models.json`. It is the only shipping adapter.
+`~/.cache/opencode/models.json`; and the documented read-only
+`opencode --standalone models` command reports the models available for the
+user's signed-in providers (including custom configured providers). That output
+populates `available_models()` and the API's `signed_in_providers`, while the
+local cache remains the all-models catalog behind the picker's "show all
+models" toggle. It is the only shipping adapter.
 
 
 ## OpenCode generation isolation (December 2026)

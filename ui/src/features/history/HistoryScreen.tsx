@@ -4,7 +4,7 @@ import type { ApiRun } from "../../generated/contracts";
 import type { ReaderData } from "../../reader/model";
 import { deleteRun, fetchResult, fetchRuns } from "../../api/client";
 import { currentLocale } from "../../platform";
-import { strings } from "../../strings";
+import { strings, type UiLocale } from "../../strings";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
@@ -19,13 +19,15 @@ function canDelete(run: ApiRun): boolean {
 }
 
 export function HistoryScreen({
+  locale: localeProp,
   onOpenResult,
   onBack,
 }: {
+  locale?: UiLocale;
   onOpenResult: (data: ReaderData) => void;
   onBack: () => void;
 }) {
-  const locale = useMemo(() => currentLocale(), []);
+  const locale = localeProp ?? currentLocale();
   const text = strings[locale];
   const [runs, setRuns] = useState<ApiRun[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -152,7 +154,6 @@ export function HistoryScreen({
                             {text.runStatus[run.status] ?? run.status}
                           </Badge>
                           <span>{timeFormatter.format(new Date(run.created_at * 1000))}</span>
-                          <span className="font-mono">{run.run_id}</span>
                         </p>
                       </div>
                       {!confirming && (

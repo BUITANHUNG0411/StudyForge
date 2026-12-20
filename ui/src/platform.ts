@@ -112,6 +112,51 @@ export async function onLessonDropped(listener: (path: string) => void): Promise
   });
 }
 
+export type LocalePreference = "system" | UiLocale;
+
+interface LocaleStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+const LOCALE_KEY = "studyforge.locale.v1";
+
+function defaultLocaleStorage(): LocaleStorage | null {
+  try {
+    const candidate = globalThis.localStorage;
+    return candidate && typeof candidate.getItem === "function" && typeof candidate.setItem === "function"
+      ? candidate
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadLocalePreference(
+  storage: LocaleStorage | null = defaultLocaleStorage(),
+): LocalePreference {
+  if (!storage) return "system";
+  try {
+    const raw = storage.getItem(LOCALE_KEY);
+    if (raw === "system" || raw === "vi" || raw === "en") return raw;
+  } catch {
+    // Ignore unreadable storage and use the system locale.
+  }
+  return "system";
+}
+
+export function saveLocalePreference(
+  preference: LocalePreference,
+  storage: LocaleStorage | null = defaultLocaleStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(LOCALE_KEY, preference);
+  } catch {
+    // Storage can be unavailable or full; the choice still applies for this launch.
+  }
+}
+
 export function systemLocale(languages?: readonly string[]): UiLocale {
   const preferred = languages
     ? languages[0] ?? ""
@@ -119,7 +164,13 @@ export function systemLocale(languages?: readonly string[]): UiLocale {
   return preferred.toLowerCase().startsWith("en") ? "en" : "vi";
 }
 
-export function currentLocale(): UiLocale {
+export function resolveLocale(preference: LocalePreference): UiLocale {
+  if (preference === "vi" || preference === "en") return preference;
+  return currentLocale("system");
+}
+
+export function currentLocale(preference: LocalePreference = "system"): UiLocale {
+  if (preference === "vi" || preference === "en") return preference;
   const language =
     typeof navigator !== "undefined"
       ? navigator.languages?.[0] ?? navigator.language

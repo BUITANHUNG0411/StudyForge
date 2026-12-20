@@ -19,12 +19,16 @@ def list_models():
     return ["recorded-model"]
 
 
+def available_models():
+    return None
+
+
 def context_window(model=None, log=print):
     return CONTEXT_FLOOR
 
 
-def run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout,
-        log=print, on_start=None):
+def run(prompt, lesson_files=None, cancel=None, *, model, tools="", idle_timeout, max_timeout,
+        log=print, on_start=None, on_progress=None):
     if on_start is not None:
         on_start()
     return {

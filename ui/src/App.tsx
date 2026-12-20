@@ -7,7 +7,12 @@ import { ReaderScreen } from "./reader/ReaderScreen";
 import type { ReaderData } from "./reader/model";
 import { Button } from "./components/ui/button";
 import { applyTheme, initialTheme, type ThemeName } from "./tokens";
-import { currentLocale } from "./platform";
+import {
+  loadLocalePreference,
+  resolveLocale,
+  saveLocalePreference,
+  type LocalePreference,
+} from "./platform";
 import { strings } from "./strings";
 
 type View =
@@ -17,9 +22,16 @@ type View =
 
 export default function App() {
   const [theme, setTheme] = useState<ThemeName>(() => initialTheme());
+  const [localePreference, setLocalePreference] = useState<LocalePreference>(() => loadLocalePreference());
   const [view, setView] = useState<View>({ kind: "run" });
-  const locale = currentLocale();
+  const locale = resolveLocale(localePreference);
   const text = strings[locale];
+
+  const chooseLocale = (value: string) => {
+    const preference: LocalePreference = value === "vi" || value === "en" ? value : "system";
+    setLocalePreference(preference);
+    saveLocalePreference(preference);
+  };
 
   useEffect(() => {
     applyTheme(theme);
@@ -47,6 +59,21 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <label htmlFor="locale-select" className="sr-only">
+              {text.languageLabel}
+            </label>
+            <select
+              id="locale-select"
+              data-testid="locale-select"
+              aria-label={text.languageLabel}
+              value={localePreference}
+              onChange={(event) => chooseLocale(event.target.value)}
+              className="h-9 rounded-md border border-border bg-surface px-2 text-sm text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <option value="system">{text.languageSystem}</option>
+              <option value="vi">{text.languageVietnamese}</option>
+              <option value="en">{text.languageEnglish}</option>
+            </select>
             <Button
               type="button"
               variant={view.kind === "run" ? "default" : "outline"}
@@ -80,11 +107,13 @@ export default function App() {
         </header>
         {view.kind === "run" ? (
           <RunScreen
+            locale={locale}
             onOpenResult={(data) => setView({ kind: "reader", data, returnTo: "run" })}
             onOpenHistory={() => setView({ kind: "history" })}
           />
         ) : view.kind === "history" ? (
           <HistoryScreen
+            locale={locale}
             onOpenResult={(data) => setView({ kind: "reader", data, returnTo: "history" })}
             onBack={() => setView({ kind: "run" })}
           />
@@ -92,6 +121,7 @@ export default function App() {
           <ReaderScreen
             key={view.data.runId}
             data={view.data}
+            locale={locale}
             onBack={() => setView({ kind: view.returnTo })}
           />
         )}

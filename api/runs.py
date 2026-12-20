@@ -24,7 +24,7 @@ TERMINAL_KINDS = frozenset({"done", "error", "cancelled"})
 STEP_FIELDS = (
     "step", "status", "started_at", "ended_at", "duration_s", "title",
     "heading_count", "image_count", "code_file_count", "prompt_version",
-    "chars", "layers", "profile", "profile_reason", "profile_reason_code",
+    "chars", "output_chars", "layers", "profile", "profile_reason", "profile_reason_code",
     "phase", "request_sent", "tokens", "tokens_reported",
     "block_count", "warnings", "warning_entries", "summaries_kept", "summaries_dropped",
     "output_states", "message", "attempt",
@@ -637,6 +637,8 @@ class RunManager:
                     self._emit(run, "review_round", attempt=max(0, int(event.get("attempt", 0))))
                 elif kind == "step":
                     self._emit(run, "step", **self._step_payload(run, event))
+                elif kind == "progress":
+                    self._emit(run, "progress", **self._step_payload(run, event))
                 elif kind == "warning":
                     message = event.get("message") or ""
                     entries = event.get("warning_entries")

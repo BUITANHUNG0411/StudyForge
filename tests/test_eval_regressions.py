@@ -26,7 +26,7 @@ def recorded_v18(name):
 
 class RecordedEvalRegressions(unittest.TestCase):
     def validate_recorded(self, raw, lesson_name, profile_name="coding"):
-        lesson_dir = ROOT / "samples" / "eval"
+        lesson_dir = ROOT / "samples" / "eval" / "lessons"
         md = (lesson_dir / lesson_name).read_text(encoding="utf-8")
         out = {}
         blocks, errors, warnings, facts = stages.validate_response(
@@ -223,4 +223,4 @@ class CaptionAndContractRegressions(unittest.TestCase):
         self.assertEqual(contracts.scene_errors(example), [])
         self.assertLessEqual({e["kind"] for e in example["entities"]}, contracts.CORE_ENTITY_KINDS)
         self.assertLessEqual({r["kind"] for r in example["relations"]}, contracts.CORE_RELATION_KINDS)
-        self.assertEqual(stages.PROMPT_VERSION, "18")
+        self.assertEqual(stages.PROMPT_VERSION, "20")

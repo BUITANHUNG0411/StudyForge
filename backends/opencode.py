@@ -1,7 +1,7 @@
 """OpenCode adapter (headless `opencode run`). The only place that knows opencode
 flags and output shape. Runs exactly the configured paid model with every tool
 disabled; it never falls back to Claude or any other model."""
-import json, os, re, shutil, signal, subprocess, tempfile, time, uuid
+import codecs, json, os, re, selectors, shutil, signal, subprocess, tempfile, threading, time, uuid
 from pathlib import Path
 from pipeline import cancellation
 from backends.base import CONTEXT_FLOOR
@@ -93,6 +93,32 @@ def list_models():
     return list(result)
 
 
+_AVAILABLE_MODELS_CACHE = {}
+
+
+def available_models(executable=None):
+    """Models reported available for signed-in providers by the documented
+    `opencode models` command (read-only). Returns None when unavailable."""
+    exe = executable or _executable()
+    if exe in _AVAILABLE_MODELS_CACHE:
+        return list(_AVAILABLE_MODELS_CACHE[exe])
+    try:
+        result = subprocess.run([exe, "--standalone", "models"], capture_output=True, text=True,
+                                timeout=20, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode:
+        return None
+    models = []
+    for line in (result.stdout or "").splitlines():
+        line = line.strip()
+        if line and "/" in line and line not in models:
+            models.append(line)
+    available = sorted(models)
+    _AVAILABLE_MODELS_CACHE[exe] = available
+    return list(available)
+
+
 def logged_in(executable=None):
     """Confirm an OpenCode credential is stored, without reading its value."""
     result = subprocess.run([executable or _executable(), "auth", "list"], capture_output=True,
@@ -146,8 +172,29 @@ def _reap(proc):
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
-        proc.kill()
-    proc.communicate()
+        try:
+            proc.kill()
+        except (OSError, AttributeError):
+            pass
+    try:
+        if getattr(proc, "stdin", None) is not None:
+            proc.stdin.close()
+    except (OSError, ValueError):
+        pass
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+            proc.wait(timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    for stream in (getattr(proc, "stdout", None), getattr(proc, "stderr", None)):
+        if stream is not None:
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
 
 
 def _parse_stream(raw):
@@ -291,14 +338,41 @@ def _check_cancelled(cancel):
         raise RuntimeError("Run cancelled")
 
 
-def run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout, log=print, on_start=None):
+class _GenerationTimeout(Exception):
+    pass
+
+
+def _event_text_chars(ev):
+    """Assistant text characters reported by one CLI event (same shapes as _parse_stream)."""
+    if not isinstance(ev, dict):
+        return 0
+    part = ev.get("part") if isinstance(ev.get("part"), dict) else None
+    if part is not None and part.get("type") == "text" and isinstance(part.get("text"), str):
+        return len(part["text"])
+    total = 0
+    parts = ev.get("parts")
+    if isinstance(parts, list):
+        for item in parts:
+            if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str):
+                total += len(item["text"])
+    elif ev.get("type") in (None, "text", "assistant") and isinstance(ev.get("text"), str):
+        total += len(ev["text"])
+    return total
+
+
+def run(prompt, lesson_files=None, cancel=None, *, model, tools="", idle_timeout, max_timeout,
+        log=print, on_start=None, on_progress=None):
     """One fresh, archived session running the configured model with no tools.
     Returns text/session/context metadata, parsed stream events, the raw provider
     output, and actual event-reported usage fields. `lesson_files` is accepted for
     interface compatibility (lesson content is already embedded in `prompt`).
     `tools` is accepted for interface compatibility but ignored: tool-free always.
     `cancel`, when given, is an event with `is_set()` or a zero-argument callable.
-    `on_start`, when given, is called once the provider process is launched."""
+    `on_start`, when given, is called once the provider process is launched.
+    Generation stops after `idle_timeout` seconds without any output or after
+    `max_timeout` seconds total; both paths kill and reap the whole process tree.
+    `on_progress`, when given, receives measured counts as the CLI reports them:
+    received assistant text characters and provider-reported token usage."""
     global _requests
     cmd = [_executable(), "--standalone", "run", "--model", model, "--agent", "studyforge",
            "--title", SESSION_TITLE, "--archived", "--format", "json"]
@@ -309,35 +383,171 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout, log
     with tempfile.TemporaryDirectory() as cwd:  # neutral project dir, no real files
         (Path(cwd) / "opencode.json").write_text(json.dumps(_sandbox_config(model)), encoding="utf-8")
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, cwd=cwd, env=env,
+                                stderr=subprocess.PIPE, cwd=cwd, env=env,
                                 start_new_session=True)
         if on_start is not None:
             on_start()
-        try:
-            deadline = time.monotonic() + timeout
-            pending = prompt
-            while True:
-                _check_cancelled(cancel)
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise subprocess.TimeoutExpired(cmd, timeout)
+        stdout_chunks = bytearray()
+        output_chars = 0
+        live_tokens = {}
+        tokens_reported = False
+        progress_dirty = False
+        last_progress_emit = 0.0
+
+        def current_progress():
+            return {"output_chars": output_chars,
+                    "tokens": dict(live_tokens) if tokens_reported else None,
+                    "tokens_reported": tokens_reported}
+
+        def emit_progress(force=False):
+            nonlocal last_progress_emit, progress_dirty
+            if on_progress is None:
+                progress_dirty = False
+                return
+            if not progress_dirty and not force:
+                return
+            now = time.monotonic()
+            if not force and now - last_progress_emit < 0.15:
+                return
+            last_progress_emit = now
+            progress_dirty = False
+            on_progress(current_progress())
+
+        def process_progress_line(line):
+            nonlocal output_chars, tokens_reported, progress_dirty
+            stripped = line.strip()
+            if not stripped:
+                return
+            try:
+                ev = json.loads(stripped)
+            except ValueError:
+                return
+            if not isinstance(ev, dict):
+                return
+            parsed_line = _parse_stream(stripped)
+            if parsed_line["usage_reported"] and isinstance(parsed_line["tokens"], dict):
+                for key, value in parsed_line["tokens"].items():
+                    if isinstance(value, (int, float)) and not isinstance(value, bool):
+                        live_tokens[key] = live_tokens.get(key, 0) + value
+                        tokens_reported = True
+                progress_dirty = True
+            chars = _event_text_chars(ev)
+            if chars:
+                output_chars += chars
+                progress_dirty = True
+
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        pending_text = ""
+
+        def process_stdout_chunk(chunk):
+            nonlocal pending_text
+            stdout_chunks.extend(chunk)
+            pending_text += decoder.decode(chunk)
+            while "\n" in pending_text:
+                line, pending_text = pending_text.split("\n", 1)
+                process_progress_line(line)
+
+        def feed_stdin():
+            try:
+                if proc.stdin is not None:
+                    proc.stdin.write(prompt.encode("utf-8"))
+                    proc.stdin.flush()
+                    proc.stdin.close()
+            except (BrokenPipeError, OSError, ValueError):
                 try:
-                    out, _err = proc.communicate(pending, timeout=min(0.2, remaining))
-                    break
-                except subprocess.TimeoutExpired:
-                    pending = None
-                    if time.monotonic() >= deadline:
-                        raise
-        except subprocess.TimeoutExpired:
-            _reap(proc)
-            raise RuntimeError(f"OpenCode generation timed out after {timeout}s.") from None
-        except BaseException:
-            _reap(proc)
-            raise
+                    if proc.stdin is not None:
+                        proc.stdin.close()
+                except (OSError, ValueError):
+                    pass
+
+        writer = threading.Thread(target=feed_stdin, daemon=True)
+        writer.start()
+        if on_progress is not None:
+            on_progress(current_progress())
+        selector = selectors.DefaultSelector()
+        streams_open = 0
+        reaped = False
+        try:
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    try:
+                        os.set_blocking(stream.fileno(), False)
+                    except (OSError, ValueError):
+                        pass
+                    selector.register(stream.fileno(), selectors.EVENT_READ, stream)
+                    streams_open += 1
+            last_activity = time.monotonic()
+            max_deadline = started + max_timeout
+            try:
+                while True:
+                    _check_cancelled(cancel)
+                    now = time.monotonic()
+                    if now >= max_deadline:
+                        raise _GenerationTimeout(
+                            f"OpenCode generation timed out after maximum {max_timeout:g}s.")
+                    if now - last_activity >= idle_timeout:
+                        raise _GenerationTimeout(
+                            f"OpenCode generation timed out: no output for {idle_timeout:g}s.")
+                    if proc.poll() is not None and streams_open == 0:
+                        break
+                    wait_for = max(0.0, min(
+                        0.1,
+                        max_deadline - now,
+                        idle_timeout - (now - last_activity),
+                    ))
+                    if streams_open:
+                        for key, _mask in selector.select(timeout=wait_for):
+                            stream = key.data
+                            try:
+                                chunk = os.read(key.fd, 65536)
+                            except (BlockingIOError, InterruptedError):
+                                continue
+                            if not chunk:
+                                try:
+                                    selector.unregister(key.fd)
+                                except (KeyError, ValueError):
+                                    pass
+                                streams_open -= 1
+                                continue
+                            last_activity = time.monotonic()
+                            if stream is proc.stdout:
+                                process_stdout_chunk(chunk)
+                            emit_progress()
+                    else:
+                        try:
+                            proc.wait(timeout=wait_for)
+                        except subprocess.TimeoutExpired:
+                            pass
+                    emit_progress()
+            except _GenerationTimeout as exc:
+                _reap(proc)
+                reaped = True
+                raise RuntimeError(str(exc)) from None
+            except BaseException:
+                _reap(proc)
+                reaped = True
+                raise
+            if proc.returncode is None:
+                proc.wait(timeout=5)
+            pending_text += decoder.decode(b"", final=True)
+            if pending_text.strip():
+                process_progress_line(pending_text)
+            emit_progress(force=True)
+            writer.join(timeout=0.2)
+        finally:
+            selector.close()
+            if not reaped:
+                for stream in (proc.stdin, proc.stdout, proc.stderr):
+                    if stream is not None:
+                        try:
+                            stream.close()
+                        except (OSError, ValueError):
+                            pass
     _requests += 1
     if proc.returncode != 0:
         raise RuntimeError(f"OpenCode generation failed (exit {proc.returncode}). "
                            "Check `opencode auth list` and that the configured model is available.")
+    out = bytes(stdout_chunks).decode("utf-8", errors="replace")
     parsed = _parse_stream(out)
     text = parsed["text"]
     if not text:

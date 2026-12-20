@@ -109,6 +109,7 @@ export async function startFakeApi(options = {}) {
       version: "2.5.1",
       logged_in: true,
       models: ["opencode-go/deepseek-v4.1-flash", "opencode-go/second-model"],
+      signed_in_providers: ["opencode-go"],
       error: null,
     },
   ];
@@ -178,7 +179,25 @@ export async function startFakeApi(options = {}) {
             profile_reason_code: "code_fences",
           });
           emit(run, "stage", { stage: "stage2" });
-          emit(run, "step", { step: "generate", status: "running", phase: "receiving", request_sent: true });
+          const generateStarted = Date.now() / 1000;
+          emit(run, "step", {
+            step: "generate",
+            status: "running",
+            phase: "receiving",
+            request_sent: true,
+            started_at: generateStarted,
+          });
+          setTimeout(() => {
+            emit(run, "progress", {
+              step: "generate",
+              status: "running",
+              started_at: generateStarted,
+              duration_s: 0.35,
+              output_chars: 512,
+              tokens: null,
+              tokens_reported: false,
+            });
+          }, 350);
           setTimeout(() => {
             emit(run, "step", {
               step: "generate",

@@ -72,6 +72,7 @@ test("history screen opens and deletes a run only after confirmation", async ({ 
     await page.getByTestId("nav-history").click();
     await expect(page.getByTestId("history-screen")).toBeVisible();
     await expect(page.getByTestId("history-screen")).toContainText("vi-gpio.md");
+    await expect(page.getByTestId("history-screen")).not.toContainText("run-");
     const row = page.locator('[data-testid^="history-row-"]').first();
     const rowTestId = await row.getAttribute("data-testid");
     const runId = String(rowTestId).replace("history-row-", "");

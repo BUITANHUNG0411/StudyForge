@@ -20,7 +20,7 @@ from tests.hermetic import fixture_models_cache
 class InterfaceConformance(unittest.TestCase):
     def test_opencode_implements_adapter_interface(self):
         self.assertIsInstance(opencode, Adapter)
-        for name in ("detect", "list_models", "context_window", "run"):
+        for name in ("detect", "list_models", "available_models", "context_window", "run"):
             self.assertTrue(callable(getattr(opencode, name)))
         self.assertEqual(opencode.NAME, "opencode")
 
@@ -29,29 +29,35 @@ class InterfaceConformance(unittest.TestCase):
             backends.get_adapter("absent")
 
     def test_run_accepts_lesson_files_and_cancel_and_returns_events_raw(self):
-        process = mock.Mock(pid=7, returncode=0)
-        raw = json.dumps({"type": "text", "sessionID": "ses_1",
-                          "part": {"type": "text", "text": "ok"}})
-        process.communicate.return_value = (raw, "")
-        cancel = threading.Event()
-        with fixture_models_cache(), mock.patch.object(opencode.subprocess, "Popen", return_value=process):
-            result = opencode.run("prompt", {"lesson.md": "source"}, cancel,
-                                  model="provider/model", timeout=5)
+        import stat, tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            raw = json.dumps({"type": "text", "sessionID": "ses_1",
+                              "part": {"type": "text", "text": "ok"}})
+            script = Path(directory) / "opencode"
+            script.write_text("#!/bin/sh\ncat >/dev/null\nprintf '%s' '" + raw + "'\n", encoding="utf-8")
+            script.chmod(script.stat().st_mode | stat.S_IXUSR)
+            cancel = threading.Event()
+            with fixture_models_cache(), \
+                    mock.patch.object(opencode, "_executable", return_value=str(script)):
+                result = opencode.run("prompt", {"lesson.md": "source"}, cancel,
+                                      model="provider/model", idle_timeout=5, max_timeout=5)
         self.assertEqual(result["text"], "ok")
         self.assertEqual(result["raw_response"], raw)
         self.assertEqual(result["events"], [json.loads(raw)])
         self.assertEqual(result["session_id"], "ses_1")
 
     def test_cancel_event_reaps_process_tree(self):
-        process = mock.Mock(pid=9)
-        process.communicate.return_value = ("", "")
-        cancel = threading.Event()
-        cancel.set()
-        with mock.patch.object(opencode.subprocess, "Popen", return_value=process), \
-                mock.patch.object(opencode.os, "killpg") as kill:
-            with self.assertRaisesRegex(RuntimeError, "Run cancelled"):
-                opencode.run("prompt", cancel=cancel, model="provider/model", timeout=5)
-        kill.assert_called_once_with(9, opencode.signal.SIGKILL)
+        import stat, tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "opencode"
+            script.write_text("#!/bin/sh\ncat >/dev/null\nsleep 60\n", encoding="utf-8")
+            script.chmod(script.stat().st_mode | stat.S_IXUSR)
+            cancel = threading.Event()
+            cancel.set()
+            with mock.patch.object(opencode, "_executable", return_value=str(script)):
+                with self.assertRaisesRegex(RuntimeError, "Run cancelled"):
+                    opencode.run("prompt", cancel=cancel, model="provider/model",
+                                 idle_timeout=5, max_timeout=5)
 
 
 class Detection(unittest.TestCase):
@@ -124,6 +130,24 @@ exit 0
                     mock.patch.object(opencode, "_MODELS_LIST_CACHE", {}):
                 self.assertIsNone(opencode.list_models())
 
+    def test_available_models_uses_documented_command_and_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.fake_executable(directory, '''if [ "$1" = "--standalone" ] && [ "$2" = "models" ]; then
+  printf 'z/prov-b\\nopencode-go/deepseek-v4.1-flash\\nz/prov-b\\n'
+  exit 0
+fi
+exit 2
+''')
+            with mock.patch.object(opencode, "_AVAILABLE_MODELS_CACHE", {}):
+                self.assertEqual(opencode.available_models(str(path)),
+                                 ["opencode-go/deepseek-v4.1-flash", "z/prov-b"])
+            with mock.patch.object(opencode, "_AVAILABLE_MODELS_CACHE", {}):
+                self.assertEqual(opencode.available_models(str(path)),
+                                 ["opencode-go/deepseek-v4.1-flash", "z/prov-b"])
+            failing = self.fake_executable(directory, "exit 3\n")
+            with mock.patch.object(opencode, "_AVAILABLE_MODELS_CACHE", {}):
+                self.assertIsNone(opencode.available_models(str(failing)))
+
 
 class Selection(unittest.TestCase):
     def setUp(self):
@@ -169,7 +193,7 @@ class Selection(unittest.TestCase):
                 return 1000
 
             def run(self, prompt, lesson_files=None, cancel=None, *, model, tools="",
-                    timeout, log=print, on_start=None):
+                    idle_timeout, max_timeout, log=print, on_start=None, on_progress=None):
                 calls.append((prompt, lesson_files, model, tools, cancel))
                 raise RuntimeError("fake adapter failed")
 
@@ -183,6 +207,15 @@ class Selection(unittest.TestCase):
         self.assertEqual(lesson_files, {"lesson.md": "# Lesson\nSource text.\n"})
         self.assertEqual((model, tools, cancel), ("model-x", "", None))
         self.assertIsNone(cancel)
+
+    def test_validate_model_accepts_custom_model_from_signed_in_providers(self):
+        with mock.patch.object(opencode, "list_models", return_value=["provider/known"]), \
+                mock.patch.object(opencode, "available_models", return_value=["custom/model"]):
+            self.assertEqual(backends.validate_model("opencode", "custom/model"), "custom/model")
+        with mock.patch.object(opencode, "list_models", return_value=["provider/known"]), \
+                mock.patch.object(opencode, "available_models", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "unknown model 'custom/model'"):
+                backends.validate_model("opencode", "custom/model")
 
 
 if __name__ == "__main__":

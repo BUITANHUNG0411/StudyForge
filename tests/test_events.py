@@ -24,6 +24,9 @@ def fixture_reply(fixture):
         started = kwargs.get("on_start")
         if started is not None:
             started()
+        progress = kwargs.get("on_progress")
+        if progress is not None:
+            progress({"output_chars": 123, "tokens": None, "tokens_reported": False})
         return {
             "text": raw, "session_id": "recorded-stage2", "context_window": summary["context_window"],
             "model": summary["requested_model"], "requested_model": summary["requested_model"],
@@ -113,7 +116,7 @@ class FixtureStepEvents(unittest.TestCase):
 
         prompt_event = by_step["prompt"]
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
-        self.assertEqual(prompt_event["prompt_version"], "18")
+        self.assertEqual(prompt_event["prompt_version"], "20")
         self.assertEqual(prompt_event["chars"], len(master))
         self.assertEqual(prompt_event["layers"],
                          ["teaching", "core_rules", "profile:embedded", "contract", "scene_vocabulary:embedded"])
@@ -129,6 +132,15 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertTrue(receiving[0]["request_sent"])
         self.assertNotIn("percent", receiving[0])
         self.assertNotIn("progress", receiving[0])
+        progress = [e for e in events if e.get("kind") == "progress"]
+        self.assertEqual(len(progress), 1)
+        self.assertEqual(progress[0]["step"], "generate")
+        self.assertEqual(progress[0]["status"], "running")
+        self.assertEqual(progress[0]["output_chars"], 123)
+        self.assertIsNone(progress[0]["tokens"])
+        self.assertFalse(progress[0]["tokens_reported"])
+        self.assertEqual(summary["events"][2]["step"], "generate")
+        self.assertNotIn("progress", [event.get("kind") for event in summary["events"]])
         generate = by_step["generate"]
         self.assertTrue(generate["request_sent"])
         self.assertTrue(generate["tokens_reported"])
@@ -159,12 +171,12 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(read["title"], "Bài 02. Từ mã C đến ELF và BIN")
         self.assertEqual(read["heading_count"], 68)
         self.assertEqual(read["image_count"], 5)
-        self.assertEqual(read["code_file_count"], 4)
+        self.assertEqual(read["code_file_count"], 5)
         self.assertEqual(read["warnings"], [])
 
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
         self.assertEqual(by_step["prompt"]["chars"], len(master))
-        self.assertEqual(by_step["prompt"]["prompt_version"], "18")
+        self.assertEqual(by_step["prompt"]["prompt_version"], "20")
         self.assertEqual(by_step["generate"]["tokens"], fixture_summary["tokens"])
         self.assertEqual(summary["context_window"], fixture_summary["context_window"])
 

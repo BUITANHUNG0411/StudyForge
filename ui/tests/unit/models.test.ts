@@ -1,5 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { visibleModelOptions } from "../../src/features/run-screen/models";
+import {
+  modelProvider,
+  modelSignedIn,
+  pickerModelOptions,
+  providerSignedIn,
+  signedInModels,
+  visibleModelOptions,
+} from "../../src/features/run-screen/models";
+
+describe("signed-in provider model filtering", () => {
+  it("filters by provider, keeps order and keeps the selected model visible", () => {
+    const models = ["302ai/a", "opencode-go/default", "opencode-go/other"];
+    expect(modelProvider("opencode-go/default#high")).toBe("opencode-go");
+    expect(providerSignedIn("opencode-go", ["opencode-go"])).toBe(true);
+    expect(providerSignedIn("302ai", ["opencode-go"])).toBe(false);
+    expect(providerSignedIn("302ai", null)).toBe(true);
+    expect(modelSignedIn("302ai/a", ["opencode-go"])).toBe(false);
+    expect(modelSignedIn("302ai/a", null)).toBe(true);
+    expect(signedInModels(models, ["opencode-go"])).toEqual([
+      "opencode-go/default",
+      "opencode-go/other",
+    ]);
+    expect(pickerModelOptions(models, ["opencode-go"], false, "opencode-go/default")).toEqual([
+      "opencode-go/default",
+      "opencode-go/other",
+    ]);
+    expect(pickerModelOptions(models, ["opencode-go"], true, "opencode-go/default")).toEqual(models);
+    expect(pickerModelOptions(models, ["opencode-go"], false, "302ai/a")).toEqual([
+      "302ai/a",
+      "opencode-go/default",
+      "opencode-go/other",
+    ]);
+  });
+});
 
 describe("visibleModelOptions", () => {
   it("keeps short model lists unchanged", () => {

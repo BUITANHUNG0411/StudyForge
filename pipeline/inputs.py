@@ -13,8 +13,16 @@ from xml.parsers import expat
 from markdown_it import MarkdownIt
 from PIL import Image, UnidentifiedImageError
 
-CODE = {".c", ".h", ".cpp", ".hpp", ".py", ".sh", ".ps1", ".rs", ".java", ".js", ".ts", ".s", ".asm"}
+CODE = {".c", ".h", ".cpp", ".hpp", ".py", ".sh", ".ps1", ".rs", ".java", ".js", ".ts",
+        ".s", ".asm", ".ld", ".mk", ".cfg", ".gdb", ".json", ".yaml", ".yml", ".ini", ".txt"}
+CODE_NAMES = {"makefile"}
 IMAGES = {".png", ".jpg", ".jpeg", ".svg"}
+
+
+def is_code_path(path):
+    """True when a lesson-relative path is a supported non-Markdown source file."""
+    name = Path(path).name.lower()
+    return name in CODE_NAMES or Path(path).suffix.lower() in CODE
 
 def _references(body):
     for block in MarkdownIt("commonmark").parse(body):
@@ -75,7 +83,7 @@ def _inventory(root, limits, exclude):
                         raise ValueError("input exceeds total byte limit")
                     if suffix == ".md" and info.st_size > limits["max_markdown_bytes"]:
                         raise ValueError("Markdown exceeds byte limit")
-                    if suffix in CODE | IMAGES | {".md"}:
+                    if suffix in CODE | IMAGES | {".md"} or entry.name.lower() in CODE_NAMES:
                         data = stream.read(info.st_size + 1)
                         if len(data) != info.st_size:
                             raise ValueError("input changed during discovery")
@@ -231,14 +239,14 @@ def load(path, limits, *, exclude=None):
         assets = {}
         manifest = []
         for rel in files:
-            if rel.parent == md.parent and rel.suffix.lower() in CODE:
+            if rel.parent == md.parent and is_code_path(rel):
                 sources[rel.name] = source(rel, notices)
         for image, target in _references(body):
             ref = urlsplit(target)
             if ref.scheme or ref.netloc or not ref.path:
                 continue
             local = PurePosixPath(unquote(ref.path))
-            if not image and local.suffix.lower() not in CODE:
+            if not image and not is_code_path(local):
                 continue
             if local.is_absolute() or "\\" in str(local):
                 raise ValueError("asset reference escapes the lesson boundary")

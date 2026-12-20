@@ -3,7 +3,7 @@ import { ArrowLeft, ListTree } from "lucide-react";
 import type { SceneDocument } from "../generated/contracts";
 import { fetchAsset } from "../api/client";
 import { currentLocale, openExternalUrl } from "../platform";
-import { strings } from "../strings";
+import { strings, type UiLocale } from "../strings";
 import { Button } from "../components/ui/button";
 import { cn } from "../lib/utils";
 import { SceneViewer } from "../scene/SceneViewer";
@@ -88,8 +88,16 @@ function SceneBlock({
   );
 }
 
-export function ReaderScreen({ data, onBack }: { data: ReaderData; onBack: () => void }) {
-  const uiLocale = useMemo(() => currentLocale(), []);
+export function ReaderScreen({
+  data,
+  locale: localeProp,
+  onBack,
+}: {
+  data: ReaderData;
+  locale?: UiLocale;
+  onBack: () => void;
+}) {
+  const uiLocale = localeProp ?? currentLocale();
   const text = strings[uiLocale];
   const blocks = data.result.blocks.blocks;
   const scenes = data.result.blocks.scenes ?? [];

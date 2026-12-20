@@ -5,12 +5,12 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 Ứng dụng mới nằm trong `ui/` (React + TypeScript + Tailwind + shadcn/ui + Motion chạy trong vỏ Tauri v2) và dùng bộ máy Python trong kho mã này. Ứng dụng hiện có thể:
 
 - Chọn hoặc kéo thả một tệp Markdown.
-- Chọn CLI AI đã cài đặt, đăng nhập trên máy bạn và chọn mô hình của CLI đó; ứng dụng mặc định chọn CLI và mô hình đã cấu hình sẵn, và có ô lọc theo tên khi danh sách mô hình lớn.
-- Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian), hủy giữa chừng và xem lỗi đầu tiên rõ ràng; cảnh báo và lý do chọn hồ sơ môn học hiển thị bằng ngôn ngữ giao diện.
+- Chọn CLI AI đã cài đặt, đăng nhập trên máy bạn và chọn mô hình của CLI đó; ứng dụng mặc định chọn CLI và mô hình đã cấu hình sẵn, chỉ liệt kê mô hình từ các nhà cung cấp bạn đã đăng nhập (mặc định trước), có tùy chọn “Hiện tất cả mô hình” kèm ô lọc theo tên và cảnh báo xác nhận trước khi chạy mô hình thuộc nhà cung cấp chưa đăng nhập.
+- Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian, số ký tự/token đã nhận do CLI báo trong lúc gọi mô hình), hủy giữa chừng và xem lỗi đầu tiên rõ ràng; thời gian chờ dừng khi CLI không có đầu ra trong thời gian cấu hình hoặc vượt mức tối đa cấu hình thay vì cắt ngang một lượt tạo dài; cảnh báo và lý do chọn hồ sơ môn học hiển thị bằng ngôn ngữ giao diện.
 - Xem trạng thái hoàn tất với số khối và số cảnh đã tạo, mở bài học vừa xong, chạy lại đúng bài học đó, hoặc mở lịch sử các lần chạy đã lưu để xem lại kết quả và xóa từng lần chạy sau khi xác nhận (chỉ xóa trong thư mục dữ liệu của ứng dụng).
 - Mở nhanh bài học gần đây đã chọn qua hộp thoại hoặc kéo thả; ứng dụng nhớ CLI và mô hình bạn chọn gần nhất cho lần sau.
 - Đọc bài học với mục lục theo tiêu đề và làm nổi mục đang xem, hiển thị đủ loại khối (lý thuyết, ghi chú/tóm tắt, mã có tô sáng cú pháp cục bộ, terminal, bảng, hình minh họa nhúng), trình xem cảnh isometric từng bước (nút Trước/Tiếp, phím mũi tên, chú thích từng bước và văn bản thay thế), liên kết an toàn và đánh dấu nội dung do AI tạo theo ngôn ngữ của bài học.
-- Dùng giao diện sáng/tối; ngôn ngữ giao diện theo hệ thống (tiếng Việt mặc định); font Noto Sans được đóng gói để hiển thị tiếng Việt đúng.
+- Dùng giao diện sáng/tối; đặt ngôn ngữ giao diện theo hệ thống (tiếng Việt mặc định), tiếng Việt hoặc tiếng Anh và ghi nhớ lựa chọn cho từng người dùng; font Noto Sans được đóng gói để hiển thị tiếng Việt đúng.
 
 Ảnh chụp màn hình chạy, lịch sử chạy và hộp xác nhận xóa (sáng và tối) nằm trong `docs/screenshots/run-screen/` và `docs/screenshots/history/`; ảnh chụp màn hình đọc và từng bước của ba bài mẫu (sáng và tối) nằm trong `docs/screenshots/reader/` và `docs/screenshots/scenes/`; ảnh chụp ứng dụng đã đóng gói (AppImage) nằm trong `docs/screenshots/installed/` và các lần chạy thật nằm trong `docs/screenshots/live/`.
 
@@ -22,24 +22,24 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 
 **Yêu cầu bắt buộc:** máy cần có một CLI AI được hỗ trợ đã cài đặt và đăng nhập sẵn. Hiện tại ứng dụng hỗ trợ **OpenCode**; hãy cài OpenCode và đăng nhập bằng `opencode auth login` trước khi dùng. StudyForge không lưu khóa API hay mật khẩu của CLI; nếu chưa tìm thấy CLI đã đăng nhập, ứng dụng hiện thông báo rõ ràng ngay lần mở đầu tiên. Bạn chọn CLI và mô hình trong ứng dụng trước khi bắt đầu.
 
-Ứng dụng có hai gói cài đặt Linux (phiên bản 0.1.0), không cần cài Python hay Node:
+Ứng dụng có hai gói cài đặt Linux (phiên bản 0.2.0), không cần cài Python hay Node:
 
-- **Gói RPM cho Fedora** (`StudyForge-0.1.0-1.x86_64.rpm`). Cài bằng dòng lệnh (cần quyền quản trị):
+- **Gói RPM cho Fedora** (`StudyForge-0.2.0-1.x86_64.rpm`). Cài bằng dòng lệnh (cần quyền quản trị):
 
   ```sh
-  sudo dnf install ./StudyForge-0.1.0-1.x86_64.rpm
+  sudo dnf install ./StudyForge-0.2.0-1.x86_64.rpm
   ```
 
   Sau đó mở **StudyForge** từ menu ứng dụng hoặc chạy lệnh `studyforge`. Gói đã kèm sẵn bộ xử lý Python (sidecar) và cần WebKitGTK 4.1/GTK 3 của Fedora.
 
-- **AppImage** (`StudyForge_0.1.0_amd64.AppImage`), không cần quyền quản trị và đã đóng gói sẵn các thư viện cần thiết:
+- **AppImage** (`StudyForge_0.2.0_amd64.AppImage`), không cần quyền quản trị và đã đóng gói sẵn các thư viện cần thiết:
 
   ```sh
-  chmod +x StudyForge_0.1.0_amd64.AppImage
-  ./StudyForge_0.1.0_amd64.AppImage
+  chmod +x StudyForge_0.2.0_amd64.AppImage
+  ./StudyForge_0.2.0_amd64.AppImage
   ```
 
-  Nếu máy chưa có FUSE2, chạy `./StudyForge_0.1.0_amd64.AppImage --appimage-extract-and-run`.
+  Nếu máy chưa có FUSE2, chạy `./StudyForge_0.2.0_amd64.AppImage --appimage-extract-and-run`.
 
 - **Cài đặt cục bộ không cần sudo từ mã nguồn** (dùng AppImage khớp HEAD, thêm mục menu StudyForge và lệnh `studyforge`):
 

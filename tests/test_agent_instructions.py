@@ -29,7 +29,7 @@ class AgentInstructions(unittest.TestCase):
             stages.load_scene_profile("coding")))
         self.assertIn("=== CORE CONTENT RULES ===", master)
         self.assertNotIn("EDITORIAL GUIDANCE", master)
-        self.assertEqual(stages.PROMPT_VERSION, "18")
+        self.assertEqual(stages.PROMPT_VERSION, "20")
 
     def test_agents_is_single_entry_with_required_content_and_line_limit(self):
         lines = (ROOT / "AGENTS.md").read_text(encoding="utf-8").splitlines()
@@ -64,20 +64,24 @@ class AgentInstructions(unittest.TestCase):
         self.assertFalse(cfg.get("instructions"))
 
     def test_generation_environment_disables_claude_instructions_and_uses_private_server(self):
-        captured = {}
-        process = mock.Mock(pid=4, returncode=0)
-        process.communicate.return_value = ('{"text": "ok"}', "")
-
-        def fake_popen(cmd, **kwargs):
-            captured["cmd"] = cmd
-            captured["env"] = kwargs.get("env")
-            return process
-
-        with fixture_models_cache(), mock.patch.object(opencode.subprocess, "Popen", side_effect=fake_popen):
-            opencode.run("prompt", model="provider/model", timeout=5, log=lambda _m: None)
-        self.assertEqual(captured["env"].get("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"), "1")
-        self.assertEqual(captured["env"].get("OPENCODE_DISABLE_CLAUDE_CODE"), "1")
-        self.assertIn("--standalone", captured["cmd"])
+        import stat, tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "opencode"
+            script.write_text(
+                "#!/bin/sh\ncat >/dev/null\n"
+                "printf '%s' \"$OPENCODE_DISABLE_CLAUDE_CODE_PROMPT|$OPENCODE_DISABLE_CLAUDE_CODE\" > \"$(dirname \"$0\")/env.txt\"\n"
+                "printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/args.txt\"\n"
+                "printf '{\"text\":\"ok\"}'\n",
+                encoding="utf-8")
+            script.chmod(script.stat().st_mode | stat.S_IXUSR)
+            with fixture_models_cache(), \
+                    mock.patch.object(opencode, "_executable", return_value=str(script)):
+                opencode.run("prompt", model="provider/model", idle_timeout=5, max_timeout=5,
+                             log=lambda _m: None)
+            env_values = (Path(directory) / "env.txt").read_text(encoding="utf-8").split("|")
+            args = (Path(directory) / "args.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(env_values, ["1", "1"])
+        self.assertIn("--standalone", args)
 
     def test_doctor_warns_when_opencode_global_instructions_or_config_exists(self):
         with tempfile.TemporaryDirectory() as directory:

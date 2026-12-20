@@ -84,4 +84,5 @@ class SubjectAgnosticPrompt(unittest.TestCase):
             universal_rules(), stages.load_profile("general"), cfg, scene)
         self.assertIn("=== SUBJECT PROFILE: GENERAL ===", general_master)
         self.assertNotIn("file:item", general_master)
+        self.assertNotIn("file -> item", general_master)
         self.assertLess(len(general_master), len(coding_master) - 1000)

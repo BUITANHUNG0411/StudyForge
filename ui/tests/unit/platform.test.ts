@@ -10,11 +10,14 @@ import {
   getApiConnection,
   initialLesson,
   isTauri,
+  loadLocalePreference,
   onLessonDropped,
   openExternalUrl,
   pickLesson,
   recentLesson,
   rememberTypedLesson,
+  resolveLocale,
+  saveLocalePreference,
   supportsTypedPath,
   systemLocale,
 } from "../../src/platform";
@@ -49,6 +52,30 @@ describe("platform module", () => {
     expect(currentLocale()).toBe("vi");
     setNavigator({ language: "de-DE", languages: ["de-DE"] });
     expect(currentLocale()).toBe("vi");
+    expect(currentLocale("en")).toBe("en");
+    expect(resolveLocale("system")).toBe("vi");
+    expect(resolveLocale("vi")).toBe("vi");
+  });
+
+  it("remembers the chosen interface language per user with system default fallback", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+    };
+    expect(loadLocalePreference(storage)).toBe("system");
+    saveLocalePreference("en", storage);
+    expect(values.get("studyforge.locale.v1")).toBe("en");
+    expect(loadLocalePreference(storage)).toBe("en");
+    saveLocalePreference("vi", storage);
+    expect(loadLocalePreference(storage)).toBe("vi");
+    saveLocalePreference("system", storage);
+    expect(loadLocalePreference(storage)).toBe("system");
+    values.set("studyforge.locale.v1", "invalid");
+    expect(loadLocalePreference(storage)).toBe("system");
+    expect(loadLocalePreference(null)).toBe("system");
   });
 
   it("uses injected browser config and browser development fallback", async () => {

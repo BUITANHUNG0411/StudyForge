@@ -2,7 +2,7 @@
 
 ## What is a lesson (finding 4)
 
-- One `.md` file = one lesson. Non-Markdown siblings (code, svg, png) are its assets.
+- One `.md` file = one lesson. Non-Markdown siblings (code, svg, png) are its assets. Supported source files are `.c`, `.h`, `.cpp`, `.hpp`, `.py`, `.sh`, `.ps1`, `.rs`, `.java`, `.js`, `.ts`, `.s`, `.asm`, `.ld`, `Makefile`/`makefile`, `.mk`, `.cfg`, `.gdb`, `.json`, `.yaml`, `.yml`, `.ini` and `.txt`, plus referenced local files of those types.
 - A folder with several `.md` files = several lessons, processed in filename order, each with its own output set. A "merge into one document" mode is out of scope for v1 (possible future work).
 - Lesson set and mode are recorded in `meta`.
 

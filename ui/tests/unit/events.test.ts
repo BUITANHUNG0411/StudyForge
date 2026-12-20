@@ -72,6 +72,49 @@ describe("run event reducer", () => {
     expect(elapsedSeconds(state, 5000)).toBe(2);
   });
 
+  it("tracks live generate progress and keeps running state with elapsed start", () => {
+    let state = startProgress("run-0123456789abcdef", 1000);
+    state = reduceRunEvent(
+      state,
+      event("step", { step: "generate", status: "running", phase: "receiving", started_at: 50 }),
+      2000,
+    );
+    expect(state.currentStep).toBe("generate");
+    expect(state.steps.generate.status).toBe("running");
+    expect(state.steps.generate.startedAtS).toBe(50);
+    state = reduceRunEvent(
+      state,
+      event("progress", {
+        step: "generate",
+        status: "running",
+        started_at: 50,
+        duration_s: 1.5,
+        output_chars: 512,
+        tokens: null,
+        tokens_reported: false,
+      }),
+      2100,
+    );
+    expect(state.steps.generate.status).toBe("running");
+    expect(state.steps.generate.outputChars).toBe(512);
+    expect(state.steps.generate.durationS).toBe(1.5);
+    expect(state.steps.generate.tokens).toBeNull();
+    state = reduceRunEvent(
+      state,
+      event("progress", {
+        step: "generate",
+        status: "running",
+        output_chars: 900,
+        tokens: { input: 10, output: 4 },
+        tokens_reported: true,
+      }),
+      2200,
+    );
+    expect(state.steps.generate.outputChars).toBe(900);
+    expect(state.steps.generate.tokens).toEqual({ input: 10, output: 4 });
+    expect(state.steps.generate.tokensReported).toBe(true);
+  });
+
   it("tracks elapsed time while running", () => {
     const state = startProgress("run-0123456789abcdef", 1000);
     expect(elapsedSeconds(state, 3500)).toBe(2.5);

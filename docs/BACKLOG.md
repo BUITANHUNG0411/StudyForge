@@ -66,7 +66,7 @@
   the model to use `unknown` and keep source error text for expected errors, but
   a model that mislabels such a command as `known_empty` can pass validation.
   This risk is accepted. The evaluation set includes a command lesson with an
-  expected error (`samples/eval/03-git-linux.md`) to watch for wrong
+  expected error (`samples/eval/lessons/03-git-linux.md`) to watch for wrong
   `known_empty` labels.
 - **Scene emission and validation vary between runs:** repeated runs of the same
   lesson and prompt can emit a scene in one run, omit it, or produce a scene
@@ -85,10 +85,10 @@
   v19 is worse on fidelity and expected scenes; the branch is kept for
   reference and not merged. Note that general-profile lessons still receive
   v18 universal rules that mention technical examples (boot/compile/register).
-- **Prompt contract paired kind notation can be misread by the model:** the v18 scene contract lists profile kinds as `file:item|register:data|...`; models sometimes copy the paired string into an entity `kind` (for example `register:data`), so scenes drop with `kind is not available to the selected profile`. Observed under coding in Task 1 c-to-elf and under the embedded profile in Task 3 (startup runs 2/3, c-to-elf all runs, vi-gpio all runs). The embedded vocabulary itself includes those kinds; a fix needs an approved prompt-contract wording change and repeated runs.
+- **Prompt contract paired kind notation (fixed in prompt v20):** the v18 scene contract listed profile kinds as `file:item|register:data|...`; models sometimes copied the paired string into an entity `kind`, so scenes dropped with `kind is not available to the selected profile`. Prompt v20 lists bare kind values and separates viewer-only `kind -> parent` metadata with an explicit instruction to write only the kind name; `tests/test_scenes.py` and `tests/test_profiles.py` guard the wording.
 - **Embedded profile content quality needs monitoring:** in Task 3 embedded live runs `c-to-elf` had a 1/3 heading title/level validation error, and near-copy summary trims occurred in 5/6 BAI fixture runs (10 bullets), so scene/summary fidelity on embedded lessons is still noisy and should be watched in future evaluations.
 - **Related shell commands can split into separate terminal blocks:** a single
-  source shell fence in `samples/eval/03-git-linux.md` was emitted as separate
+  source shell fence in `samples/eval/lessons/03-git-linux.md` was emitted as separate
   terminal blocks across runs. In prompt-v18 run 2, the same lesson emitted its
   shell command fences as `code` blocks instead of `terminal` blocks while
   preserving the text and expected-error output; block-type choice can vary.

@@ -57,6 +57,7 @@ async function captureRunState(browser, name, theme, api, emptyApi) {
         await page.getByTestId("profile-badge").filter({ hasText: "Lập trình" }).waitFor();
         if (name === "running") {
           await page.locator('[data-testid="step-generate"][data-status="running"]').waitFor();
+          await page.locator('[data-testid="step-progress-generate"]').waitFor();
         } else {
           await page.getByTestId("done-card").waitFor();
           await page.waitForFunction(() => {

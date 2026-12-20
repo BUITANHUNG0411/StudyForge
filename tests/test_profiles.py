@@ -130,8 +130,10 @@ class ProfileSelection(unittest.TestCase):
         master, facts = stages.stage1("lesson", Path("."), {"lesson.md": "lesson"}, cfg,
                                       docs, lambda *_: None)
         self.assertIn("=== SUBJECT PROFILE: EMBEDDED ===", master)
-        self.assertIn("register:data", master)
-        self.assertIn("memory_region:location", master)
+        self.assertIn("register -> data", master)
+        self.assertIn("memory_region -> location", master)
+        self.assertNotIn("register:data", master)
+        self.assertNotIn("memory_region:location", master)
         self.assertEqual(facts["layers"][2:], ["profile:embedded", "contract", "scene_vocabulary:embedded"])
         self.assertEqual(stages.profile_reason_code(types.SimpleNamespace(
             path=Path("lesson.md"), sources={"lesson.md": "# X\n\nRun `arm-none-eabi-gcc -c main.c`.\n"})),
@@ -152,7 +154,7 @@ class ProfileSelection(unittest.TestCase):
                 patch.object(stages.backend, "run", side_effect=AssertionError("provider called")):
             with self.assertRaisesRegex(ValueError, "scene vocabulary profile is required"):
                 stages.stage2_and_gate("M", "lesson", "", Path(directory), {"lesson.md": "lesson"},
-                                       {"flow": {"stage2_timeout_s": 1}}, "s0", Path(directory), print)
+                                       {"flow": {"stage2_idle_timeout_s": 5, "stage2_max_timeout_s": 10}}, "s0", Path(directory), print)
         with self.assertRaisesRegex(FileNotFoundError, "missing profile"):
             stages.load_scene_profile("absent")
         with self.assertRaisesRegex(ValueError, "invalid profile name"):
@@ -164,7 +166,7 @@ class ProfileSelection(unittest.TestCase):
                 patch.object(stages.backend, "run", side_effect=AssertionError("provider called")):
             with self.assertRaisesRegex(ValueError, "profile rules are required"):
                 stages.stage2_and_gate("M", "lesson", "", Path(directory), {"lesson.md": "lesson"},
-                                       {"flow": {"stage2_timeout_s": 1}}, "s0", Path(directory), print,
+                                       {"flow": {"stage2_idle_timeout_s": 5, "stage2_max_timeout_s": 10}}, "s0", Path(directory), print,
                                        scene_profile=self.coding)
 
     def test_profile_rules_load_for_selected_profile_and_fail_clearly(self):
@@ -228,9 +230,11 @@ class SecondProfileEndToEnd(unittest.TestCase):
         master = (blocks_path.parent / "master_prompt.txt").read_text(encoding="utf-8")
         self.assertIn("=== SUBJECT PROFILE: SCIENCE ===", master)
         self.assertIn("keep equations and units verbatim", master)
-        self.assertIn("molecule:item", master)
-        self.assertIn("converts:transforms", master)
-        self.assertNotIn("file:item", master)
+        self.assertIn("molecule -> item", master)
+        self.assertIn("converts -> transforms", master)
+        self.assertNotIn("molecule:item", master)
+        self.assertNotIn("converts:transforms", master)
+        self.assertNotIn("file -> item", master)
         self.assertFalse(any("scene[0] dropped" in warning for warning in summary["warnings"]))
 
     def test_unselected_coding_kind_is_rejected_under_science_profile(self):
@@ -267,6 +271,7 @@ class SecondProfileEndToEnd(unittest.TestCase):
         master = (blocks_path.parent / "master_prompt.txt").read_text(encoding="utf-8")
         self.assertIn("=== SUBJECT PROFILE: GENERAL ===", master)
         self.assertNotIn("file:item", master)
+        self.assertNotIn("file -> item", master)
 
     def test_revalidation_uses_recorded_second_profile(self):
         blocks_path, _ = self.run_lesson(science_document())

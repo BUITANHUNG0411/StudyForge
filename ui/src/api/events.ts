@@ -1,4 +1,4 @@
-import type { ApiEvent, ApiRunResult, ApiWarningEntry } from "../generated/contracts";
+import type { ApiEvent, ApiRunResult, ApiTokens, ApiWarningEntry } from "../generated/contracts";
 
 export type StepName = "read" | "prompt" | "generate" | "validate";
 export type StepStatus = "pending" | "running" | "done" | "failed" | "cancelled";
@@ -8,6 +8,10 @@ export interface StepState {
   status: StepStatus;
   durationS: number | null;
   message: string | null;
+  startedAtS: number | null;
+  outputChars: number | null;
+  tokens: ApiTokens | null;
+  tokensReported: boolean;
 }
 
 export interface RunProgress {
@@ -32,12 +36,24 @@ export interface RunProgress {
 
 const STEP_NAMES: StepName[] = ["read", "prompt", "generate", "validate"];
 
+function emptyStep(): StepState {
+  return {
+    status: "pending",
+    durationS: null,
+    message: null,
+    startedAtS: null,
+    outputChars: null,
+    tokens: null,
+    tokensReported: false,
+  };
+}
+
 function emptySteps(): Record<StepName, StepState> {
   return {
-    read: { status: "pending", durationS: null, message: null },
-    prompt: { status: "pending", durationS: null, message: null },
-    generate: { status: "pending", durationS: null, message: null },
-    validate: { status: "pending", durationS: null, message: null },
+    read: emptyStep(),
+    prompt: emptyStep(),
+    generate: emptyStep(),
+    validate: emptyStep(),
   };
 }
 
@@ -121,14 +137,26 @@ export function reduceRunEvent(
       const name = event.step as StepName | undefined;
       if (!name || !STEP_NAMES.includes(name)) return state;
       const status = (event.status ?? "running") as StepStatus;
+      const previous = state.steps[name];
+      const startedAtS = typeof event.started_at === "number"
+        ? event.started_at
+        : status === "running" && previous.status !== "running"
+          ? event.timestamp
+          : previous.startedAtS;
       const next: RunProgress = {
         ...state,
         steps: {
           ...state.steps,
           [name]: {
             status,
-            durationS: typeof event.duration_s === "number" ? event.duration_s : state.steps[name].durationS,
-            message: typeof event.message === "string" ? event.message : state.steps[name].message,
+            durationS: typeof event.duration_s === "number" ? event.duration_s : null,
+            message: typeof event.message === "string" ? event.message : previous.message,
+            startedAtS,
+            outputChars: previous.outputChars,
+            tokens: event.tokens !== undefined ? event.tokens : previous.tokens,
+            tokensReported: typeof event.tokens_reported === "boolean"
+              ? event.tokens_reported
+              : previous.tokensReported,
           },
         },
         currentStep: status === "running" ? name : state.currentStep,
@@ -145,6 +173,30 @@ export function reduceRunEvent(
         next.warnings = mergeWarningEntries(next.warnings, event.warning_entries, event.warnings);
       }
       return next;
+    }
+    case "progress": {
+      const name = event.step as StepName | undefined;
+      if (!name || !STEP_NAMES.includes(name)) return state;
+      const previous = state.steps[name];
+      const terminal = ["done", "failed", "cancelled"].includes(previous.status);
+      return {
+        ...state,
+        currentStep: terminal ? state.currentStep : name,
+        steps: {
+          ...state.steps,
+          [name]: {
+            ...previous,
+            status: terminal ? previous.status : "running",
+            durationS: typeof event.duration_s === "number" ? event.duration_s : previous.durationS,
+            startedAtS: typeof event.started_at === "number" ? event.started_at : previous.startedAtS,
+            outputChars: typeof event.output_chars === "number" ? event.output_chars : previous.outputChars,
+            tokens: event.tokens !== undefined ? event.tokens : previous.tokens,
+            tokensReported: typeof event.tokens_reported === "boolean"
+              ? event.tokens_reported
+              : previous.tokensReported,
+          },
+        },
+      };
     }
     case "warning":
       return {
