@@ -10,22 +10,24 @@ export function estimateBlockHeight(block: BlocksBlock): number {
   const textLength = (value: string | undefined) => (value ?? "").length;
   const lines = (value: string | undefined) => Math.max(1, Math.ceil(textLength(value) / 90));
   const preLines = (value: string | undefined) => Math.max(1, (value ?? "").split("\n").length);
+  // Estimates are deliberately slightly loose; measured heights replace them on scroll.
+  const scale = (value: number) => Math.max(24, Math.round(value * 0.8));
   switch (block.type) {
     case "heading":
-      return block.level === 1 ? 52 : block.level === 2 ? 44 : 36;
+      return scale(block.level === 1 ? 52 : block.level === 2 ? 44 : 36);
     case "theory":
     case "note":
-      return 34 + lines(block.text) * 25 + (block.role === "summary" ? 44 : 0);
+      return scale(34 + lines(block.text) * 25 + (block.role === "summary" ? 44 : 0));
     case "code":
-      return 92 + preLines(block.text) * 21;
+      return scale(92 + preLines(block.text) * 21);
     case "terminal":
-      return 130 + (preLines(block.input) + preLines(block.output)) * 21;
+      return scale(130 + (preLines(block.input) + preLines(block.output)) * 21);
     case "table":
-      return 56 + (block.rows.length + 1) * 37;
+      return scale(56 + (block.rows.length + 1) * 37);
     case "diagram":
-      return block.kind === "embedded" ? 340 : 130;
+      return scale(block.kind === "embedded" ? 340 : 130);
     default:
-      return 100;
+      return 80;
   }
 }
 
