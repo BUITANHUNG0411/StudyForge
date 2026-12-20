@@ -85,8 +85,11 @@ at a time, with start requests queued; cancellation sets the worker cancellation
 event so the adapter reaps its CLI process tree. Generation uses the two
 `[flow]` limits in `config.toml`: it stops after `stage2_idle_timeout_s` with no
 CLI output or at the `stage2_max_timeout_s` total maximum, reaping the whole
-process tree in both cases; the progress step shows elapsed time and live
-received output counts from SSE progress events. API responses and events never
+process tree in both cases. OpenCode's JSON stream can stay silent until a model
+step finishes, so the default idle limit is deliberately generous relative to
+the maximum; lower it for CLIs that stream output continuously. The progress
+step shows elapsed time and live received output counts from SSE progress
+events. API responses and events never
 include run directory, log paths, secrets or tokens. If a run is queued or
 running, `/result` returns `409 run_not_ready`.
 
