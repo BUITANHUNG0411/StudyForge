@@ -11,6 +11,7 @@ import {
   initialLesson,
   isTauri,
   onLessonDropped,
+  openExternalUrl,
   pickLesson,
   supportsTypedPath,
   systemLocale,
@@ -95,5 +96,18 @@ describe("platform module", () => {
     expect(invoke).toHaveBeenCalledWith("api_context", undefined);
     expect(invoke).toHaveBeenCalledWith("pick_lesson", undefined);
     expect(invoke).toHaveBeenCalledWith("initial_lesson", undefined);
+    vi.mocked(invoke).mockResolvedValueOnce(undefined);
+    await openExternalUrl("https://example.org/path");
+    expect(invoke).toHaveBeenCalledWith("open_external_url", { url: "https://example.org/path" });
+    await expect(openExternalUrl("javascript:alert(1)")).rejects.toThrow("http(s)");
+    await expect(openExternalUrl("https://example.org/a b")).rejects.toThrow("http(s)");
+  });
+
+  it("opens http(s) links in a new browser tab in development", async () => {
+    const open = vi.fn();
+    setWindow({ open });
+    await openExternalUrl("https://example.org/x");
+    expect(open).toHaveBeenCalledWith("https://example.org/x", "_blank", "noopener,noreferrer");
+    await expect(openExternalUrl("file:///etc/passwd")).rejects.toThrow("http(s)");
   });
 });

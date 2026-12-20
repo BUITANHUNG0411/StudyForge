@@ -16,6 +16,7 @@ declare const window: InjectedConfig & {
   matchMedia?: Window["matchMedia"];
   addEventListener?: Window["addEventListener"];
   removeEventListener?: Window["removeEventListener"];
+  open?: Window["open"];
 };
 
 function browserWindow(): InjectedConfig | undefined {
@@ -63,6 +64,20 @@ export async function initialLesson(): Promise<string | null> {
   if (!isTauri()) return null;
   const path = await invoke<string | null>("initial_lesson");
   return typeof path === "string" && path.length > 0 ? path : null;
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  const target = String(url).trim();
+  if (!/^https?:\/\//i.test(target) || /[\u0000-\u0020\u007f]/.test(target)) {
+    throw new Error("only http(s) URLs can be opened");
+  }
+  if (isTauri()) {
+    await invoke("open_external_url", { url: target });
+    return;
+  }
+  if (typeof window !== "undefined" && typeof window.open === "function") {
+    window.open(target, "_blank", "noopener,noreferrer");
+  }
 }
 
 export async function onLessonDropped(listener: (path: string) => void): Promise<() => void> {

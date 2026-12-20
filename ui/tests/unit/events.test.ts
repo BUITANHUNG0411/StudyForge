@@ -35,17 +35,37 @@ describe("run event reducer", () => {
     expect(state.steps.read.status).toBe("running");
     state = reduceRunEvent(
       state,
-      event("step", { step: "prompt", status: "done", duration_s: 0.02, profile: "coding", profile_reason: "code fences" }),
+      event("step", {
+        step: "prompt",
+        status: "done",
+        duration_s: 0.02,
+        profile: "coding",
+        profile_reason: "code fences",
+        profile_reason_code: "code_fences",
+      }),
       1500,
     );
     expect(state.steps.prompt.status).toBe("done");
     expect(state.steps.prompt.durationS).toBe(0.02);
     expect(state.profile).toBe("coding");
-    expect(state.profileReason).toBe("code fences");
+    expect(state.profileReasonCode).toBe("code_fences");
     state = reduceRunEvent(state, event("step", { step: "validate", status: "done", block_count: 7 }), 1800);
     expect(state.blockCount).toBe(7);
-    state = reduceRunEvent(state, event("warning", { message: "missing asset" }), 1850);
-    expect(state.warnings).toEqual(["missing asset"]);
+    state = reduceRunEvent(
+      state,
+      event("warning", {
+        message: "missing or unusable asset: assets/x.png",
+        warning_entries: [{ code: "missing_asset", detail: "assets/x.png" }],
+      }),
+      1850,
+    );
+    expect(state.warnings).toEqual([{ code: "missing_asset", detail: "assets/x.png" }]);
+    state = reduceRunEvent(
+      state,
+      event("warning", { message: "missing or unusable asset: assets/x.png", warning_entries: [{ code: "missing_asset", detail: "assets/x.png" }] }),
+      1851,
+    );
+    expect(state.warnings).toHaveLength(1);
     state = reduceRunEvent(state, event("done"), 3000);
     expect(state.phase).toBe("done");
     expect(state.endedAtMs).toBe(3000);
@@ -92,11 +112,12 @@ describe("run event reducer", () => {
         ],
       },
       warnings: ["warn"],
+      warning_entries: [{ code: "summary_trimmed", detail: "b1" }],
     } as ApiRunResult;
     state = applyResult(state, result);
     expect(state.blockCount).toBe(2);
     expect(state.sceneCount).toBe(1);
-    expect(state.warnings).toEqual(["warn"]);
+    expect(state.warnings).toEqual([{ code: "summary_trimmed", detail: "b1" }]);
   });
 
   it("extracts a clear first cause for errors", () => {

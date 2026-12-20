@@ -3,7 +3,7 @@
 StudyForge is a local desktop tool. `pipeline/` produces a validated
 `blocks.json`, a local HTTP/SSE API in `api/` sits over it, and the React +
 TypeScript viewer in `ui/` runs in a Tauri v2 shell (`ui/src-tauri/`) with a
-run screen; the lesson reader screen is next.
+run screen and a lesson reader; the isometric scene viewer is next.
 
 ## Setup
 
@@ -69,6 +69,13 @@ Endpoints (all data requests, including `/health`, require the viewer bearer tok
 - `POST /runs/<run_id>/cancel` — cancels a queued run or requests cancellation of the active run
 - `GET /runs/<run_id>/events` — SSE stream with stable kinds `queued`, `started`, `stage`, `master_prompt`, `review_round`, `step`, `warning`, `done`, `error`, `cancelled`; each `data:` JSON has `schema_version`, `run_id`, `seq`, `kind`, `timestamp` and sanitized measured payload fields
 - `GET /runs/<run_id>/result` — the validated `blocks.json` document and warnings
+- `GET /runs/<run_id>/assets/<asset_path>` — an embedded diagram asset from the run's staged `assets/` directory (path-checked, image types only, authenticated, `nosniff` and sandboxed CSP)
+
+Run metadata, step/warning events, results and `summary.json` carry
+`warning_entries` (`{code, detail?}` classified by `pipeline/notices.py`) and
+prompt steps carry `profile_reason_code`; the original `warnings` and
+`profile_reason` strings stay for logs and older consumers, while the UI
+localizes the stable codes from `ui/src/strings.ts`.
 
 Requests, responses, errors and SSE events are versioned in
 `contracts/api.v1.schema.json`. Runs execute in one FIFO background worker, one
@@ -94,7 +101,7 @@ npm ci
 npm run generate:types      # contracts/api.v1, blocks.v2, scene.v2 -> src/generated/contracts.ts
 npm run typecheck
 npm test                    # Vitest unit tests + Playwright Chromium e2e vs Vite dev + fake API
-npm run screenshots         # refresh docs/screenshots/run-screen/ (light/dark states)
+npm run screenshots         # refresh run-screen and reader screenshots (light/dark)
 npx tauri build --debug --no-bundle
 npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, real API, fake adapter
 ```
@@ -104,7 +111,10 @@ npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, 
   variables; `ui/src/strings.ts` holds Vietnamese and English strings (system
   locale, Vietnamese by default); `ui/src/platform.ts` is the only module that
   knows Tauri IPC or the API connection; `ui/src/api/` holds the typed API
-  client and SSE event reducer; `ui/src/features/run-screen/` is the run screen;
+  client and SSE event reducer; `ui/src/features/run-screen/` is the run screen
+  (including recent runs); `ui/src/reader/` is the lesson reader (TOC and active
+  heading tracking, escaped inline Markdown, local syntax highlighting, block
+  views, scene placeholders, authenticated diagram assets);
   `ui/src/components/ui/` holds the shadcn/ui primitives. Bundled Noto Sans and
   Noto Sans Mono fonts (SIL OFL, license beside them) render Vietnamese.
 - **Types:** `scripts/generate-types.mjs` generates
@@ -118,10 +128,14 @@ npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, 
   register the selected Markdown path with `/shell/lesson-path` before the
   viewer can use it; the viewer never exposes typed local paths in Tauri mode.
   The sidecar and its process group are stopped on exit and via a Linux parent-
-  death signal.
+  death signal. External `http(s)` links open through the `open_external_url`
+  command (`tauri-plugin-opener`); the strict CSP allows `blob:` images for
+  authenticated diagram assets.
 - **Screenshots:** `docs/screenshots/run-screen/` holds every run-screen state
-  (`idle`, `no-adapters`, `running`, `done`, `error`, `cancelled`) in light and
-  dark themes, captured from the Vite dev server with the fake recorded API.
+  (`idle`, `no-adapters`, `running`, `done`, `error`, `cancelled`) and
+  `docs/screenshots/reader/` holds the three recorded sample lessons
+  (`vi-gpio`, `04-maths-formulas`, `06-long-lab`), all in light and dark themes,
+  captured from the Vite dev server with the fake recorded API.
 
 ## Commands and verification
 
@@ -133,14 +147,16 @@ npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, 
 
 The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
-recorded-response replay, validation, agent instructions and the local API;
-the full suite contains 183 tests. They are offline/mocked-provider and never
-send live AI requests. UI verification: 14 Vitest tests, 5 Playwright Chromium
-e2e tests against the Vite dev server and fake recorded-response API, and one
-Tauri smoke test (`npm run test:tauri`) that launches the debug app through
+recorded-response replay, validation, agent instructions, notices and the
+local API; the full suite contains 186 tests. They are offline/mocked-provider
+and never send live AI requests. UI verification: 26 Vitest tests, 10
+Playwright Chromium e2e tests against the Vite dev server and fake
+recorded-response API (run screen and reader over the recorded vi-gpio,
+04-maths-formulas and 06-long-lab lessons), and one Tauri smoke test
+(`npm run test:tauri`) that launches the debug app through
 `tauri-driver`/`WebKitWebDriver`, runs a recorded-response lesson through the
-real API with the source-only fake adapter, and checks the sidecar stops on
-close.
+real API with the source-only fake adapter, opens the lesson reader, and checks
+the sidecar stops on close.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -188,12 +204,15 @@ for fixtures and source-change refusal checks.
 - `profiles/`: subject profiles (`coding.md`, `general.md`), scene vocabulary maps (`*.scenes.v1.json`) and rule data (`*.rules.v1.json`); `stages.select_profile` picks coding on code fences, shell commands or source files, otherwise general.
 - `contracts/api.v1.schema.json`: versioned local API requests, responses and events.
 - `ui/`: Vite + React + TypeScript (strict) + Tailwind + shadcn/ui + Motion run
-  screen, generated contract types, bundled Vietnamese-capable fonts, unit/e2e
-  tests, fake recorded-response API, and screenshot/Tauri smoke scripts.
+  screen and lesson reader, generated contract types, bundled Vietnamese-capable
+  fonts, unit/e2e tests, fake recorded-response API, and screenshot/Tauri smoke
+  scripts.
 - `ui/src-tauri/`: Tauri v2 shell, CSP, capabilities and API sidecar lifecycle
-  plus shell-mediated picker/drag-drop path registration.
+  plus shell-mediated picker/drag-drop path registration and external-link
+  opening.
 - `docs/screenshots/run-screen/`: committed run-screen state screenshots (both
-  themes).
+  themes); `docs/screenshots/reader/`: lesson reader screenshots for the three
+  recorded samples (both themes).
 - `samples/`: sample lesson and golden block list.
 - `tests/fixtures/`: committed recorded responses and lesson inputs.
 - `docs/`: contracts, engineering rules, decisions and current status.
@@ -234,7 +253,7 @@ for failed or cancelled runs. Unreported usage remains unknown.
 
 The local loader uses Linux no-follow file access. Public-repository fetching,
 large-lesson splitting, caching, further subject profiles beyond
-`coding`/`general`, the reader/scene viewer screen, packaged installers and
+`coding`/`general`, the isometric scene viewer screen, packaged installers and
 bundling the Python sidecar remain future work. Lessons exceeding the estimated
 context budget stop before generation. In development the shell uses the repo
 `.venv` Python; browser development without Tauri requires

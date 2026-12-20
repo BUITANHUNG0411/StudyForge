@@ -157,22 +157,69 @@ test("Tauri app runs a recorded lesson through the real API and stops its sideca
          const error = document.querySelector('[data-testid="error-card"]');
          const summary = document.querySelector('[data-testid="done-summary"]');
          const badge = document.querySelector('[data-testid="profile-badge"]');
+         const open = document.querySelector('[data-testid="open-lesson"]');
          return {
            done: card ? card.textContent : null,
            error: error ? error.textContent : null,
            summary: summary ? summary.textContent : null,
            badge: badge ? badge.textContent : null,
+           openDisabled: open ? open.disabled : null,
            body: document.body.innerText.slice(0, 2000)
          };`,
       );
-      if (done?.done || done?.error) break;
+      if (done?.error || (done?.done && done.openDisabled === false)) break;
       await sleep(150);
     }
     assert.equal(done?.error, null, `run failed in Tauri UI: ${JSON.stringify(done)}`);
     assert.ok(done?.done, `done state not reached: ${JSON.stringify(done)}`);
+    assert.equal(done?.openDisabled, false, `validated result did not load: ${JSON.stringify(done)}`);
     assert.match(String(done.summary), /\d+/);
-    assert.match(String(done.badge), /coding/);
+    assert.match(String(done.badge), /coding/i);
     assert.equal(done.body.includes(apiInfo.token), false, "viewer token leaked after run");
+
+    await execute(sessionId, "document.querySelector('[data-testid=\"open-lesson\"]').click(); return true;");
+    let reader = null;
+    const readerDeadline = Date.now() + 20_000;
+    while (Date.now() < readerDeadline) {
+      reader = await execute(
+        sessionId,
+        `const content = document.querySelector('[data-testid="reader-content"]');
+         const toc = document.querySelector('[data-testid="reader-toc"]');
+         const marker = content ? content.querySelector('[data-testid="ai-marker"]') : null;
+         const scene = content ? content.querySelector('[data-testid="scene-placeholder"]') : null;
+         const image = content ? content.querySelector('[data-testid="embedded-diagram"]') : null;
+         return {
+           present: Boolean(content),
+           heading: content?.querySelector('[data-block-type="heading"]')?.textContent ?? null,
+           toc: toc?.textContent ?? null,
+           types: content ? Array.from(content.querySelectorAll('[data-block-type]')).map((e) => e.getAttribute('data-block-type')) : [],
+           headingCount: content ? content.querySelectorAll('[data-block-type="heading"]').length : 0,
+           marker: marker?.textContent ?? null,
+           scene: scene?.textContent ?? null,
+           imageComplete: image ? image.complete && image.naturalWidth > 0 : false,
+           body: document.body.innerText.slice(0, 4000)
+         };`,
+      );
+      if (reader?.present && reader.imageComplete) break;
+      await sleep(150);
+    }
+    assert.ok(reader?.present, `reader screen did not open: ${JSON.stringify(reader)}`);
+    assert.match(String(reader.heading), /Bài 1/);
+    assert.match(String(reader.toc), /Khái niệm/);
+    for (const type of ["heading", "theory", "code", "terminal", "table", "diagram"]) {
+      assert.ok(reader.types.includes(type), `reader missing block type ${type}`);
+    }
+    assert.match(String(reader.scene), /4/);
+    assert.equal(reader.marker, "Do AI tạo, chưa kiểm chứng");
+    assert.equal(reader.imageComplete, true, "embedded diagram did not load from the API");
+    assert.equal(reader.body.includes(apiInfo.token), false, "viewer token leaked into reader");
+
+    const unsafeLink = await execute(
+      sessionId,
+      `return window.__TAURI_INTERNALS__.invoke('open_external_url', { url: 'file:///etc/passwd' })
+         .then(() => null, (error) => String(error));`,
+    );
+    assert.match(String(unsafeLink), /http\(s\)/);
 
     await webdriver("DELETE", `/session/${sessionId}`);
     sessionId = null;

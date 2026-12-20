@@ -2,7 +2,7 @@
 import hashlib, json, re, shutil, sys, tempfile, time, tomllib
 from datetime import datetime
 from pathlib import Path
-from pipeline import inputs, stages, cancellation
+from pipeline import inputs, stages, cancellation, notices
 from pipeline.stages import redact
 from backends import select_adapter
 
@@ -157,6 +157,7 @@ def _read_facts(lesson):
         "image_count": len(lesson.assets),
         "code_file_count": max(0, len(lesson.sources) - 1),
         "warnings": list(lesson.warnings),
+        "warning_entries": notices.warning_entries(lesson.warnings),
     }
 
 
@@ -278,7 +279,9 @@ def _build_summary(state, status, stage):
         "prompt_version": state.get("prompt_version", stages.PROMPT_VERSION),
         "profile": state.get("profile"),
         "profile_reason": state.get("profile_reason"),
+        "profile_reason_code": state.get("profile_reason_code"),
         "warnings": list(state.get("warnings", [])),
+        "warning_entries": list(state.get("warning_entries", [])),
         "validation_errors": list(state.get("validation_errors", [])),
         "error": state.get("error"),
         "events": [dict(event) for event in state.get("events", [])],
@@ -302,10 +305,11 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
     stage = "input"
     out = log_path = None
     state = {"started": time.monotonic(), "results": [], "warnings": [],
+             "warning_entries": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": None,
              "context_window": 0, "split": False,
              "adapter": None, "requested_model": None, "error": None, "events": [],
-             "profile": None, "profile_reason": None}
+             "profile": None, "profile_reason": None, "profile_reason_code": None}
 
     def emit(kind, **payload):
         if on_event is not None:
@@ -341,7 +345,9 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
                 if message.startswith("WARNING: "):
                     msg = message.removeprefix("WARNING: ")
                     state["warnings"].append(msg)
-                    emit("warning", message=msg)
+                    entry = notices.warning_entry(msg)
+                    state["warning_entries"].append(entry)
+                    emit("warning", message=msg, warning_entries=[entry])
 
             try:
                 change_stage("input")
@@ -416,8 +422,10 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
         log("WARNING: " + warning)
     profile_name = stages.select_profile(lesson)
     profile_reason = stages.profile_reason(lesson, profile_name)
+    profile_reason_code = stages.profile_reason_code(lesson, profile_name)
     state["profile"] = profile_name
     state["profile_reason"] = profile_reason
+    state["profile_reason_code"] = profile_reason_code
     scene_profile = stages.load_scene_profile(profile_name)
     profile_rules = stages.load_profile_rules(profile_name)
     docs = {"universal": universal_rules(),
@@ -439,7 +447,8 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
                  prompt_version=s1.get("prompt_version", stages.PROMPT_VERSION),
                  chars=len(master),
                  layers=list(s1.get("layers", stages.prompt_layers(profile_name, scene_profile))),
-                 profile=profile_name, profile_reason=profile_reason)
+                 profile=profile_name, profile_reason=profile_reason,
+                 profile_reason_code=profile_reason_code)
     change_stage("stage2")
     model = cfg.get("backend", {}).get("model")
     blocks, rounds, _last = stages.stage2_and_gate(
@@ -526,12 +535,13 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
     log_path = path
     stage = "stage2"
     state = {"started": time.monotonic(), "results": [], "warnings": [],
+             "warning_entries": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": 0,
              "context_window": old_summary.get("context_window", 0) or 0,
              "split": False, "adapter": old_summary.get("adapter"),
             "requested_model": old_model,
              "error": None, "events": [],
-             "profile": None, "profile_reason": None,
+             "profile": None, "profile_reason": None, "profile_reason_code": None,
              "revalidated_from": old_run.resolve().name,
              "prompt_version": original_prompt_version,
              "source_verified": source_verified}
@@ -550,7 +560,9 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 if message.startswith("WARNING: "):
                     msg = message.removeprefix("WARNING: ")
                     state["warnings"].append(msg)
-                    emit("warning", message=msg)
+                    entry = notices.warning_entry(msg)
+                    state["warning_entries"].append(entry)
+                    emit("warning", message=msg, warning_entries=[entry])
 
             try:
                 shutil.copyfile(raw_file, out / "attempt0.raw.txt")
@@ -582,16 +594,20 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                     log("WARNING: " + _SCENE_PROFILE_FALLBACK)
                     scene_name = "coding"
                     profile_reason = "old run has no recorded scene profile; using coding"
+                    profile_reason_code = "old_run_fallback"
                 else:
                     profile_reason = "recorded in original prompt"
+                    profile_reason_code = "recorded_profile"
                 state["profile"] = scene_name
                 state["profile_reason"] = profile_reason
+                state["profile_reason_code"] = profile_reason_code
                 scene_profile = stages.load_scene_profile(scene_name)
                 profile_rules = stages.load_profile_rules(scene_name)
                 steps.start("prompt")
                 steps.finish("prompt", prompt_version=original_prompt_version,
                              chars=master_chars, layers=list(layers),
-                             profile=scene_name, profile_reason=profile_reason)
+                             profile=scene_name, profile_reason=profile_reason,
+                             profile_reason_code=profile_reason_code)
                 steps.start("generate", reused=True, skipped=True)
                 steps.finish("generate", reused=True, skipped=True, request_sent=False,
                              tokens=None, tokens_reported=False)
@@ -605,12 +621,14 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 state["validation_errors"] = list(errs)
                 if errs:
                     first = redact(str(errs[0])).splitlines()[0][:200] if errs else "validation failed"
-                    steps.finish("validate", status="failed", message=first, **validate_facts)
+                    steps.finish("validate", status="failed", message=first,
+                                 warning_entries=notices.warning_entries(warnings), **validate_facts)
                     log(f"Review gate errors (attempt 0): {errs}")
                     (out / "last_errors.txt").write_text(redact("\n".join(errs)), encoding="utf-8")
                     raise RuntimeError("Review gate failed after 0 fix rounds. Last attempt and errors kept in %s:\n%s"
                                        % (out, redact("\n".join(errs))))
-                steps.finish("validate", warnings=list(warnings), **{
+                steps.finish("validate", warnings=list(warnings),
+                             warning_entries=notices.warning_entries(warnings), **{
                     key: value for key, value in validate_facts.items() if key != "warnings"})
                 log("Review gate passed after 0 fix round(s)")
                 blocks_path = _write_validated_blocks(out, log, blocks, document=document)

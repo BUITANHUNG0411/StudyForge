@@ -1,0 +1,282 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ListTree } from "lucide-react";
+import type { SceneDocument } from "../generated/contracts";
+import { fetchAsset } from "../api/client";
+import { currentLocale, openExternalUrl } from "../platform";
+import { strings } from "../strings";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { cn } from "../lib/utils";
+import { AiMarker, BlockView, type ReaderBlockContext } from "./BlockView";
+import {
+  blockAnchorId,
+  buildToc,
+  collectAssetPaths,
+  detectLessonLanguage,
+  isLongLesson,
+  placeScenes,
+  type ReaderData,
+} from "./model";
+
+function ScenePlaceholder({
+  scene,
+  lessonMarker,
+  text,
+}: {
+  scene: SceneDocument;
+  lessonMarker: string;
+  text: (typeof strings)[keyof typeof strings];
+}) {
+  const isScene = scene.kind === "scene";
+  return (
+    <aside
+      className="reader-scene-placeholder my-4 rounded-lg border border-dashed border-primary bg-primary-soft/30 p-4"
+      data-testid="scene-placeholder"
+      data-scene-id={scene.id}
+      data-scene-kind={scene.kind}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {isScene ? scene.id : "scene"}
+          </p>
+          <h3 className="mt-0.5 text-base font-bold">{scene.caption}</h3>
+        </div>
+        <AiMarker text={lessonMarker} />
+      </div>
+      {isScene ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Badge variant="primary" data-testid="scene-step-count">
+            {text.sceneSteps(scene.steps.length)}
+          </Badge>
+          <span>{text.sceneViewerComingNext}</span>
+        </div>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">{text.sceneUnavailable}</p>
+      )}
+    </aside>
+  );
+}
+
+export function ReaderScreen({ data, onBack }: { data: ReaderData; onBack: () => void }) {
+  const uiLocale = useMemo(() => currentLocale(), []);
+  const text = strings[uiLocale];
+  const blocks = data.result.blocks.blocks;
+  const scenes = data.result.blocks.scenes ?? [];
+  const toc = useMemo(() => buildToc(blocks), [blocks]);
+  const placements = useMemo(() => placeScenes(blocks, scenes), [blocks, scenes]);
+  const lessonLanguage = useMemo(() => detectLessonLanguage(data.result.blocks), [data.result.blocks]);
+  const lessonText = strings[lessonLanguage];
+  const [activeHeading, setActiveHeading] = useState<string | null>(toc[0]?.block.id ?? null);
+  const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
+  const [assetErrors, setAssetErrors] = useState<Record<string, boolean>>({});
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const paths = collectAssetPaths(blocks);
+    if (paths.length === 0) return;
+    const controller = new AbortController();
+    const created: string[] = [];
+    let active = true;
+    setAssetUrls({});
+    setAssetErrors({});
+    for (const assetPath of paths) {
+      fetchAsset(data.runId, assetPath, controller.signal)
+        .then((blob) => {
+          if (!active) return;
+          const url = URL.createObjectURL(blob);
+          created.push(url);
+          setAssetUrls((previous) => ({ ...previous, [assetPath]: url }));
+        })
+        .catch(() => {
+          if (!active || controller.signal.aborted) return;
+          setAssetErrors((previous) => ({ ...previous, [assetPath]: true }));
+        });
+    }
+    return () => {
+      active = false;
+      controller.abort();
+      for (const url of created) URL.revokeObjectURL(url);
+      setAssetUrls({});
+      setAssetErrors({});
+    };
+  }, [data.runId, blocks]);
+
+  const scrollToHeading = useCallback((headingId: string) => {
+    setActiveHeading(headingId);
+    const element = document.getElementById(blockAnchorId(headingId));
+    if (!element) return;
+    const reduce = typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    element.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, []);
+
+  useEffect(() => {
+    if (toc.length === 0) {
+      setActiveHeading(null);
+      return;
+    }
+    setActiveHeading(toc[0].block.id);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      let active = toc[0].block.id;
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      if (atBottom) {
+        active = toc[toc.length - 1].block.id;
+      } else {
+        for (const item of toc) {
+          const element = document.getElementById(blockAnchorId(item.block.id));
+          if (!element) continue;
+          if (element.getBoundingClientRect().top <= 140) active = item.block.id;
+          else break;
+        }
+      }
+      setActiveHeading((previous) => (previous === active ? previous : active));
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    update();
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [toc]);
+
+  const openExternal = useCallback((url: string) => {
+    setLinkError(null);
+    void openExternalUrl(url).catch((error) => {
+      setLinkError(error instanceof Error ? error.message : String(error));
+    });
+  }, []);
+
+  const markAssetError = useCallback((assetPath: string) => {
+    setAssetErrors((previous) => (previous[assetPath] ? previous : { ...previous, [assetPath]: true }));
+  }, []);
+
+  const context: ReaderBlockContext = {
+    text,
+    lessonText,
+    headings: toc,
+    assetUrls,
+    assetErrors,
+    onAssetError: markAssetError,
+    onExternal: openExternal,
+    onAnchor: scrollToHeading,
+  };
+
+  return (
+    <div className="mx-auto flex min-h-[calc(100vh-4.5rem)] w-full max-w-6xl flex-col gap-4 px-4 py-6 sm:px-6">
+      <a
+        href="#reader-content"
+        data-testid="reader-skip-link"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-primary focus:shadow-panel"
+      >
+        {text.readerSkipToContent}
+      </a>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <div className="flex items-center gap-3">
+          <Button type="button" variant="outline" onClick={onBack} data-testid="reader-back">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            {text.readerBack}
+          </Button>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {text.readerLessonLabel}
+            </p>
+            <p className="font-mono text-sm font-semibold" data-testid="reader-lesson">
+              {data.lesson}
+            </p>
+          </div>
+        </div>
+        {linkError ? (
+          <p className="text-sm text-danger" role="alert">{linkError}</p>
+        ) : null}
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
+          <nav
+            aria-label={text.readerTableOfContents}
+            className="rounded-lg border border-border bg-surface p-3 shadow-panel"
+            data-testid="reader-toc"
+          >
+            <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+              <ListTree className="h-4 w-4" aria-hidden="true" />
+              {text.readerTableOfContents}
+            </p>
+            {toc.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{text.readerNoHeadings}</p>
+            ) : (
+              <ol className="flex flex-col gap-0.5">
+                {toc.map((item) => {
+                  const active = activeHeading === item.block.id;
+                  return (
+                    <li key={item.block.id}>
+                      <a
+                        href={`#${blockAnchorId(item.block.id)}`}
+                        className={cn(
+                          "block rounded-sm py-1 pr-2 text-sm leading-snug transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          active ? "bg-primary-soft font-semibold text-primary" : "text-muted-foreground",
+                        )}
+                        style={{ paddingLeft: `${(item.level - 1) * 12 + 8}px` }}
+                        aria-current={active ? "location" : undefined}
+                        data-testid={`toc-${item.block.id}`}
+                        data-active={active ? "true" : "false"}
+                        data-level={item.level}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          scrollToHeading(item.block.id);
+                        }}
+                      >
+                        {item.block.title}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </nav>
+        </aside>
+
+        <main
+          id="reader-content"
+          tabIndex={-1}
+          aria-label={text.readerContentAria}
+          className={cn(
+            "min-w-0 rounded-lg border border-border bg-surface p-5 shadow-panel sm:p-7",
+            isLongLesson(blocks) && "reader-long",
+          )}
+          data-testid="reader-content"
+        >
+          {blocks.map((block) => (
+            <div key={block.id}>
+              <BlockView block={block} ctx={context} />
+              {(placements.after[block.id] ?? []).map((scene) => (
+                <ScenePlaceholder
+                  key={scene.id}
+                  scene={scene}
+                  lessonMarker={lessonText.aiMarker}
+                  text={text}
+                />
+              ))}
+            </div>
+          ))}
+          {placements.end.map((scene) => (
+            <ScenePlaceholder
+              key={scene.id}
+              scene={scene}
+              lessonMarker={lessonText.aiMarker}
+              text={text}
+            />
+          ))}
+        </main>
+      </div>
+    </div>
+  );
+}

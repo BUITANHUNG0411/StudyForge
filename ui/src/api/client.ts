@@ -8,6 +8,7 @@ import type {
   ApiRunRequest,
   ApiRunResponse,
   ApiRunResult,
+  ApiRunsResponse,
 } from "../generated/contracts";
 import { getApiConnection } from "../platform";
 
@@ -82,8 +83,24 @@ export async function fetchRun(runId: string, signal?: AbortSignal): Promise<Api
   return body.run;
 }
 
+export async function fetchRuns(signal?: AbortSignal): Promise<ApiRun[]> {
+  const body = await requestJson<ApiRunsResponse>("/runs", { signal });
+  return body.runs;
+}
+
 export async function fetchResult(runId: string, signal?: AbortSignal): Promise<ApiRunResult> {
   return requestJson<ApiRunResult>(`/runs/${runId}/result`, { signal });
+}
+
+export async function fetchAsset(runId: string, assetPath: string, signal?: AbortSignal): Promise<Blob> {
+  const connection = await getApiConnection();
+  const encoded = assetPath.split("/").map((part) => encodeURIComponent(part)).join("/");
+  const response = await fetch(`${connection.url}/runs/${runId}/assets/${encoded}`, {
+    headers: { Authorization: `Bearer ${connection.token}` },
+    signal,
+  });
+  if (!response.ok) throw await readError(response);
+  return response.blob();
 }
 
 function parseEventBlock(block: string): ApiEvent | null {

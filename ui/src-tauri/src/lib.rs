@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 #[derive(Clone, Serialize)]
 struct ApiContext {
@@ -308,6 +309,25 @@ async fn pick_lesson(
     Ok(Some(registered))
 }
 
+fn external_url_target(url: &str) -> Result<&str, String> {
+    let target = url.trim();
+    let lower = target.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://"))
+        || target.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("only http(s) URLs can be opened".to_string());
+    }
+    Ok(target)
+}
+
+#[tauri::command]
+fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let target = external_url_target(&url)?;
+    app.opener()
+        .open_url(target, None::<&str>)
+        .map_err(|error| format!("could not open system browser: {error}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let root = repo_root();
@@ -322,8 +342,14 @@ pub fn run() {
     };
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(state)
-        .invoke_handler(tauri::generate_handler![api_context, pick_lesson, initial_lesson])
+        .invoke_handler(tauri::generate_handler![
+            api_context,
+            pick_lesson,
+            initial_lesson,
+            open_external_url
+        ])
         .setup(|app| {
             let state = app.state::<ShellState>();
             if let Some(path) = initial_test_lesson(&state) {
@@ -371,5 +397,30 @@ mod tests {
     fn selects_exact_origin_for_dev_and_built_modes() {
         assert_eq!(super::viewer_origin(true), "http://127.0.0.1:5173");
         assert_eq!(super::viewer_origin(false), "tauri://localhost");
+    }
+
+    #[test]
+    fn accepts_only_plain_http_and_https_urls() {
+        assert_eq!(
+            super::external_url_target(" https://example.org/a?b=1 "),
+            Ok("https://example.org/a?b=1")
+        );
+        assert_eq!(
+            super::external_url_target("http://example.org"),
+            Ok("http://example.org")
+        );
+        assert_eq!(
+            super::external_url_target("HTTPS://example.org/a"),
+            Ok("HTTPS://example.org/a")
+        );
+        for bad in [
+            "",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "https://example.org/a b",
+            "https://example.org/a\nb",
+        ] {
+            assert!(super::external_url_target(bad).is_err(), "accepted {bad:?}");
+        }
     }
 }

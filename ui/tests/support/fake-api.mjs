@@ -5,25 +5,39 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..");
-const recordedPath = path.join(
-  repoRoot,
-  "tests",
-  "fixtures",
-  "vi_gpio_v15_live",
-  "attempt0.raw.txt",
-);
 
-export function recordedDocument() {
-  const raw = readFileSync(recordedPath, "utf8");
-  const match = raw.match(/<<<BLOCKS\s*([\s\S]*?)\s*BLOCKS>>>/);
-  if (!match) throw new Error("recorded fixture has no BLOCKS region");
-  const body = match[1].replace(/^```\w*\s*|\s*```$/g, "").trim();
-  const parsed = JSON.parse(body);
-  return { schema_version: 2, blocks: parsed.blocks, scenes: parsed.scenes ?? [] };
+const FIXTURES = {
+  "lesson.md": "tests/fixtures/vi_gpio_v15_live/attempt0.raw.txt",
+  "vi-gpio.md": "tests/fixtures/vi_gpio_v15_live/attempt0.raw.txt",
+  "04-maths-formulas.md": "tests/fixtures/eval_v16_live/04-maths-formulas.attempt0.raw.txt",
+  "06-long-lab.md": "tests/fixtures/eval_v16_live/06-long-lab-rerun.attempt0.raw.txt",
+};
+
+function upgradeScene(scene) {
+  if (!scene || typeof scene !== "object" || scene.schema_version !== 1) return scene;
+  const upgraded = { ...scene, schema_version: 2 };
+  delete upgraded.provenance;
+  if (Array.isArray(upgraded.relations)) {
+    upgraded.relations = upgraded.relations.map(({ provenance, ...relation }) => relation);
+  }
+  if (Array.isArray(upgraded.steps)) {
+    upgraded.steps = upgraded.steps.map(({ provenance, ...step }) => step);
+  }
+  return upgraded;
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export function recordedDocument(lessonName = "vi-gpio.md") {
+  const relative = FIXTURES[lessonName] ?? FIXTURES["lesson.md"];
+  const raw = readFileSync(path.join(repoRoot, relative), "utf8");
+  const match = raw.match(/<<<BLOCKS\s*([\s\S]*?)\s*BLOCKS>>>/);
+  if (!match) throw new Error(`recorded fixture has no BLOCKS region: ${relative}`);
+  const body = match[1].replace(/^```\w*\s*|\s*```$/g, "").trim();
+  const parsed = JSON.parse(body);
+  return {
+    schema_version: 2,
+    blocks: parsed.blocks,
+    scenes: (parsed.scenes ?? []).map(upgradeScene),
+  };
 }
 
 function json(res, status, body, origin) {
@@ -35,6 +49,33 @@ function json(res, status, body, origin) {
     ...(origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
   });
   res.end(payload);
+}
+
+function successWarnings(lessonName) {
+  if (lessonName === "lesson.md" || lessonName === "vi-gpio.md") {
+    return [{
+      code: "missing_asset",
+      detail: "assets/board-photo.png",
+    }];
+  }
+  return [];
+}
+
+function publicRun(run) {
+  return {
+    run_id: run.run_id,
+    lesson: run.lesson,
+    status: run.status,
+    adapter: run.adapter,
+    model: run.model,
+    created_at: run.created_at,
+    started_at: run.started_at,
+    ended_at: run.ended_at,
+    error: run.error,
+    warnings: run.warnings,
+    warning_entries: run.warningEntries,
+    result_available: Boolean(run.result) && run.status === "succeeded",
+  };
 }
 
 export async function startFakeApi(options = {}) {
@@ -53,7 +94,11 @@ export async function startFakeApi(options = {}) {
   const requests = [];
   const runs = new Map();
   const sockets = new Set();
+  const assetFiles = new Map();
   let counter = 0;
+  const assetRoot = path.join(repoRoot, "samples", "vi-gpio", "assets");
+  assetFiles.set("assets/led-circuit.svg", path.join(assetRoot, "led-circuit.svg"));
+  assetFiles.set("led-circuit.svg", path.join(assetRoot, "led-circuit.svg"));
 
   function emit(run, kind, payload = {}) {
     const event = {
@@ -73,23 +118,7 @@ export async function startFakeApi(options = {}) {
     }
   }
 
-  function publicRun(run) {
-    return {
-      run_id: run.run_id,
-      lesson: run.lesson,
-      status: run.status,
-      adapter: run.adapter,
-      model: run.model,
-      created_at: run.created_at,
-      started_at: run.started_at,
-      ended_at: run.ended_at,
-      error: run.error,
-      warnings: run.warnings,
-      result_available: Boolean(run.result) && run.status === "succeeded",
-    };
-  }
-
-  function scheduleSuccess(run, document) {
+  function scheduleSuccess(run, document, lessonName) {
     run.status = "running";
     run.started_at = Date.now() / 1000;
     emit(run, "queued");
@@ -109,6 +138,7 @@ export async function startFakeApi(options = {}) {
           image_count: 0,
           code_file_count: 0,
           warnings: [],
+          warning_entries: [],
         });
         emit(run, "stage", { stage: "stage1" });
         emit(run, "step", { step: "prompt", status: "running" });
@@ -122,6 +152,7 @@ export async function startFakeApi(options = {}) {
             layers: ["teaching", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding"],
             profile: "coding",
             profile_reason: "code fences",
+            profile_reason_code: "code_fences",
           });
           emit(run, "stage", { stage: "stage2" });
           emit(run, "step", { step: "generate", status: "running", phase: "receiving", request_sent: true });
@@ -136,20 +167,37 @@ export async function startFakeApi(options = {}) {
             });
             emit(run, "step", { step: "validate", status: "running" });
             setTimeout(() => {
-              const warnings = ["missing or unusable asset: assets/board-photo.png"];
-              emit(run, "warning", { message: warnings[0] });
+              const entries = successWarnings(lessonName);
+              const warnings = entries.map((entry) => `missing or unusable asset: ${entry.detail}`);
+              for (const entry of entries) {
+                emit(run, "warning", {
+                  message: `missing or unusable asset: ${entry.detail}`,
+                  warning_entries: [entry],
+                });
+              }
               emit(run, "step", {
                 step: "validate",
                 status: "done",
                 duration_s: 0.08,
                 block_count: document.blocks.length,
                 warnings,
-                summaries_kept: 0,
+                warning_entries: entries,
+                summaries_kept: document.blocks.filter((block) => block.role === "summary").length,
                 summaries_dropped: 0,
                 output_states: { known_empty: 0, unknown: 0 },
               });
-              run.result = { schema_version: 1, run_id: run.run_id, blocks: document, warnings };
               run.warnings = warnings;
+              run.warningEntries = entries;
+              run.result = {
+                schema_version: 1,
+                run_id: run.run_id,
+                blocks: document,
+                warnings,
+                warning_entries: entries,
+              };
+              run.assets = document.blocks
+                .filter((block) => block.type === "diagram" && block.kind === "embedded")
+                .map((block) => block.asset_path);
               emit(run, "done", {});
               run.ended_at = Date.now() / 1000;
             }, 250);
@@ -172,7 +220,14 @@ export async function startFakeApi(options = {}) {
         emit(run, "stage", { stage: "stage1" });
         emit(run, "step", { step: "prompt", status: "running" });
         setTimeout(() => {
-          emit(run, "step", { step: "prompt", status: "done", duration_s: 0.02, profile: "general", profile_reason: "no code fences, shell commands or source files" });
+          emit(run, "step", {
+            step: "prompt",
+            status: "done",
+            duration_s: 0.02,
+            profile: "general",
+            profile_reason: "no code fences, shell commands or source files",
+            profile_reason_code: "no_code_signals",
+          });
           emit(run, "stage", { stage: "stage2" });
           emit(run, "step", { step: "generate", status: "running" });
           setTimeout(() => {
@@ -198,9 +253,15 @@ export async function startFakeApi(options = {}) {
       emit(run, "started");
       emit(run, "stage", { stage: "stage2" });
       emit(run, "step", { step: "read", status: "done", duration_s: 0.05 });
-      emit(run, "step", { step: "prompt", status: "done", duration_s: 0.02, profile: "coding", profile_reason: "code fences" });
+      emit(run, "step", {
+        step: "prompt",
+        status: "done",
+        duration_s: 0.02,
+        profile: "coding",
+        profile_reason: "code fences",
+        profile_reason_code: "code_fences",
+      });
       emit(run, "step", { step: "generate", status: "running", phase: "receiving" });
-      run.cancelable = true;
     }, 50);
   }
 
@@ -259,17 +320,43 @@ export async function startFakeApi(options = {}) {
           ended_at: null,
           error: null,
           warnings: [],
+          warningEntries: [],
           events: [],
           listeners: new Set(),
           terminal: false,
           result: null,
+          assets: [],
         };
         runs.set(runId, run);
         json(res, 202, { schema_version: 1, run: publicRun(run) }, allowOrigin);
         if (basename === "error.md") scheduleError(run);
         else if (basename === "cancel.md") scheduleCancel(run);
-        else scheduleSuccess(run, recordedDocument());
+        else scheduleSuccess(run, recordedDocument(basename), basename);
       });
+      return;
+    }
+    const assetMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)\/assets\/(.+)$/);
+    if (assetMatch && req.method === "GET") {
+      const run = runs.get(assetMatch[1]);
+      if (!run) {
+        json(res, 404, { schema_version: 1, error: { code: "not_found", message: "run asset not found" } }, allowOrigin);
+        return;
+      }
+      const assetPath = decodeURIComponent(assetMatch[2]);
+      const file = assetFiles.get(assetPath)
+        ?? [...assetFiles.entries()].find(([key]) => assetPath.endsWith(key))?.[1];
+      if (!file) {
+        json(res, 404, { schema_version: 1, error: { code: "not_found", message: "run asset not found" } }, allowOrigin);
+        return;
+      }
+      const data = readFileSync(file);
+      res.writeHead(200, {
+        "Content-Type": "image/svg+xml",
+        "Content-Length": data.length,
+        "Cache-Control": "no-store",
+        ...(allowOrigin ? { "Access-Control-Allow-Origin": allowOrigin, Vary: "Origin" } : {}),
+      });
+      res.end(data);
       return;
     }
     const runMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)(?:\/(events|cancel|result))?$/);

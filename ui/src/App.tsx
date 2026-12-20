@@ -2,13 +2,18 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { RunScreen } from "./features/run-screen/RunScreen";
+import { ReaderScreen } from "./reader/ReaderScreen";
+import type { ReaderData } from "./reader/model";
 import { Button } from "./components/ui/button";
 import { applyTheme, initialTheme, type ThemeName } from "./tokens";
 import { currentLocale } from "./platform";
 import { strings } from "./strings";
 
+type View = { kind: "run" } | { kind: "reader"; data: ReaderData };
+
 export default function App() {
   const [theme, setTheme] = useState<ThemeName>(() => initialTheme());
+  const [view, setView] = useState<View>({ kind: "run" });
   const locale = currentLocale();
   const text = strings[locale];
 
@@ -45,7 +50,11 @@ export default function App() {
             {theme === "light" ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
           </Button>
         </header>
-        <RunScreen />
+        {view.kind === "run" ? (
+          <RunScreen onOpenResult={(data) => setView({ kind: "reader", data })} />
+        ) : (
+          <ReaderScreen data={view.data} onBack={() => setView({ kind: "run" })} />
+        )}
       </div>
     </MotionConfig>
   );

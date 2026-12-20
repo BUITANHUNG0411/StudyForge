@@ -316,7 +316,16 @@ export interface ApiRun {
   ended_at: number | null;
   error: string | null;
   warnings: string[];
+  warning_entries?: ApiWarningEntry[];
   result_available: boolean;
+}
+/**
+ * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
+ * via the `definition` "ApiWarning_entry".
+ */
+export interface ApiWarningEntry {
+  code: string;
+  detail?: string;
 }
 /**
  * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
@@ -343,6 +352,7 @@ export interface ApiRunResult {
   run_id: string;
   blocks: BlocksDocument;
   warnings: string[];
+  warning_entries?: ApiWarningEntry[];
 }
 /**
  * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
@@ -389,12 +399,14 @@ export interface ApiEvent {
   layers?: string[];
   profile?: string;
   profile_reason?: string;
+  profile_reason_code?: string;
   phase?: string;
   request_sent?: boolean;
   tokens?: ApiTokens;
   tokens_reported?: boolean;
   block_count?: number;
   warnings?: string[];
+  warning_entries?: ApiWarningEntry[];
   summaries_kept?: number;
   summaries_dropped?: number;
   output_states?: ApiOutputStates;

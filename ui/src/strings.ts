@@ -1,5 +1,10 @@
 export type UiLocale = "vi" | "en";
 
+export interface WarningDisplay {
+  code: string;
+  detail?: string;
+}
+
 export interface UiStrings {
   appTitle: string;
   appSubtitle: string;
@@ -24,17 +29,22 @@ export interface UiStrings {
   adaptersError: string;
   start: string;
   runAnother: string;
+  openLesson: string;
   cancel: string;
   cancelling: string;
   profileLabel: string;
   profilePending: string;
+  profileName: (profile: string) => string;
+  profileReason: (code: string | null) => string;
   progressTitle: string;
+  progressIdle: string;
   stageLabel: string;
   elapsedLabel: string;
   stepsLabel: string;
   stepNames: Record<"read" | "prompt" | "generate" | "validate", string>;
   stepStatus: Record<"pending" | "running" | "done" | "failed" | "cancelled", string>;
   stageNames: Record<string, string>;
+  runStatus: Record<string, string>;
   queued: string;
   doneTitle: string;
   loadingResult: string;
@@ -50,11 +60,91 @@ export interface UiStrings {
   progressAria: string;
   doneAria: string;
   errorAria: string;
+  warningText: (entry: WarningDisplay) => string;
+  recentRunsTitle: string;
+  recentRunsLoading: string;
+  recentRunsEmpty: string;
+  recentRunsError: string;
+  recentRunOpen: string;
+  recentRunUnavailable: string;
+  readerBack: string;
+  readerTableOfContents: string;
+  readerNoHeadings: string;
+  readerSkipToContent: string;
+  readerContentAria: string;
+  readerLessonLabel: string;
+  sceneViewerComingNext: string;
+  sceneSteps: (count: number) => string;
+  sceneUnavailable: string;
+  quickSummary: string;
+  needsVerification: string;
+  terminalInputLabel: string;
+  terminalOutputLabel: string;
+  terminalIllustrativePrefix: string;
+  noOutput: string;
+  runCommandToSeeOutput: string;
+  imageUnavailable: string;
 }
+
+function warningFormatter(
+  templates: Record<string, (detail: string) => string>,
+  fallback: (detail: string) => string,
+) {
+  return (entry: WarningDisplay): string => {
+    const detail = entry.detail ?? "";
+    const template = templates[entry.code];
+    if (template) return template(detail);
+    return fallback(detail);
+  };
+}
+
+const warningTemplatesVi: Record<string, (detail: string) => string> = {
+  missing_asset: (detail) => `Thiếu hoặc không dùng được tệp: ${detail}`,
+  encoding_converted: (detail) => `Đã chuyển ${detail} sang UTF-8`,
+  heading_restored: (detail) => `Đã khôi phục tiêu đề cha ${detail} từ bài gốc`,
+  diagram_legacy_tikz: (detail) => `Sơ đồ ${detail} kiểu tikz cũ đã được chuyển thành chú thích`,
+  diagram_dropped: (detail) => `Hình minh họa mục ${detail} không hợp lệ đã được thay bằng chú thích`,
+  scene_kind_filled: (detail) => `Đã điền trường kind còn thiếu cho cảnh ${detail}`,
+  scene_schema_filled: (detail) => `Đã điền schema_version còn thiếu cho cảnh ${detail}`,
+  scene_dropped: (detail) => `Cảnh ${detail} không hợp lệ đã được thay bằng chú thích`,
+  code_whitespace_restored: (detail) => `Đã khôi phục khoảng trắng cho khối mã ${detail} theo bài gốc`,
+  summary_dropped: (detail) => `Đã bỏ tóm tắt chương gắn với khối ${detail}`,
+  summary_trimmed: (detail) => `Đã lược bớt các ý trùng lặp trong tóm tắt của khối ${detail}`,
+  source_urls_appended: (detail) => `Đã thêm bảng liên kết cho các URL còn thiếu: ${detail}`,
+  lead_in_dangling: (detail) => `Câu dẫn trước khối ${detail} không được theo ngay bởi khối được giới thiệu`,
+  lead_in_double: (detail) => `Khối ${detail} có nhiều câu dẫn liên tiếp`,
+  language_check_skipped: (detail) => `Bỏ qua kiểm tra ngôn ngữ cho khối ${detail}`,
+  legacy_fields_omitted: (detail) => `Đã bỏ các trường mở rộng cũ của khối ${detail}`,
+  context_window_fallback: (detail) => `Không xác định được cửa sổ ngữ cảnh cho ${detail}; dùng mức tối thiểu an toàn`,
+  source_unverified: () => "Không thể xác minh bài học nguồn chưa thay đổi",
+  scene_profile_fallback: () => "Bản chạy cũ không ghi hồ sơ cảnh; đang dùng coding",
+};
+
+const warningTemplatesEn: Record<string, (detail: string) => string> = {
+  missing_asset: (detail) => `Missing or unusable asset: ${detail}`,
+  encoding_converted: (detail) => `Converted ${detail} to UTF-8`,
+  heading_restored: (detail) => `Restored parent heading ${detail} from the source`,
+  diagram_legacy_tikz: (detail) => `Legacy tikz diagram ${detail} was converted to a captioned placeholder`,
+  diagram_dropped: (detail) => `Invalid diagram ${detail} was replaced with a captioned placeholder`,
+  scene_kind_filled: (detail) => `Filled missing kind for scene ${detail}`,
+  scene_schema_filled: (detail) => `Filled missing schema_version for scene ${detail}`,
+  scene_dropped: (detail) => `Invalid scene ${detail} was replaced with a captioned placeholder`,
+  code_whitespace_restored: (detail) => `Restored whitespace for code block ${detail} from the source`,
+  summary_dropped: (detail) => `Dropped chapter summary for block ${detail}`,
+  summary_trimmed: (detail) => `Trimmed duplicate bullets from summary ${detail}`,
+  source_urls_appended: (detail) => `Appended a references table for missing URLs: ${detail}`,
+  lead_in_dangling: (detail) => `Lead-in before block ${detail} is not followed by the introduced block`,
+  lead_in_double: (detail) => `Block ${detail} has multiple lead-in clauses`,
+  language_check_skipped: (detail) => `Language check skipped for block ${detail}`,
+  legacy_fields_omitted: (detail) => `Omitted legacy extension fields on block ${detail}`,
+  context_window_fallback: (detail) => `Could not determine context window for ${detail}; using the safe floor`,
+  source_unverified: () => "Source could not be verified as unchanged",
+  scene_profile_fallback: () => "Old run has no recorded scene profile; using coding",
+};
 
 const vi: UiStrings = {
   appTitle: "StudyForge",
-  appSubtitle: "Biến bài học thành tài liệu học tập rõ ràng, có kiểm chứng",
+  appSubtitle: "Biến bài học thành tài liệu học tập rõ ràng, trung thành với nội dung gốc",
   themeLight: "Giao diện sáng",
   themeDark: "Giao diện tối",
   toggleTheme: "Đổi giao diện sáng/tối",
@@ -76,11 +166,24 @@ const vi: UiStrings = {
   adaptersError: "Không đọc được danh sách CLI từ API cục bộ.",
   start: "Bắt đầu xử lý",
   runAnother: "Chạy bài khác",
+  openLesson: "Mở bài học",
   cancel: "Hủy",
   cancelling: "Đang hủy…",
   profileLabel: "Hồ sơ môn học",
   profilePending: "Sẽ hiển thị khi bắt đầu",
+  profileName: (profile) => ({ coding: "Lập trình", general: "Tổng quát" })[profile] ?? profile,
+  profileReason: (code) =>
+    ({
+      code_fences: "có khối mã",
+      shell_commands: "có lệnh shell",
+      source_files: "có tệp mã nguồn đi kèm",
+      no_code_signals: "không có mã, lệnh shell hay tệp nguồn",
+      explicit_selection: "được chọn thủ công",
+      recorded_profile: "theo bản ghi lời nhắc gốc",
+      old_run_fallback: "bản chạy cũ không ghi hồ sơ; dùng coding",
+    })[code ?? ""] ?? "không rõ",
   progressTitle: "Tiến trình xử lý",
+  progressIdle: "Tiến trình và kết quả sẽ hiển thị ở đây sau khi bạn bắt đầu.",
   stageLabel: "Giai đoạn",
   elapsedLabel: "Thời gian",
   stepsLabel: "Các bước",
@@ -103,6 +206,13 @@ const vi: UiStrings = {
     stage2: "Đang tạo và kiểm tra nội dung",
     done: "Hoàn tất",
   },
+  runStatus: {
+    queued: "Đang xếp hàng",
+    running: "Đang chạy",
+    succeeded: "Hoàn tất",
+    failed: "Lỗi",
+    cancelled: "Đã hủy",
+  },
   queued: "Đang xếp hàng",
   doneTitle: "Bài học đã sẵn sàng",
   loadingResult: "Đang tải kết quả…",
@@ -118,11 +228,36 @@ const vi: UiStrings = {
   progressAria: "Tiến trình xử lý bài học",
   doneAria: "Kết quả xử lý bài học",
   errorAria: "Lỗi xử lý bài học",
+  warningText: warningFormatter(warningTemplatesVi, (detail) =>
+    detail ? `Cảnh báo khác: ${detail}` : "Cảnh báo khác"),
+  recentRunsTitle: "Các lần chạy gần đây",
+  recentRunsLoading: "Đang tải các lần chạy…",
+  recentRunsEmpty: "Chưa có lần chạy nào.",
+  recentRunsError: "Không đọc được danh sách lần chạy.",
+  recentRunOpen: "Mở bài học",
+  recentRunUnavailable: "Chưa có kết quả hợp lệ",
+  readerBack: "Quay lại màn hình chạy",
+  readerTableOfContents: "Mục lục",
+  readerNoHeadings: "Bài học không có tiêu đề mục.",
+  readerSkipToContent: "Bỏ qua tới nội dung bài học",
+  readerContentAria: "Nội dung bài học",
+  readerLessonLabel: "Bài học",
+  sceneViewerComingNext: "Trình xem cảnh sẽ có ở bước tiếp theo",
+  sceneSteps: (count) => `${count} bước`,
+  sceneUnavailable: "Không thể hiển thị cảnh.",
+  quickSummary: "Tóm tắt nhanh",
+  needsVerification: "Cần kiểm chứng",
+  terminalInputLabel: "Lệnh",
+  terminalOutputLabel: "Kết quả",
+  terminalIllustrativePrefix: "Ví dụ minh họa, chưa chạy ·",
+  noOutput: "(không có đầu ra)",
+  runCommandToSeeOutput: "Chạy lệnh để xem kết quả.",
+  imageUnavailable: "Không thể hiển thị hình minh họa.",
 };
 
 const en: UiStrings = {
   appTitle: "StudyForge",
-  appSubtitle: "Turn lessons into clear, verifiable study material",
+  appSubtitle: "Turn lessons into clear study material faithful to the source",
   themeLight: "Light theme",
   themeDark: "Dark theme",
   toggleTheme: "Toggle light/dark theme",
@@ -144,11 +279,24 @@ const en: UiStrings = {
   adaptersError: "Could not read the CLI list from the local API.",
   start: "Start processing",
   runAnother: "Run another lesson",
+  openLesson: "Open lesson",
   cancel: "Cancel",
   cancelling: "Cancelling…",
   profileLabel: "Subject profile",
   profilePending: "Shown once the run starts",
+  profileName: (profile) => ({ coding: "Coding", general: "General" })[profile] ?? profile,
+  profileReason: (code) =>
+    ({
+      code_fences: "code fences",
+      shell_commands: "shell commands",
+      source_files: "source files beside the lesson",
+      no_code_signals: "no code fences, shell commands or source files",
+      explicit_selection: "selected explicitly",
+      recorded_profile: "recorded in the original prompt",
+      old_run_fallback: "old run had no recorded profile; using coding",
+    })[code ?? ""] ?? "unknown",
   progressTitle: "Processing progress",
+  progressIdle: "Progress and results will appear here after you start.",
   stageLabel: "Stage",
   elapsedLabel: "Elapsed",
   stepsLabel: "Steps",
@@ -171,6 +319,13 @@ const en: UiStrings = {
     stage2: "Generating and validating",
     done: "Complete",
   },
+  runStatus: {
+    queued: "Queued",
+    running: "Running",
+    succeeded: "Succeeded",
+    failed: "Failed",
+    cancelled: "Cancelled",
+  },
   queued: "Queued",
   doneTitle: "Lesson ready",
   loadingResult: "Loading result…",
@@ -186,6 +341,31 @@ const en: UiStrings = {
   progressAria: "Lesson processing progress",
   doneAria: "Lesson processing result",
   errorAria: "Lesson processing error",
+  warningText: warningFormatter(warningTemplatesEn, (detail) =>
+    detail ? `Other warning: ${detail}` : "Other warning"),
+  recentRunsTitle: "Recent runs",
+  recentRunsLoading: "Loading runs…",
+  recentRunsEmpty: "No runs yet.",
+  recentRunsError: "Could not load runs.",
+  recentRunOpen: "Open lesson",
+  recentRunUnavailable: "No validated result yet",
+  readerBack: "Back to run screen",
+  readerTableOfContents: "Table of contents",
+  readerNoHeadings: "This lesson has no section headings.",
+  readerSkipToContent: "Skip to lesson content",
+  readerContentAria: "Lesson content",
+  readerLessonLabel: "Lesson",
+  sceneViewerComingNext: "Scene viewer coming next",
+  sceneSteps: (count) => `${count} ${count === 1 ? "step" : "steps"}`,
+  sceneUnavailable: "Scene unavailable.",
+  quickSummary: "Quick summary",
+  needsVerification: "Needs verification",
+  terminalInputLabel: "Command",
+  terminalOutputLabel: "Output",
+  terminalIllustrativePrefix: "Illustrative output, not executed ·",
+  noOutput: "(no output)",
+  runCommandToSeeOutput: "Run the command to see its output.",
+  imageUnavailable: "Illustration unavailable.",
 };
 
 export const strings: Record<UiLocale, UiStrings> = { vi, en };

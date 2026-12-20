@@ -1,4 +1,4 @@
-// Capture each run-screen state in both themes for review.
+// Capture run-screen states and reader lessons in both themes for review.
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { mkdir } from "node:fs/promises";
@@ -9,7 +9,8 @@ import { startFakeApi } from "../tests/support/fake-api.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uiRoot = path.resolve(here, "..");
 const repoRoot = path.resolve(uiRoot, "..");
-const outputDir = path.join(repoRoot, "docs", "screenshots", "run-screen");
+const runScreenDir = path.join(repoRoot, "docs", "screenshots", "run-screen");
+const readerDir = path.join(repoRoot, "docs", "screenshots", "reader");
 const appUrl = "http://127.0.0.1:5173";
 
 async function configure(page, api, locale = "vi-VN") {
@@ -31,7 +32,7 @@ async function chooseLesson(page, lessonPath) {
   await page.getByTestId("selected-lesson").waitFor();
 }
 
-async function capture(browser, name, theme, api, emptyApi) {
+async function captureRunState(browser, name, theme, api, emptyApi) {
   const context = await browser.newContext({
     viewport: { width: 1180, height: 820 },
     locale: "vi-VN",
@@ -40,6 +41,7 @@ async function capture(browser, name, theme, api, emptyApi) {
   });
   const page = await context.newPage();
   try {
+    api.runs.clear();
     if (name === "no-adapters") {
       await configure(page, emptyApi);
       await page.getByTestId("no-adapters").waitFor();
@@ -50,7 +52,7 @@ async function capture(browser, name, theme, api, emptyApi) {
         await chooseLesson(page, "/tmp/lesson.md");
         await page.getByTestId("start-run").click();
         await page.getByTestId("progress-card").waitFor();
-        await page.getByTestId("profile-badge").filter({ hasText: "coding" }).waitFor();
+        await page.getByTestId("profile-badge").filter({ hasText: "Lập trình" }).waitFor();
         if (name === "running") {
           await page.locator('[data-testid="step-generate"][data-status="running"]').waitFor();
         } else {
@@ -76,8 +78,41 @@ async function capture(browser, name, theme, api, emptyApi) {
       }
     }
     await page.waitForTimeout(120);
+    await page.screenshot({ path: path.join(runScreenDir, `${theme}-${name}.png`), fullPage: true });
+  } finally {
+    await context.close();
+  }
+}
+
+async function captureReader(browser, lessonName, theme, api) {
+  const context = await browser.newContext({
+    viewport: { width: 1180, height: 820 },
+    locale: "vi-VN",
+    colorScheme: theme,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  try {
+    api.runs.clear();
+    await configure(page, api);
+    await page.getByTestId("cli-select").waitFor();
+    await chooseLesson(page, `/tmp/${lessonName}`);
+    await page.getByTestId("start-run").click();
+    await page.getByTestId("done-card").waitFor();
+    await page.getByTestId("open-lesson").waitFor();
+    await page.getByTestId("open-lesson").click();
+    await page.getByTestId("reader-content").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    if (lessonName === "vi-gpio.md") {
+      await page.waitForFunction(() => {
+        const image = document.querySelector('[data-testid="embedded-diagram"]');
+        return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
+      });
+    }
+    await page.waitForTimeout(160);
+    const stem = lessonName.replace(/\.md$/, "");
     await page.screenshot({
-      path: path.join(outputDir, `${theme}-${name}.png`),
+      path: path.join(readerDir, `${theme}-${stem}.png`),
       fullPage: true,
     });
   } finally {
@@ -95,11 +130,16 @@ const api = await startFakeApi();
 const emptyApi = await startFakeApi({ adapters: [] });
 const browser = await chromium.launch();
 try {
-  await mkdir(outputDir, { recursive: true });
+  await mkdir(runScreenDir, { recursive: true });
+  await mkdir(readerDir, { recursive: true });
   for (const theme of ["light", "dark"]) {
     for (const state of ["idle", "no-adapters", "running", "done", "error", "cancelled"]) {
-      await capture(browser, state, theme, api, emptyApi);
-      console.log(`Captured ${theme}-${state}.png`);
+      await captureRunState(browser, state, theme, api, emptyApi);
+      console.log(`Captured run-screen ${theme}-${state}.png`);
+    }
+    for (const lesson of ["vi-gpio.md", "04-maths-formulas.md", "06-long-lab.md"]) {
+      await captureReader(browser, lesson, theme, api);
+      console.log(`Captured reader ${theme}-${lesson.replace(/\.md$/, "")}.png`);
     }
   }
 } finally {

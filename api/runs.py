@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 from api import contracts as api_contracts
-from pipeline import cancellation
+from pipeline import cancellation, notices
 from pipeline import run as pipeline_run
 from pipeline.stages import redact
 
@@ -19,8 +19,9 @@ TERMINAL_KINDS = frozenset({"done", "error", "cancelled"})
 STEP_FIELDS = (
     "step", "status", "started_at", "ended_at", "duration_s", "title",
     "heading_count", "image_count", "code_file_count", "prompt_version",
-    "chars", "layers", "profile", "profile_reason", "phase", "request_sent", "tokens", "tokens_reported",
-    "block_count", "warnings", "summaries_kept", "summaries_dropped",
+    "chars", "layers", "profile", "profile_reason", "profile_reason_code",
+    "phase", "request_sent", "tokens", "tokens_reported",
+    "block_count", "warnings", "warning_entries", "summaries_kept", "summaries_dropped",
     "output_states", "message", "attempt",
 )
 TOKEN_KEYS = ("input", "output", "reasoning", "cache_read", "cache_write")
@@ -31,6 +32,10 @@ class RunNotFound(KeyError):
 
 
 class RunNotReady(RuntimeError):
+    pass
+
+
+class RunAssetNotFound(RuntimeError):
     pass
 
 
@@ -47,6 +52,7 @@ class _Run:
         self.ended_at = None
         self.error = None
         self.warnings = []
+        self.warning_entries = []
         self.result_available = False
         self.blocks_path = None
         self.cancel_event = threading.Event()
@@ -79,6 +85,7 @@ class RunManager:
             "ended_at": run.ended_at,
             "error": run.error,
             "warnings": list(run.warnings),
+            "warning_entries": [dict(entry) for entry in run.warning_entries],
             "result_available": run.result_available,
         }
 
@@ -161,8 +168,42 @@ class RunManager:
             if not path.is_file() or not path.is_relative_to(self.output_root):
                 raise RunNotReady(run_id)
             warnings = list(run.warnings)
+            entries = [dict(entry) for entry in run.warning_entries]
         document = json.loads(path.read_text(encoding="utf-8"))
-        return {"schema_version": 1, "run_id": run_id, "blocks": document, "warnings": warnings}
+        return {"schema_version": 1, "run_id": run_id, "blocks": document,
+                "warnings": warnings, "warning_entries": entries}
+
+    def asset(self, run_id, asset_path):
+        with self._lock:
+            run = self._require(run_id)
+            if run.status != "succeeded" or not run.result_available or run.blocks_path is None:
+                raise RunNotReady(run_id)
+            run_dir = Path(run.blocks_path).resolve().parent
+        root = (run_dir / "assets").resolve()
+        if not isinstance(asset_path, str) or not asset_path or "\x00" in asset_path or "\\" in asset_path:
+            raise RunAssetNotFound(run_id)
+        relative = Path(asset_path)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise RunAssetNotFound(run_id)
+        try:
+            candidate = (root / relative).resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise RunAssetNotFound(run_id) from None
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            raise RunAssetNotFound(run_id)
+        content_type = {
+            ".svg": "image/svg+xml",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+        }.get(candidate.suffix.lower())
+        if content_type is None or candidate.stat().st_size > 50_000_000:
+            raise RunAssetNotFound(run_id)
+        try:
+            data = candidate.read_bytes()
+        except OSError:
+            raise RunAssetNotFound(run_id) from None
+        return data, content_type
 
     def wait_events(self, run_id, after_seq, timeout=0.5):
         with self._condition:
@@ -222,6 +263,17 @@ class RunManager:
         text = re.sub(r'(?<![A-Za-z0-9_])[A-Za-z]:\\[^\n"\'<>()\[\]{}]+', "[path]", text)
         return text
 
+    def _sanitize_entries(self, run, entries, event=None):
+        cleaned = []
+        for item in entries or []:
+            if not isinstance(item, dict) or not isinstance(item.get("code"), str):
+                continue
+            entry = {"code": item["code"]}
+            if isinstance(item.get("detail"), str):
+                entry["detail"] = self._sanitize(run, item["detail"], event)
+            cleaned.append(entry)
+        return cleaned
+
     def _step_payload(self, run, event):
         payload = {}
         for key in STEP_FIELDS:
@@ -230,6 +282,8 @@ class RunManager:
             value = event[key]
             if key == "warnings":
                 payload[key] = [self._sanitize(run, item, event) for item in value]
+            elif key == "warning_entries":
+                payload[key] = self._sanitize_entries(run, value, event)
             elif key == "message":
                 payload[key] = self._sanitize(run, value, event)
             elif key == "tokens":
@@ -251,11 +305,16 @@ class RunManager:
             if kind == "done":
                 summary = event.get("summary") if isinstance(event.get("summary"), dict) else {}
                 warnings = [self._sanitize(run, item, event) for item in summary.get("warnings", [])]
+                entries = summary.get("warning_entries")
+                if not isinstance(entries, list):
+                    entries = notices.warning_entries(summary.get("warnings", []))
+                entries = self._sanitize_entries(run, entries, event)
                 bits = event.get("blocks_path")
                 with self._condition:
                     if run.terminal:
                         return
                     run.warnings = warnings
+                    run.warning_entries = entries
                     if bits is not None:
                         run.blocks_path = Path(bits)
                     self._finish(run, "succeeded", "done")
@@ -263,6 +322,10 @@ class RunManager:
             if kind == "error":
                 summary = event.get("summary") if isinstance(event.get("summary"), dict) else {}
                 warnings = [self._sanitize(run, item, event) for item in summary.get("warnings", [])]
+                entries = summary.get("warning_entries")
+                if not isinstance(entries, list):
+                    entries = notices.warning_entries(summary.get("warnings", []))
+                entries = self._sanitize_entries(run, entries, event)
                 message = self._sanitize(run, event.get("message") or summary.get("error") or "Run failed", event)
                 errors = event.get("validation_errors") or summary.get("validation_errors") or []
                 errors = [self._sanitize(run, item, event) for item in errors]
@@ -271,6 +334,7 @@ class RunManager:
                     if run.terminal:
                         return
                     run.warnings = warnings
+                    run.warning_entries = entries
                     if cancelled:
                         self._finish(run, "cancelled", "cancelled", message=message or "Run cancelled")
                     else:
@@ -289,7 +353,12 @@ class RunManager:
                 elif kind == "step":
                     self._emit(run, "step", **self._step_payload(run, event))
                 elif kind == "warning":
-                    self._emit(run, "warning", message=self._sanitize(run, event.get("message") or "", event))
+                    message = event.get("message") or ""
+                    entries = event.get("warning_entries")
+                    if not isinstance(entries, list) or not entries:
+                        entries = notices.warning_entries([message])
+                    self._emit(run, "warning", message=self._sanitize(run, message, event),
+                               warning_entries=self._sanitize_entries(run, entries, event))
 
         try:
             with contextlib.redirect_stdout(io.StringIO()):

@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from backends import get_adapter, opencode as backend
 from backends.base import CONTEXT_FLOOR as DEFAULT_CONTEXT_FLOOR
-from pipeline import schema, contracts, visuals, scenes
+from pipeline import schema, contracts, visuals, scenes, notices
 from pipeline.headings import source_outline
 
 ROOT_DOCS = None  # set by run.py
@@ -59,6 +59,10 @@ def select_profile(lesson) -> str:
 def profile_reason(lesson, profile=None) -> str:
     name, reason = _profile_choice(lesson)
     return reason if profile in (None, name) else f"selected profile {profile}"
+
+
+def profile_reason_code(lesson, profile=None) -> str:
+    return notices.profile_reason_code(profile_reason(lesson, profile))
 
 
 def _profile_path(name, suffix):
@@ -378,13 +382,15 @@ def stage2_and_gate(master, md_text, manifest, lesson_dir, source_texts, cfg, s1
             state["document"] = document
         if not errs:
             if on_step is not None:
-                on_step.finish("validate", warnings=list(warnings), **{
+                on_step.finish("validate", warnings=list(warnings),
+                               warning_entries=notices.warning_entries(warnings), **{
                     key: value for key, value in validate_facts.items() if key != "warnings"})
             log(f"Review gate passed after {attempt} fix round(s)")
             return blocks, attempt, r
         if on_step is not None:
             first = redact(str(errs[0])).splitlines()[0][:200] if errs else "validation failed"
-            on_step.finish("validate", status="failed", message=first, **validate_facts)
+            on_step.finish("validate", status="failed", message=first,
+                           warning_entries=notices.warning_entries(warnings), **validate_facts)
         log(f"Review gate errors (attempt {attempt}): {errs}")
         (out_dir / "last_errors.txt").write_text(redact("\n".join(errs)), encoding="utf-8")
         if attempt and errs == last_errs:

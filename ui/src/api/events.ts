@@ -1,4 +1,4 @@
-import type { ApiEvent, ApiRunResult } from "../generated/contracts";
+import type { ApiEvent, ApiRunResult, ApiWarningEntry } from "../generated/contracts";
 
 export type StepName = "read" | "prompt" | "generate" | "validate";
 export type StepStatus = "pending" | "running" | "done" | "failed" | "cancelled";
@@ -20,8 +20,8 @@ export interface RunProgress {
   currentStep: StepName | null;
   steps: Record<StepName, StepState>;
   profile: string | null;
-  profileReason: string | null;
-  warnings: string[];
+  profileReasonCode: string | null;
+  warnings: ApiWarningEntry[];
   validationErrors: string[];
   errorMessage: string | null;
   errorCause: string | null;
@@ -52,7 +52,7 @@ export function initialProgress(): RunProgress {
     currentStep: null,
     steps: emptySteps(),
     profile: null,
-    profileReason: null,
+    profileReasonCode: null,
     warnings: [],
     validationErrors: [],
     errorMessage: null,
@@ -83,11 +83,24 @@ export function firstCause(event: ApiEvent): string {
   return firstNonEmptyLine(event.message) || "Run failed";
 }
 
-function mergeWarnings(existing: string[], incoming: string[] | undefined): string[] {
-  if (!incoming?.length) return existing;
+function mergeWarningEntries(
+  existing: ApiWarningEntry[],
+  entries: ApiWarningEntry[] | undefined,
+  messages: string[] | undefined,
+): ApiWarningEntry[] {
+  const incoming: ApiWarningEntry[] = Array.isArray(entries) && entries.length > 0
+    ? entries.filter((entry) => entry && typeof entry.code === "string")
+    : (messages ?? [])
+        .filter((message): message is string => typeof message === "string" && message.length > 0)
+        .map((message) => ({ code: "unclassified", detail: message }));
+  if (incoming.length === 0) return existing;
   const merged = [...existing];
-  for (const item of incoming) {
-    if (typeof item === "string" && item && !merged.includes(item)) merged.push(item);
+  const seen = new Set(merged.map((entry) => `${entry.code}\u0000${entry.detail ?? ""}`));
+  for (const entry of incoming) {
+    const key = `${entry.code}\u0000${entry.detail ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(entry.detail !== undefined ? { code: entry.code, detail: entry.detail } : { code: entry.code });
   }
   return merged;
 }
@@ -122,18 +135,25 @@ export function reduceRunEvent(
       };
       if (typeof event.profile === "string" && event.profile) {
         next.profile = event.profile;
-        next.profileReason = typeof event.profile_reason === "string" ? event.profile_reason : null;
+        next.profileReasonCode =
+          typeof event.profile_reason_code === "string" && event.profile_reason_code
+            ? event.profile_reason_code
+            : null;
       }
       if (typeof event.block_count === "number") next.blockCount = event.block_count;
-      if (Array.isArray(event.warnings)) {
-        next.warnings = mergeWarnings(next.warnings, event.warnings);
+      if (Array.isArray(event.warnings) || Array.isArray(event.warning_entries)) {
+        next.warnings = mergeWarningEntries(next.warnings, event.warning_entries, event.warnings);
       }
       return next;
     }
     case "warning":
       return {
         ...state,
-        warnings: mergeWarnings(state.warnings, event.message ? [event.message] : []),
+        warnings: mergeWarningEntries(
+          state.warnings,
+          event.warning_entries,
+          event.message ? [event.message] : [],
+        ),
       };
     case "error":
       return {
@@ -174,7 +194,7 @@ export function applyResult(state: RunProgress, result: ApiRunResult): RunProgre
     ...state,
     blockCount: result.blocks.blocks.length,
     sceneCount: scenes.filter((scene) => scene.kind === "scene").length,
-    warnings: mergeWarnings(state.warnings, result.warnings),
+    warnings: mergeWarningEntries(state.warnings, result.warning_entries, result.warnings),
   };
 }
 

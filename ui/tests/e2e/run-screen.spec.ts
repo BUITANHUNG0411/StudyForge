@@ -27,20 +27,27 @@ test("runs a lesson, shows live progress and done counts with profile", async ({
   const api = await startFakeApi();
   try {
     await configurePage(page, api);
+    await expect(page.getByTestId("progress-idle")).toHaveText(
+      "Progress and results will appear here after you start.",
+    );
+    await expect(page.getByTestId("progress-idle")).not.toContainText("Lesson file path");
+    await expect(page.locator("header")).toContainText("faithful to the source");
+    await expect(page.locator("header")).not.toContainText("verifiable");
     await expect(page.getByTestId("cli-select")).toContainText("opencode");
     await chooseTypedLesson(page, "/tmp/lesson.md");
     await page.getByTestId("start-run").click();
     await expect(page.getByTestId("progress-card")).toBeVisible();
-    await expect(page.getByTestId("profile-badge")).toContainText("coding");
+    await expect(page.getByTestId("profile-badge")).toContainText("Coding");
     await expect(page.getByTestId("profile-badge")).toContainText("code fences");
+    await expect(page.getByTestId("profile-badge")).not.toContainText("coding ·");
     await expect(page.getByTestId("elapsed")).toContainText("Elapsed");
     await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
     const document = recordedDocument();
     await expect(page.getByTestId("done-summary")).toHaveText(
       `${document.blocks.length} blocks · 1 scene`,
     );
-    await expect(page.getByTestId("profile-badge")).toContainText("coding");
-    await expect(page.getByText("missing or unusable asset")).toBeVisible();
+    await expect(page.getByTestId("profile-badge")).toContainText("Coding");
+    await expect(page.getByText("Missing or unusable asset: assets/board-photo.png")).toBeVisible();
     expect(api.requests.some((entry: { body: { path?: string } }) => entry.body?.path === "/tmp/lesson.md")).toBe(true);
   } finally {
     await api.close();

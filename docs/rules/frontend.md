@@ -16,6 +16,21 @@ Rules for the React viewer in `ui/` and its Tauri shell. Target platform: Linux 
 - Scene components live in one folder: one shape per core entity kind and one drawing style per core relation kind, with profile kinds inheriting their core parent. Layout and routing are pure functions with unit tests.
 - UI strings live in one strings file. The AI markers are exactly `AI-generated, unverified` (English) and `Do AI tạo, chưa kiểm chứng` (Vietnamese), chosen by lesson language.
 
+## Reader
+
+The reader screen displays the validated `blocks.json` document (from a just-finished run or a past successful run); it reads only the block list and run assets from the API.
+
+- Heading blocks render at their source Markdown level (`h1`–`h6`, with missing levels defaulting visibly). Build the table of contents from heading blocks, indent by level, and highlight the section currently in view while scrolling; heading anchors support in-lesson links.
+- `theory` and `note` blocks render only the safe inline Markdown subset in `docs/schema.md` (`code`, bold/italic, `[label](url)` links, one-item-per-line lists) as escaped React text nodes, never HTML or `dangerouslySetInnerHTML`. Summary notes (`role: "summary"`) use a visually distinct card; safe Markdown with hostile input must render as inert text.
+- `code` blocks show the language label and bundled local syntax highlighting; no remote assets, CDN scripts or model text as markup.
+- `terminal` blocks show the source command (`input`) separately from its output. `input` is never badged as AI; `output_state: "known_empty"` renders as “no output”, `unknown` or a missing state renders a neutral localized “run the command to see its output” line, and a non-source output carries the AI marker on its output label only.
+- `table` blocks render responsive headers and rows; cell text goes through the safe inline Markdown renderer.
+- `diagram` blocks render `kind: "embedded"` images via authenticated run-asset fetches and `kind: "reference"` as a captioned placeholder; a failed image load degrades to the placeholder caption, never a broken SVG or markup.
+- Every non-source block shows the exact localized AI marker (`AI-generated, unverified` or `Do AI tạo, chưa kiểm chứng`) chosen by lesson language, not UI language. Source blocks never show it. A test must fail if a non-source block renders without its marker.
+- Scene placeholders appear after their referenced block position with the scene caption, step count, one localized AI marker and the “scene viewer coming next” note until the scene renderer lands; rejected scene placeholders show their caption and marker.
+- Links follow `security.md`: `http(s)` targets open in the system browser through the shell/platform module, `#...` anchors matching a source heading scroll to that heading, and every other target renders as plain text with its target visible.
+- Long block lists virtualize offscreen blocks (with intrinsic size hints) while keeping the table of contents, heading anchors and active-heading tracking usable; images load lazily. Keyboard users can reach the skip link, table of contents, links and back button with visible focus.
+
 ## Scene visual language
 
 Carry-over rules from the WebKitGTK spike (`spikes/webkitgtk/REPORT.md`; product code is rewritten under these rules, never imported from `spikes/`):

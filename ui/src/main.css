@@ -92,6 +92,58 @@ select {
   animation: sf-spin 0.9s linear infinite;
 }
 
+.reader-block {
+  margin: 1.15rem 0;
+  scroll-margin-top: 1rem;
+}
+
+.reader-long .reader-block {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+.reader-heading {
+  scroll-margin-top: 1rem;
+}
+
+.reader-block:focus,
+.reader-heading:focus {
+  outline: none;
+}
+
+.reader-markdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  line-height: 1.65;
+}
+
+.reader-paragraph {
+  margin: 0;
+}
+
+.reader-list {
+  margin: 0.15rem 0;
+  padding-left: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.reader-inline-code {
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-sm);
+  background: var(--sf-surface-muted);
+  padding: 0.08rem 0.32rem;
+  font-family: var(--sf-font-mono);
+  font-size: 0.88em;
+}
+
+.reader-long .reader-scene-placeholder {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -2,15 +2,16 @@
 
 StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown, kèm mã nguồn và ảnh SVG/PNG/JPEG nếu có) thành tài liệu học tập rõ ràng, giữ nguyên nội dung quan trọng và phân biệt phần do AI tạo.
 
-Ứng dụng mới nằm trong `ui/` (React + TypeScript + Tailwind + shadcn/ui + Motion chạy trong vỏ Tauri v2) và dùng bộ máy Python trong kho mã này. Màn hình chạy xử lý hiện có thể:
+Ứng dụng mới nằm trong `ui/` (React + TypeScript + Tailwind + shadcn/ui + Motion chạy trong vỏ Tauri v2) và dùng bộ máy Python trong kho mã này. Ứng dụng hiện có thể:
 
 - Chọn hoặc kéo thả một tệp Markdown.
 - Chọn CLI AI đã cài đặt, đăng nhập trên máy bạn và chọn mô hình của CLI đó.
-- Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian), hủy giữa chừng và xem lỗi đầu tiên rõ ràng.
-- Xem trạng thái hoàn tất với số khối và số cảnh đã tạo.
+- Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian), hủy giữa chừng và xem lỗi đầu tiên rõ ràng; cảnh báo và lý do chọn hồ sơ môn học hiển thị bằng ngôn ngữ giao diện.
+- Xem trạng thái hoàn tất với số khối và số cảnh đã tạo, mở bài học vừa xong hoặc mở lại một lần chạy trước trong phiên làm việc đã có kết quả hợp lệ.
+- Đọc bài học với mục lục theo tiêu đề và làm nổi mục đang xem, hiển thị đủ loại khối (lý thuyết, ghi chú/tóm tắt, mã có tô sáng cú pháp cục bộ, terminal, bảng, hình minh họa nhúng), chú thích cảnh minh họa, liên kết an toàn và đánh dấu nội dung do AI tạo theo ngôn ngữ của bài học. Trình xem cảnh isometric là bước tiếp theo.
 - Dùng giao diện sáng/tối; ngôn ngữ giao diện theo hệ thống (tiếng Việt mặc định); font Noto Sans được đóng gói để hiển thị tiếng Việt đúng.
 
-Ảnh chụp từng trạng thái màn hình chạy (sáng và tối) nằm trong `docs/screenshots/run-screen/`. Màn hình đọc bài học và trình xem cảnh isometric là bước tiếp theo; ứng dụng chưa có bản đóng gói cài đặt.
+Ảnh chụp màn hình chạy (sáng và tối) nằm trong `docs/screenshots/run-screen/`; ảnh chụp màn hình đọc cho ba bài mẫu (sáng và tối) nằm trong `docs/screenshots/reader/`. Ứng dụng chưa có bản đóng gói cài đặt.
 
 Chạy thử từ mã nguồn (cần Python 3.11+, `.venv` của kho mã, Node 22/npm, Rust/Tauri và WebKitGTK — xem `docs/DEVELOPMENT.md`):
 

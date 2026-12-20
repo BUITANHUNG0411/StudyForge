@@ -11,15 +11,16 @@ import threading
 import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import backends
 from api import contracts as api_contracts
-from api.runs import RunManager, RunNotReady, RunNotFound, TERMINAL_KINDS
+from api.runs import RunAssetNotFound, RunManager, RunNotReady, RunNotFound, TERMINAL_KINDS
 
 ROOT = Path(__file__).resolve().parent.parent
 _RUN_PATH = re.compile(r"^/runs/(run-[0-9a-f]{8,32})$")
 _RUN_ACTION = re.compile(r"^/runs/(run-[0-9a-f]{8,32})/(events|cancel|result)$")
+_RUN_ASSET = re.compile(r"^/runs/(run-[0-9a-f]{8,32})/assets/(.+)$")
 
 
 def running_from_source():
@@ -214,6 +215,19 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_error(self, status, code, message):
         self._send_json(status, {"schema_version": 1, "error": {"code": code, "message": message}}, "error")
 
+    def _send_bytes(self, data, content_type):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+        self._add_cors()
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+        self.wfile.flush()
+
     def _bearer_matches(self, expected):
         header = self.headers.get("Authorization", "")
         scheme, _, value = header.partition(" ")
@@ -328,6 +342,15 @@ class _Handler(BaseHTTPRequestHandler):
             if method == "POST" and path == "/runs":
                 result = self.api.start_run(self._read_json())
                 self._send_json(202, result, "run_response")
+                return
+            match = _RUN_ASSET.fullmatch(path)
+            if match and method == "GET":
+                run_id, raw_asset = match.groups()
+                try:
+                    data, content_type = self.api.manager.asset(run_id, unquote(raw_asset))
+                except RunAssetNotFound:
+                    raise ApiError(404, "not_found", "run asset not found") from None
+                self._send_bytes(data, content_type)
                 return
             match = _RUN_PATH.fullmatch(path)
             if match and method == "GET":

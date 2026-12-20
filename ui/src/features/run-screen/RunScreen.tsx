@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   AlertCircle,
+  BookOpen,
   CheckCircle2,
   CircleEllipsis,
   FolderOpen,
@@ -12,7 +13,8 @@ import {
   Terminal,
   XCircle,
 } from "lucide-react";
-import type { ApiAdapter, ApiRunResult } from "../../generated/contracts";
+import type { ApiAdapter, ApiRun, ApiRunResult } from "../../generated/contracts";
+import type { ReaderData } from "../../reader/model";
 import {
   applyResult,
   elapsedSeconds,
@@ -22,7 +24,7 @@ import {
   type RunProgress,
   type StepName,
 } from "../../api/events";
-import { cancelRun, fetchAdapters, fetchResult, startRun, streamRunEvents } from "../../api/client";
+import { cancelRun, fetchAdapters, fetchResult, fetchRuns, startRun, streamRunEvents } from "../../api/client";
 import {
   currentLocale,
   initialLesson,
@@ -70,7 +72,7 @@ function StepIcon({ status }: { status: string }) {
   return <CircleEllipsis className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
 }
 
-export function RunScreen() {
+export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) => void }) {
   const locale = useMemo(() => currentLocale(), []);
   const text = strings[locale];
   const typedPathAvailable = useMemo(() => supportsTypedPath(), []);
@@ -87,6 +89,8 @@ export function RunScreen() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [pastRuns, setPastRuns] = useState<ApiRun[]>([]);
+  const [pastRunsStatus, setPastRunsStatus] = useState<"loading" | "ready" | "error">("loading");
   const streamAbort = useRef<AbortController | null>(null);
 
   const detected = useMemo(() => availableAdapters(adapters), [adapters]);
@@ -120,6 +124,31 @@ export function RunScreen() {
     void loadAdapters(controller.signal);
     return () => controller.abort();
   }, [loadAdapters]);
+
+  const loadPastRuns = useCallback(async (signal?: AbortSignal) => {
+    setPastRunsStatus("loading");
+    try {
+      const rows = await fetchRuns(signal);
+      if (signal?.aborted) return;
+      setPastRuns(rows);
+      setPastRunsStatus("ready");
+    } catch {
+      if (signal?.aborted) return;
+      setPastRunsStatus("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadPastRuns(controller.signal);
+    return () => controller.abort();
+  }, [loadPastRuns]);
+
+  useEffect(() => {
+    if (["done", "error", "cancelled"].includes(progress.phase)) {
+      void loadPastRuns();
+    }
+  }, [progress.phase, progress.runId, loadPastRuns]);
 
   useEffect(() => {
     let disposed = false;
@@ -275,6 +304,17 @@ export function RunScreen() {
     }
   };
 
+  const openPastRun = async (run: ApiRun) => {
+    if (!onOpenResult) return;
+    setActionError(null);
+    try {
+      const loaded = await fetchResult(run.run_id);
+      onOpenResult({ runId: run.run_id, lesson: run.lesson, result: loaded });
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  };
+
   const requestCancel = async () => {
     if (!progress.runId || progress.phase !== "running") return;
     setCancelling(true);
@@ -289,7 +329,10 @@ export function RunScreen() {
   };
 
   const canStart = Boolean(lessonPath && selectedAdapter && model) && !running && !resultLoading;
-  const profileText = progress.profile ?? text.profilePending;
+  const profileText = progress.profile ? text.profileName(progress.profile) : text.profilePending;
+  const profileReasonText = progress.profile && progress.profileReasonCode
+    ? text.profileReason(progress.profileReasonCode)
+    : null;
   const profileBadge = (
     <div className="flex flex-wrap items-center gap-2" data-testid="profile-badge">
       <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -297,10 +340,18 @@ export function RunScreen() {
       </span>
       <Badge variant={progress.profile ? "primary" : "default"}>
         {profileText}
-        {progress.profileReason ? ` · ${progress.profileReason}` : ""}
+        {profileReasonText ? ` · ${profileReasonText}` : ""}
       </Badge>
     </div>
   );
+  const warningList = (
+    <ul className="mt-1 list-disc space-y-1 pl-5">
+      {progress.warnings.map((warning, index) => (
+        <li key={`${warning.code}-${warning.detail ?? index}`}>{text.warningText(warning)}</li>
+      ))}
+    </ul>
+  );
+  const recentRuns = [...pastRuns].reverse();
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-4.5rem)] w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:py-8">
@@ -496,9 +547,7 @@ export function RunScreen() {
             <Card>
               <CardHeader>
                 <CardTitle>{text.progressTitle}</CardTitle>
-                <CardDescription>
-                  {isTauri() ? text.lessonDropHint : text.lessonPathLabel}
-                </CardDescription>
+                <CardDescription data-testid="progress-idle">{text.progressIdle}</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -564,11 +613,7 @@ export function RunScreen() {
                       <p className="font-semibold">
                         {text.doneWarnings}: {progress.warnings.length}
                       </p>
-                      <ul className="mt-1 list-disc space-y-1 pl-5">
-                        {progress.warnings.map((warning) => (
-                          <li key={warning}>{warning}</li>
-                        ))}
-                      </ul>
+                      {warningList}
                     </div>
                   )}
                 </CardContent>
@@ -613,14 +658,26 @@ export function RunScreen() {
                       <p className="font-semibold">
                         {text.doneWarnings}: {progress.warnings.length}
                       </p>
-                      <ul className="mt-1 list-disc space-y-1 pl-5">
-                        {progress.warnings.map((warning) => (
-                          <li key={warning}>{warning}</li>
-                        ))}
-                      </ul>
+                      {warningList}
                     </div>
                   )}
-                  <div>
+                  <div className="flex flex-wrap gap-3">
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        if (!result || !progress.runId || !onOpenResult) return;
+                        onOpenResult({
+                          runId: progress.runId,
+                          lesson: basename(lessonPath ?? "lesson.md"),
+                          result,
+                        });
+                      }}
+                      disabled={!result || !progress.runId || !onOpenResult}
+                      data-testid="open-lesson"
+                    >
+                      <BookOpen className="h-4 w-4" aria-hidden="true" />
+                      {text.openLesson}
+                    </Button>
                     <Button
                       type="button"
                       variant="secondary"
@@ -696,6 +753,57 @@ export function RunScreen() {
           )}
         </div>
       </div>
+
+      <Card data-testid="recent-runs">
+        <CardHeader>
+          <CardTitle>{text.recentRunsTitle}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {pastRunsStatus === "loading" && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <Loader2 className="sf-spinner h-4 w-4" aria-hidden="true" />
+              {text.recentRunsLoading}
+            </p>
+          )}
+          {pastRunsStatus === "error" && (
+            <p className="text-sm text-danger" role="alert">{text.recentRunsError}</p>
+          )}
+          {pastRunsStatus === "ready" && recentRuns.length === 0 && (
+            <p className="text-sm text-muted-foreground">{text.recentRunsEmpty}</p>
+          )}
+          {pastRunsStatus === "ready" && recentRuns.length > 0 && (
+            <ul className="flex flex-col divide-y divide-border">
+              {recentRuns.map((run) => (
+                <li
+                  key={run.run_id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                  data-testid={`recent-run-${run.run_id}`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-sm font-semibold">{run.lesson}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {text.runStatus[run.status] ?? run.status} · {run.run_id}
+                    </p>
+                  </div>
+                  {run.status === "succeeded" && run.result_available && onOpenResult ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void openPastRun(run)}
+                      data-testid={`open-past-run-${run.run_id}`}
+                    >
+                      {text.recentRunOpen}
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{text.recentRunUnavailable}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <footer className="mt-auto border-t border-border pt-3 text-xs text-muted-foreground">
         {text.footerNote}

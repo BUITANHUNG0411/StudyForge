@@ -104,6 +104,10 @@
           "type": "array",
           "items": {"type": "string"}
         },
+        "warning_entries": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/warning_entry"}
+        },
         "result_available": {"type": "boolean"}
       },
       "required": [
@@ -142,9 +146,22 @@
         "warnings": {
           "type": "array",
           "items": {"type": "string"}
+        },
+        "warning_entries": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/warning_entry"}
         }
       },
       "required": ["schema_version", "run_id", "blocks", "warnings"],
+      "additionalProperties": false
+    },
+    "warning_entry": {
+      "type": "object",
+      "properties": {
+        "code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "detail": {"type": "string"}
+      },
+      "required": ["code"],
       "additionalProperties": false
     },
     "tokens": {
@@ -197,12 +214,14 @@
         "layers": {"type": "array", "items": {"type": "string"}},
         "profile": {"type": "string"},
         "profile_reason": {"type": "string"},
+        "profile_reason_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
         "phase": {"type": "string"},
         "request_sent": {"type": "boolean"},
         "tokens": {"$ref": "#/$defs/tokens"},
         "tokens_reported": {"type": "boolean"},
         "block_count": {"type": "integer", "minimum": 0},
         "warnings": {"type": "array", "items": {"type": "string"}},
+        "warning_entries": {"type": "array", "items": {"$ref": "#/$defs/warning_entry"}},
         "summaries_kept": {"type": "integer", "minimum": 0},
         "summaries_dropped": {"type": "integer", "minimum": 0},
         "output_states": {"$ref": "#/$defs/output_states"},

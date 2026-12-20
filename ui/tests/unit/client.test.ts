@@ -3,7 +3,9 @@ import {
   ApiRequestError,
   cancelRun,
   fetchAdapters,
+  fetchAsset,
   fetchResult,
+  fetchRuns,
   startRun,
   streamRunEvents,
 } from "../../src/api/client";
@@ -120,6 +122,34 @@ describe("API client", () => {
     expect(vi.mocked(fetch).mock.calls[0][1]?.method).toBe("POST");
     const result = await fetchResult(run.run_id);
     expect(result.warnings).toEqual(["warning"]);
+  });
+
+  it("lists past runs and fetches run assets with auth and encoded path segments", async () => {
+    const runs = [{
+      run_id: "run-0123456789abcdef",
+      lesson: "lesson.md",
+      status: "succeeded",
+      adapter: "opencode",
+      model: "provider/model",
+      created_at: 1,
+      started_at: 2,
+      ended_at: 3,
+      error: null,
+      warnings: [],
+      result_available: true,
+    }];
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ schema_version: 1, runs }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([60, 115, 118, 103, 62]), {
+        status: 200,
+        headers: { "Content-Type": "image/svg+xml" },
+      }));
+    expect(await fetchRuns()).toEqual(runs);
+    const blob = await fetchAsset("run-0123456789abcdef", "assets/led circuit.svg");
+    expect(await blob.text()).toBe("<svg>");
+    const [url, init] = vi.mocked(fetch).mock.calls[1];
+    expect(url).toBe("http://127.0.0.1:9000/runs/run-0123456789abcdef/assets/assets/led%20circuit.svg");
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer secret-token");
   });
 
   it("parses SSE events split across network chunks", async () => {

@@ -253,6 +253,16 @@ class ApiTest(unittest.TestCase):
         self.assert_contract(result, "run_result")
         self.assert_contract(result["blocks"], "blocks.v2.schema.json")
         self.assertEqual(result["warnings"], [])
+        self.assertEqual(result["warning_entries"], [])
+        prompt_event = next(event for event in events if event.get("step") == "prompt" and event.get("status") == "done")
+        self.assertEqual(prompt_event["profile"], "general")
+        self.assertEqual(prompt_event["profile_reason_code"], "no_code_signals")
+        self.assertEqual(run["warning_entries"], [])
+        run_dirs = [path for path in self.outputs.rglob("summary.json")]
+        self.assertEqual(len(run_dirs), 1)
+        summary = json.loads(run_dirs[0].read_text(encoding="utf-8"))
+        self.assertEqual(summary["profile_reason_code"], "no_code_signals")
+        self.assertEqual(summary["warning_entries"], [])
         files = list(self.outputs.rglob("blocks.json"))
         self.assertEqual(len(files), 1)
         self.assertEqual(json.loads(files[0].read_text(encoding="utf-8")), result["blocks"])
@@ -278,6 +288,41 @@ class ApiTest(unittest.TestCase):
         self.assert_contract(result["blocks"], "blocks.v2.schema.json")
         self.assertTrue(result["blocks"]["blocks"])
         self.assertTrue(any("missing or unusable asset" in warning for warning in result["warnings"]))
+        self.assertIn({"code": "missing_asset", "detail": "assets/board-photo.png"},
+                      result["warning_entries"])
+        warning_events = [event for event in events if event["kind"] == "warning"]
+        self.assertTrue(any(event.get("warning_entries") == [
+            {"code": "missing_asset", "detail": "assets/board-photo.png"}] for event in warning_events))
+        read_event = next(event for event in events if event.get("step") == "read" and event.get("status") == "done")
+        self.assertIn({"code": "missing_asset", "detail": "assets/board-photo.png"},
+                      read_event["warning_entries"])
+        validate_event = next(event for event in events if event.get("step") == "validate" and event.get("status") == "done")
+        self.assertTrue(all("code" in entry for entry in validate_event["warning_entries"]))
+        summary = json.loads(next(self.outputs.rglob("summary.json")).read_text(encoding="utf-8"))
+        self.assertIn({"code": "missing_asset", "detail": "assets/board-photo.png"},
+                      summary["warning_entries"])
+        self.assertEqual(summary["profile_reason_code"], "code_fences")
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", f"/runs/{run_id}/assets/assets/led-circuit.svg",
+                     headers={"Authorization": "Bearer test-token"})
+        response = conn.getresponse()
+        asset = response.read()
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.getheader("Content-Type"), "image/svg+xml")
+        self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertIn(b"<svg", asset)
+        conn.close()
+        for bad_path in (f"/runs/{run_id}/assets/../meta.json",
+                         f"/runs/{run_id}/assets/missing.png",
+                         f"/runs/{run_id}/assets/assets%2F..%2Fmeta.json"):
+            with self.subTest(path=bad_path):
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+                conn.request("GET", bad_path, headers={"Authorization": "Bearer test-token"})
+                response = conn.getresponse()
+                data = response.read()
+                conn.close()
+                self.assertEqual(response.status, 404)
+                self.assert_contract(json.loads(data.decode("utf-8")), "error")
         files = list(self.outputs.rglob("blocks.json"))
         self.assertEqual(len(files), 1)
         self.assertEqual(json.loads(files[0].read_text(encoding="utf-8")), result["blocks"])
