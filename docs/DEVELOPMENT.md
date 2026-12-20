@@ -231,7 +231,7 @@ Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20):
 The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
 recorded-response replay, validation, agent instructions, notices, the local
-API and packaged default output/source gate; the full suite contains 187 tests
+API and packaged default output/source gate; the full suite contains 189 tests
 and is hermetic: tests that run the pipeline point OpenCode's models cache at
 `tests/fixtures/opencode_models.json` (or patch the adapter) and the doctor
 test controls executable detection, so no installed CLI or developer cache is
@@ -240,7 +240,7 @@ directories and no `opencode` on `PATH`; reproduce locally with empty temporary
 `HOME`/`XDG_CACHE_HOME`/`XDG_CONFIG_HOME` directories and a `PATH` containing
 only the Python interpreter directory plus `/usr/bin:/bin`.
 They are offline/mocked-provider and never send live AI requests. UI
-verification: 38 Vitest tests (including scene
+verification: 40 Vitest tests (including scene
 layout/routing/projection/clipping on the three recorded scenes, viewer
 state/keyboard stepping, one-marker/no-internal-ID rendering, and inline-code
 line breaking), 12 Playwright Chromium e2e tests against the Vite dev server

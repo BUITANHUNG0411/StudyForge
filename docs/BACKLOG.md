@@ -86,6 +86,8 @@
   v19 is worse on fidelity and expected scenes; the branch is kept for
   reference and not merged. Note that general-profile lessons still receive
   v18 universal rules that mention technical examples (boot/compile/register).
+- **Prompt contract paired kind notation can be misread by the model:** the v18 scene contract lists profile kinds as `file:item|register:data|...`; models sometimes copy the paired string into an entity `kind` (for example `register:data`), so scenes drop with `kind is not available to the selected profile`. Observed under coding in Task 1 c-to-elf and under the embedded profile in Task 3 (startup runs 2/3, c-to-elf all runs, vi-gpio all runs). The embedded vocabulary itself includes those kinds; a fix needs an approved prompt-contract wording change and repeated runs.
+- **Embedded profile content quality needs monitoring:** in Task 3 embedded live runs `c-to-elf` had a 1/3 heading title/level validation error, and near-copy summary trims occurred in 5/6 BAI fixture runs (10 bullets), so scene/summary fidelity on embedded lessons is still noisy and should be watched in future evaluations.
 - **Related shell commands can split into separate terminal blocks:** a single
   source shell fence in `samples/eval/03-git-linux.md` was emitted as separate
   terminal blocks across runs. In prompt-v18 run 2, the same lesson emitted its

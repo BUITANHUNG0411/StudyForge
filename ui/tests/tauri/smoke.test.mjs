@@ -209,7 +209,7 @@ test("Tauri app runs a recorded lesson through the real API and stops its sideca
     assert.ok(done?.done, `done state not reached: ${JSON.stringify(done)}`);
     assert.equal(done?.openDisabled, false, `validated result did not load: ${JSON.stringify(done)}`);
     assert.match(String(done.summary), /\d+/);
-    assert.match(String(done.badge), /coding/i);
+    assert.match(String(done.badge), /embedded/i);
     assert.equal(done.body.includes(apiInfo.token), false, "viewer token leaked after run");
 
     await execute(sessionId, "document.querySelector('[data-testid=\"open-lesson\"]').click(); return true;");
