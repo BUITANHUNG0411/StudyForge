@@ -260,10 +260,13 @@ class RunManager:
         model = summary.get("model") or summary.get("requested_model")
         if not isinstance(model, str) or not model.strip():
             model = "unknown"
+        raw_warnings = summary.get("warnings")
+        if not isinstance(raw_warnings, list):
+            raw_warnings = []
         warnings = [self._sanitize_text(
             item, lesson_path=source_path, lesson=lesson, output_dir=run_dir,
             log_path=run_dir / "logs" / "run.log")
-            for item in summary.get("warnings", []) if isinstance(item, str)]
+            for item in raw_warnings if isinstance(item, str)]
         raw_entries = summary.get("warning_entries")
         if not isinstance(raw_entries, list):
             raw_entries = notices.warning_entries(warnings)
@@ -321,7 +324,10 @@ class RunManager:
                 run_dir = self._safe_run_dir(Path(run_entry.path))
                 if run_dir is None:
                     continue
-                public = self._load_persisted(lesson_entry.name, run_entry.name, run_dir)
+                try:
+                    public = self._load_persisted(lesson_entry.name, run_entry.name, run_dir)
+                except OSError:
+                    public = None
                 if public is not None:
                     entries.append((public, run_dir))
         entries.sort(key=lambda item: (item[0]["created_at"], item[0]["run_id"]))
@@ -431,7 +437,10 @@ class RunManager:
             run_dir / "blocks.json", max_bytes=_MAX_BLOCKS_BYTES, parent=run_dir)
         if blocks_path is None:
             raise RunNotReady(run_id)
-        document = json.loads(blocks_path.read_text(encoding="utf-8"))
+        try:
+            document = json.loads(blocks_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            raise RunNotReady(run_id) from None
         return {"schema_version": 1, "run_id": run_id, "blocks": document,
                 "warnings": list(public["warnings"]),
                 "warning_entries": [dict(entry) for entry in public["warning_entries"]]}
