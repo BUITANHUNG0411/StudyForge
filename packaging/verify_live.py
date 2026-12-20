@@ -8,10 +8,12 @@ dry run with a fake recorded CLI. Screenshots go to docs/screenshots/live/.
 import argparse
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
 import time
+import tomllib
 import traceback
 from pathlib import Path
 
@@ -27,6 +29,15 @@ LESSONS = [
     ("vi-gpio", REPO_ROOT / "samples" / "vi-gpio" / "lesson.md"),
 ]
 CONFIGURED_MODEL = "opencode-go/deepseek-v4.1-flash"
+
+
+def generation_wait_timeout():
+    """Wait slightly longer than the configured maximum generation timeout."""
+    try:
+        cfg = tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))
+        return float(cfg["flow"]["stage2_max_timeout_s"]) + 120
+    except (OSError, KeyError, TypeError, ValueError):
+        return 3000
 
 
 def is_cli_process(proc):
@@ -260,18 +271,50 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
         result["screenshots"].append(base.write_screenshot(driver, shots_dir, f"{slug}-picked.png"))
         started = time.monotonic()
         driver.execute("document.querySelector('[data-testid=\"start-run\"]').click(); return true;")
-        time.sleep(1.5)
-        if driver.execute("return Boolean(document.querySelector('[data-testid=\"progress-card\"]'));"):
-            result["screenshots"].append(base.write_screenshot(driver, shots_dir, f"{slug}-running.png"))
-            result["progress_profile"] = driver.execute(
-                "return document.querySelector('[data-testid=\"profile-badge\"]')?.textContent ?? '';"
-            )
-        base.wait_until(
-            driver,
-            "return Boolean(document.querySelector('[data-testid=\"done-card\"],"
-            " [data-testid=\"error-card\"], [data-testid=\"cancelled-card\"]'));",
-            timeout=680,
-        )
+        timeout = generation_wait_timeout()
+        next_progress_shot = started + 1.5
+        progress_shots = 0
+        progress_snapshots = []
+        terminal = False
+        while time.monotonic() - started < timeout:
+            state = driver.execute("""
+              const progress = document.querySelector('[data-testid="progress-card"]');
+              const terminalNode = document.querySelector('[data-testid="done-card"],'
+                + ' [data-testid="error-card"], [data-testid="cancelled-card"]');
+              const generate = document.querySelector('[data-testid="step-generate"]');
+              return {
+                terminal: Boolean(terminalNode),
+                progressCard: Boolean(progress),
+                generateStatus: generate ? generate.getAttribute('data-status') : null,
+                generateElapsed: document.querySelector('[data-testid="step-elapsed-generate"]')?.textContent ?? null,
+                progressText: document.querySelector('[data-testid="step-progress-generate"]')?.textContent ?? null,
+                elapsed: document.querySelector('[data-testid="elapsed"]')?.textContent ?? null,
+                profile: document.querySelector('[data-testid="profile-badge"]')?.textContent ?? '',
+                stage: progress?.querySelector('[role="status"]')?.textContent ?? '',
+              };
+            """)
+            now = time.monotonic()
+            if (state.get("progressCard") and state.get("generateStatus") == "running"
+                    and now >= next_progress_shot and progress_shots < 5):
+                name = f"{slug}-generation-{progress_shots + 1}.png"
+                shot = base.write_screenshot(driver, shots_dir, name)
+                snapshot = {"screenshot": shot, "wall_s": round(now - started, 2), **state}
+                progress_snapshots.append(snapshot)
+                result["screenshots"].append(shot)
+                if progress_shots == 0:
+                    legacy = shots_dir / f"{slug}-running.png"
+                    shutil.copyfile(shot, legacy)
+                    result["screenshots"].append(str(legacy))
+                    result["progress_profile"] = state.get("profile", "")
+                progress_shots += 1
+                next_progress_shot = now + 90.0
+            if state.get("terminal"):
+                terminal = True
+                break
+            time.sleep(0.25)
+        result["progress_snapshots"] = progress_snapshots
+        if not terminal:
+            raise AssertionError(f"timed out waiting for terminal result after {timeout}s")
         result["wall_seconds"] = round(time.monotonic() - started, 3)
         if driver.execute("return Boolean(document.querySelector('[data-testid=\"error-card\"]'));"):
             result["outcome"] = "error"
@@ -376,8 +419,18 @@ def main():
     parser.add_argument("--screenshots", default=str(DEFAULT_SHOTS))
     parser.add_argument("--json", default="/tmp/opencode/live-verify-result.json")
     parser.add_argument("--only", default=None)
+    parser.add_argument("--lesson", default=None,
+                        help="override the lesson path for --only (requires --only)")
     parser.add_argument("--fake", action="store_true")
     args = parser.parse_args()
+    lessons = LESSONS
+    if args.lesson:
+        if not args.only:
+            parser.error("--lesson requires --only")
+        selected = [(slug, Path(args.lesson).resolve()) for slug, _ in LESSONS if slug == args.only]
+        if not selected or not selected[0][1].is_file():
+            parser.error("--lesson requires --only with an existing lesson file")
+        lessons = selected
     appimage = Path(args.appimage).resolve()
     shots_dir = Path(args.screenshots).resolve()
     if not appimage.is_file():
@@ -387,7 +440,7 @@ def main():
     results = {"appimage": str(appimage), "fake": args.fake, "temp_root": str(temp_root), "lessons": []}
     port = 4470
     try:
-        for slug, lesson in LESSONS:
+        for slug, lesson in lessons:
             if args.only and slug != args.only:
                 continue
             print(f"=== {slug} ({lesson}) ===", flush=True)
@@ -406,7 +459,7 @@ def main():
         print(json.dumps(results, ensure_ascii=False, indent=2))
         return 0
     finally:
-        for slug, _ in LESSONS:
+        for slug, _ in lessons:
             for proc in base.processes_for_marker(temp_root / slug / "data"):
                 try:
                     os.kill(proc["pid"], 15)

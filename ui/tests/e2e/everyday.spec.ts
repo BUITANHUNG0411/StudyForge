@@ -30,6 +30,7 @@ test("re-runs the same lesson and remembers the chosen CLI/model", async ({ page
       version: "2.5.1",
       logged_in: true,
       models: ["provider/first", "provider/second"],
+      signed_in_providers: ["provider"],
       error: null,
     }],
   });

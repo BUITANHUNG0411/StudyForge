@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from backends import opencode
+from pipeline import cancellation
 from tests.hermetic import fixture_models_cache
 
 
