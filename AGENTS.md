@@ -54,6 +54,7 @@ cd ui && npm run generate:types && npm run typecheck && npm run test   # Vitest 
 cd ui && npx tauri build --debug --no-bundle && npm run test:tauri   # Tauri smoke; sidecar stopped
 ```
 Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`.
+User-visible, packaging or dependency changes: autonomous tasks run `packaging/install-local.sh` before the final report and state its installed version and commit (`packaging/uninstall-local.sh` removes it).
 
 ## Layout
 

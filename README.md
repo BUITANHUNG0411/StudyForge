@@ -41,6 +41,14 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 
   Nếu máy chưa có FUSE2, chạy `./StudyForge_0.1.0_amd64.AppImage --appimage-extract-and-run`.
 
+- **Cài đặt cục bộ không cần sudo từ mã nguồn** (dùng AppImage khớp HEAD, thêm mục menu StudyForge và lệnh `studyforge`):
+
+  ```sh
+  packaging/install-local.sh
+  ```
+
+  Script dựng AppImage hiện tại (hoặc dùng lại bản đã khớp HEAD), chép vào `~/.local/opt/studyforge/` và chỉ giữ bản mới nhất cùng một bản trước để khôi phục, tạo mục menu `~/.local/share/applications/studyforge.desktop` với biểu tượng ứng dụng và đường dẫn tuyệt đối tới AppImage, liên kết `~/.local/bin/studyforge`, làm mới bộ nhớ đệm menu KDE rồi in phiên bản và commit đã cài. Chạy lại nhiều lần cho cùng kết quả. Gỡ đúng những gì script tạo bằng `packaging/uninstall-local.sh`. Sau mỗi thay đổi người dùng thấy được hoặc thay đổi đóng gói/phụ thuộc, tác vụ autonomous phải chạy `packaging/install-local.sh` trước báo cáo cuối và nêu rõ phiên bản cùng commit đã cài.
+
 Khi mở ứng dụng: chọn hoặc kéo thả tệp `.md` (hoặc bấm **Chọn tệp bài học…** để mở hộp thoại tệp gốc), chọn CLI/mô hình rồi bấm **Bắt đầu xử lý**. Kết quả được lưu trong thư mục dữ liệu người dùng (`~/.local/share/local.studyforge.app/out/`).
 
 Chạy thử từ mã nguồn (dành cho người phát triển; cần Python 3.11+, `.venv` của kho mã, Node 22/npm, Rust/Tauri và WebKitGTK — xem `docs/DEVELOPMENT.md`):

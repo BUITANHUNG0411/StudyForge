@@ -65,6 +65,10 @@ Hard stops (always ask the maintainer; never delegate):
 - UI: open the same lesson in the viewer, step through every scene and confirm each AI-generated part shows its marker.
 - Live provider runs cost money: run one only when the user explicitly asks in this session.
 
+## Local install after changes
+
+After any change that users can see, or any packaging or dependency change, autonomous tasks must run `packaging/install-local.sh` before the final report and state the installed version and commit it prints. The script builds or reuses the AppImage matching HEAD, installs it under `~/.local/opt/studyforge/` with an `~/.local/share/applications/studyforge.desktop` menu entry and an `~/.local/bin/studyforge` link, keeps the newest AppImage plus one previous for rollback, and refreshes the KDE menu cache; no sudo is used. `packaging/uninstall-local.sh` removes exactly what it created.
+
 ## README updates
 
 `README.md` is for non-technical users. Update it in the same commit as any verified change users can see or that changes installation or requirements: new or changed UI, a new input type, a new supported CLI, install or requirement changes, or a removed feature. Refresh screenshots, install steps, what the app does and why it helps. Leave README alone for refactors, tests or internal fixes with no visible effect; put commands, architecture and internal details in `docs/DEVELOPMENT.md`.
