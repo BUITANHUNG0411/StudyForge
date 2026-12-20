@@ -163,6 +163,9 @@ class SplittingUnitTests(unittest.TestCase):
             self.assertNotIn("data.c", first_sources)
             self.assertIn("data.c", second_sources)
             self.assertNotIn("a.c", second_sources)
+            self.assertFalse(splitting._mentions_source("Use a.c.txt for notes.", "a.c"))
+            self.assertTrue(splitting._mentions_source("Use a.c.txt for notes.", "a.c.txt"))
+            self.assertFalse(splitting._mentions_source("Open Makefile.txt", "Makefile"))
 
 
 def stages_cfg():
@@ -705,6 +708,10 @@ class PipelineSplittingTests(unittest.TestCase):
         self.assertEqual(summary["retried_from"], first_path.parent.name)
         self.assertEqual(summary["failed_parts"], [])
         self.assertTrue(summary["parts"][0]["reused"])
+        reused_record = json.loads((retry_path.parent / "parts" / "part-01.json").read_text(encoding="utf-8"))
+        self.assertEqual(reused_record["status"], "done")
+        self.assertEqual(reused_record["attempts"][0]["raw_file"], "parts/part-01/attempt0.raw.txt")
+        self.assertTrue((retry_path.parent / reused_record["attempts"][0]["raw_file"]).is_file())
         self.assertEqual(summary["parts"][0]["requests"], 0)
         self.assertFalse(summary["parts"][1]["reused"])
         self.assertEqual(summary["parts"][1]["status"], "done")

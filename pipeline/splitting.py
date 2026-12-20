@@ -215,7 +215,7 @@ def _mentions_source(text, name):
     for candidate in candidates:
         if not candidate:
             continue
-        pattern = r"(?<![\w./\\-])" + re.escape(candidate) + r"(?![\w/\\-])"
+        pattern = r"(?<![\w./\\-])" + re.escape(candidate) + r"(?![\w./\\-])"
         if re.search(pattern, text):
             return True
     return False

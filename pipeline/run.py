@@ -497,7 +497,7 @@ def _verify_retry_source(lesson, old_meta):
             raise RuntimeError(_SOURCE_HASH_MISMATCH)
 
 
-def _load_retry_records(old_dir, plan, lesson, log):
+def _load_retry_records(old_dir, plan, lesson, log, out=None):
     old_dir = Path(old_dir)
     summary_path = old_dir / "summary.json"
     meta_path = old_dir / "meta.json"
@@ -536,13 +536,20 @@ def _load_retry_records(old_dir, plan, lesson, log):
         document = record.get("document") if isinstance(record, dict) else None
         if not isinstance(document, dict) or not isinstance(document.get("blocks"), list):
             raise RuntimeError(f"previous run part {part.index} has no validated document")
+        kept_attempts = []
+        for item in record.get("attempts") or []:
+            attempt = dict(item) if isinstance(item, dict) else item
+            if isinstance(attempt, dict) and attempt.get("raw_file") and out is not None:
+                if not _copy_split_raw(old_dir, out, attempt["raw_file"]):
+                    attempt["raw_file"] = None
+            kept_attempts.append(attempt)
         reused[part.index] = {
             "part": part.index, "heading": part.heading, "level": part.level,
             "chars": part.chars, "status": "done", "document": document,
             "warnings": list(record.get("warnings") or []),
             "facts": dict(record.get("facts") or {}),
             "cause": None, "errors": [],
-            "attempts": list(record.get("attempts") or []),
+            "attempts": kept_attempts,
             "elapsed_s": record.get("elapsed_s"),
             "prompt_chars": int(record.get("prompt_chars") or 0),
             "requests": 0,
@@ -923,10 +930,11 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
 
     reused = {}
     if retry_from is not None:
-        reused = _load_retry_records(Path(retry_from), plan, lesson, safe_log)
+        reused = _load_retry_records(Path(retry_from), plan, lesson, safe_log, out)
         state["retried_from"] = Path(retry_from).resolve().name
     for part in plan.parts:
         if part.index in reused:
+            _write_part_record(out, reused[part.index])
             tracker.mark_reused(part.index, reused[part.index])
     steps.start("generate", parts_total=len(plan.parts))
     tracker.emit_progress()
