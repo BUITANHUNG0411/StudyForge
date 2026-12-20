@@ -161,14 +161,19 @@ test("degrades a broken embedded diagram to its captioned placeholder", async ({
   }
 });
 
-test("long lessons apply content-visibility virtualization and keep TOC navigation working", async ({ page }) => {
+test("long lessons virtualize offscreen blocks and keep TOC navigation working", async ({ page }) => {
   const api = await startFakeApi();
   try {
     await configurePage(page, api);
     await openReaderForLesson(page, "long.md");
     const content = page.getByTestId("reader-content");
     await expect(content).toHaveClass(/reader-long/);
-    await expect(content.locator('[data-block-type="heading"]')).toHaveCount(12);
+    await expect(page.getByTestId("reader-toc").locator("a")).toHaveCount(12);
+    const placeholders = content.locator('[data-block-placeholder="true"]');
+    await expect(placeholders.first()).toBeAttached();
+    expect(await placeholders.count()).toBeGreaterThan(0);
+    const mounted = content.locator('[data-block-id]:not([data-block-placeholder="true"])');
+    expect(await mounted.count()).toBeLessThan(60);
     const visibility = await content
       .locator(".reader-block")
       .first()
@@ -176,6 +181,7 @@ test("long lessons apply content-visibility virtualization and keep TOC navigati
     expect(visibility).toBe("auto");
     await page.getByTestId("toc-h11").click();
     await expect(page.getByTestId("toc-h11")).toHaveAttribute("data-active", "true");
+    await expect(content.locator('#reader-h11[data-block-type="heading"]')).toHaveCount(1);
   } finally {
     await api.close();
   }

@@ -7,6 +7,7 @@ import { strings } from "../strings";
 import { Button } from "../components/ui/button";
 import { cn } from "../lib/utils";
 import { SceneViewer } from "../scene/SceneViewer";
+import { LessonBlocks } from "./VirtualizedBlocks";
 import { AiMarker, BlockView, type ReaderBlockContext } from "./BlockView";
 import {
   blockAnchorId,
@@ -26,13 +27,42 @@ function SceneBlock({
   lessonMarker: string;
   text: (typeof strings)[keyof typeof strings];
 }) {
-  if (scene.kind === "scene") {
+  const [ready, setReady] = useState(scene.kind !== "scene");
+  const holderRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (ready || scene.kind !== "scene") return;
+    const node = holderRef.current;
+    if (!node) {
+      setReady(true);
+      return;
+    }
+    if (typeof IntersectionObserver === "undefined") {
+      setReady(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          setReady(true);
+        }
+      },
+      { rootMargin: "1800px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ready, scene]);
+  if (scene.kind === "scene" && ready) {
     return <SceneViewer scene={scene} lessonMarker={lessonMarker} text={text} />;
   }
+  const lazy = scene.kind === "scene";
   return (
     <aside
-      className="reader-scene my-4 rounded-lg border border-dashed border-primary bg-primary-soft/30 p-4"
-      data-testid="scene-placeholder"
+      ref={holderRef}
+      className={`reader-scene my-4 rounded-lg border border-dashed border-primary p-4 ${
+        lazy ? "min-h-[22rem] bg-primary-soft/10" : "bg-primary-soft/30"
+      }`}
+      data-testid={lazy ? "scene-lazy" : "scene-placeholder"}
       data-scene-kind={scene.kind}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -44,7 +74,16 @@ function SceneBlock({
         </div>
         <AiMarker text={lessonMarker} />
       </div>
-      <p className="mt-3 text-sm text-muted-foreground">{text.sceneUnavailable}</p>
+      <p className="mt-3 text-sm text-muted-foreground">
+        {lazy ? text.sceneLoading : text.sceneUnavailable}
+      </p>
+      {lazy && (
+        <ol className="sr-only" data-testid="scene-lazy-text-alternative">
+          {scene.steps.map((step, index) => (
+            <li key={index}>{step.caption}</li>
+          ))}
+        </ol>
+      )}
     </aside>
   );
 }
@@ -259,19 +298,22 @@ export function ReaderScreen({ data, onBack }: { data: ReaderData; onBack: () =>
           )}
           data-testid="reader-content"
         >
-          {blocks.map((block) => (
-            <div key={block.id}>
-              <BlockView block={block} ctx={context} />
-              {(placements.after[block.id] ?? []).map((scene) => (
+          <LessonBlocks
+            blocks={blocks}
+            placements={placements}
+            virtualize={isLongLesson(blocks)}
+            renderBlock={(block) => <BlockView block={block} ctx={context} />}
+            renderScenes={(block) =>
+              (placements.after[block.id] ?? []).map((scene) => (
                 <SceneBlock
                   key={scene.id}
                   scene={scene}
                   lessonMarker={lessonText.aiMarker}
                   text={text}
                 />
-              ))}
-            </div>
-          ))}
+              ))
+            }
+          />
           {placements.end.map((scene) => (
             <SceneBlock
               key={scene.id}

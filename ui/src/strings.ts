@@ -8,6 +8,8 @@ export interface WarningDisplay {
 export interface UiStrings {
   appTitle: string;
   appSubtitle: string;
+  navRun: string;
+  navHistory: string;
   themeLight: string;
   themeDark: string;
   toggleTheme: string;
@@ -16,6 +18,7 @@ export interface UiStrings {
   lessonDropHint: string;
   chooseLesson: string;
   changeLesson: string;
+  openRecentLesson: string;
   usePath: string;
   lessonPathLabel: string;
   lessonPathPlaceholder: string;
@@ -31,6 +34,7 @@ export interface UiStrings {
   adaptersError: string;
   start: string;
   runAnother: string;
+  rerunLesson: string;
   openLesson: string;
   cancel: string;
   cancelling: string;
@@ -69,6 +73,22 @@ export interface UiStrings {
   recentRunsError: string;
   recentRunOpen: string;
   recentRunUnavailable: string;
+  recentRunsViewAll: string;
+  historyTitle: string;
+  historySubtitle: string;
+  historyLoading: string;
+  historyEmpty: string;
+  historyError: string;
+  historyOpen: string;
+  historyDelete: string;
+  historyDeleteDisabled: string;
+  historyDeleteConfirm: (lesson: string) => string;
+  historyConfirmDelete: string;
+  historyCancel: string;
+  historyDeleting: string;
+  historyDeleteFailed: string;
+  historyBack: string;
+  historyRefresh: string;
   readerBack: string;
   readerTableOfContents: string;
   readerNoHeadings: string;
@@ -84,6 +104,7 @@ export interface UiStrings {
   sceneStepListLabel: string;
   sceneAriaLabel: (caption: string, stepCount: number) => string;
   sceneUnavailable: string;
+  sceneLoading: string;
   quickSummary: string;
   needsVerification: string;
   terminalInputLabel: string;
@@ -153,6 +174,8 @@ const warningTemplatesEn: Record<string, (detail: string) => string> = {
 const vi: UiStrings = {
   appTitle: "StudyForge",
   appSubtitle: "Biến bài học thành tài liệu học tập rõ ràng, trung thành với nội dung gốc",
+  navRun: "Chạy bài học",
+  navHistory: "Lịch sử",
   themeLight: "Giao diện sáng",
   themeDark: "Giao diện tối",
   toggleTheme: "Đổi giao diện sáng/tối",
@@ -161,6 +184,7 @@ const vi: UiStrings = {
   lessonDropHint: "Một tệp .md duy nhất; ảnh và mã nguồn đi kèm trong cùng thư mục sẽ được đọc tự động.",
   chooseLesson: "Chọn tệp bài học…",
   changeLesson: "Đổi tệp",
+  openRecentLesson: "Mở bài học gần đây",
   usePath: "Dùng đường dẫn",
   lessonPathLabel: "Đường dẫn tệp bài học (chế độ phát triển)",
   lessonPathPlaceholder: "/home/ban/bai-hoc/lesson.md",
@@ -176,6 +200,7 @@ const vi: UiStrings = {
   adaptersError: "Không đọc được danh sách CLI từ API cục bộ.",
   start: "Bắt đầu xử lý",
   runAnother: "Chạy bài khác",
+  rerunLesson: "Chạy lại bài này",
   openLesson: "Mở bài học",
   cancel: "Hủy",
   cancelling: "Đang hủy…",
@@ -248,7 +273,24 @@ const vi: UiStrings = {
   recentRunsError: "Không đọc được danh sách lần chạy.",
   recentRunOpen: "Mở bài học",
   recentRunUnavailable: "Chưa có kết quả hợp lệ",
-  readerBack: "Quay lại màn hình chạy",
+  recentRunsViewAll: "Xem tất cả",
+  historyTitle: "Lịch sử chạy",
+  historySubtitle: "Các lần chạy đã lưu trong thư mục dữ liệu của ứng dụng.",
+  historyLoading: "Đang tải lịch sử…",
+  historyEmpty: "Chưa có lần chạy nào.",
+  historyError: "Không đọc được lịch sử chạy.",
+  historyOpen: "Mở bài học",
+  historyDelete: "Xóa",
+  historyDeleteDisabled: "Không thể xóa khi lần chạy đang chạy",
+  historyDeleteConfirm: (lesson) =>
+    `Xóa vĩnh viễn lần chạy ${lesson}? Các tệp kết quả trong thư mục dữ liệu ứng dụng sẽ bị xóa.`,
+  historyConfirmDelete: "Xóa vĩnh viễn",
+  historyCancel: "Hủy",
+  historyDeleting: "Đang xóa…",
+  historyDeleteFailed: "Không thể xóa lần chạy.",
+  historyBack: "Quay lại",
+  historyRefresh: "Làm mới",
+  readerBack: "Quay lại",
   readerTableOfContents: "Mục lục",
   readerNoHeadings: "Bài học không có tiêu đề mục.",
   readerSkipToContent: "Bỏ qua tới nội dung bài học",
@@ -263,6 +305,7 @@ const vi: UiStrings = {
   sceneStepListLabel: "Các bước của cảnh",
   sceneAriaLabel: (caption, stepCount) => `${caption} — ${stepCount} bước`,
   sceneUnavailable: "Không thể hiển thị cảnh.",
+  sceneLoading: "Cảnh sẽ tải khi bạn cuộn tới.",
   quickSummary: "Tóm tắt nhanh",
   needsVerification: "Cần kiểm chứng",
   terminalInputLabel: "Lệnh",
@@ -276,6 +319,8 @@ const vi: UiStrings = {
 const en: UiStrings = {
   appTitle: "StudyForge",
   appSubtitle: "Turn lessons into clear study material faithful to the source",
+  navRun: "Run lesson",
+  navHistory: "History",
   themeLight: "Light theme",
   themeDark: "Dark theme",
   toggleTheme: "Toggle light/dark theme",
@@ -284,6 +329,7 @@ const en: UiStrings = {
   lessonDropHint: "One .md file; sibling images and source files in the same folder are loaded automatically.",
   chooseLesson: "Choose lesson file…",
   changeLesson: "Change file",
+  openRecentLesson: "Open recent lesson",
   usePath: "Use path",
   lessonPathLabel: "Lesson file path (development mode)",
   lessonPathPlaceholder: "/home/you/lesson/lesson.md",
@@ -299,6 +345,7 @@ const en: UiStrings = {
   adaptersError: "Could not read the CLI list from the local API.",
   start: "Start processing",
   runAnother: "Run another lesson",
+  rerunLesson: "Re-run this lesson",
   openLesson: "Open lesson",
   cancel: "Cancel",
   cancelling: "Cancelling…",
@@ -371,7 +418,24 @@ const en: UiStrings = {
   recentRunsError: "Could not load runs.",
   recentRunOpen: "Open lesson",
   recentRunUnavailable: "No validated result yet",
-  readerBack: "Back to run screen",
+  recentRunsViewAll: "View all",
+  historyTitle: "Run history",
+  historySubtitle: "Saved runs in the app data directory.",
+  historyLoading: "Loading history…",
+  historyEmpty: "No runs yet.",
+  historyError: "Could not load run history.",
+  historyOpen: "Open lesson",
+  historyDelete: "Delete",
+  historyDeleteDisabled: "Cannot delete while running",
+  historyDeleteConfirm: (lesson) =>
+    `Permanently delete the run for ${lesson}? Result files in the app data directory will be removed.`,
+  historyConfirmDelete: "Delete permanently",
+  historyCancel: "Cancel",
+  historyDeleting: "Deleting…",
+  historyDeleteFailed: "Could not delete the run.",
+  historyBack: "Back",
+  historyRefresh: "Refresh",
+  readerBack: "Back",
   readerTableOfContents: "Table of contents",
   readerNoHeadings: "This lesson has no section headings.",
   readerSkipToContent: "Skip to lesson content",
@@ -386,6 +450,7 @@ const en: UiStrings = {
   sceneStepListLabel: "Scene steps",
   sceneAriaLabel: (caption, stepCount) => `${caption} — ${stepCount} ${stepCount === 1 ? "step" : "steps"}`,
   sceneUnavailable: "Scene unavailable.",
+  sceneLoading: "Scene loads as you scroll there.",
   quickSummary: "Quick summary",
   needsVerification: "Needs verification",
   terminalInputLabel: "Command",
