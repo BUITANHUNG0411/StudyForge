@@ -79,8 +79,9 @@
   5 lessons x 4 runs x 2 versions, retries disabled, trees unchanged) kept
   v18. v18 had 20/20 done, 0 parse/validation errors, NOTES expectations
   11/16, expected scenes 3/8, expected summaries 8/8, trims 1/1 bullet; v19
-  had 18/20 done, 1 parse error (`04` run 3 `Extra data`), 1 validation error
-  (`04` run 4 heading extra property), NOTES 10/16, expected scenes 2/8
+  had 18/20 done, 1 parse error (`04` run 3 `Extra data`), 1 validation-error run
+  (`04` run 4; 14 schema error entries across 7 heading blocks with
+  additional property `heading`), NOTES 10/16, expected scenes 2/8
   (vi-gpio scenes 3/4 vs 0/4), expected summaries 6/8, trims 3/4 bullets.
   v19 is worse on fidelity and expected scenes; the branch is kept for
   reference and not merged. Note that general-profile lessons still receive
