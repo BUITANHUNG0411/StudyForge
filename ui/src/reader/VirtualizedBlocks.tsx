@@ -4,29 +4,33 @@ import { blockAnchorId, type ScenePlacements } from "./model";
 
 const OVERSCAN_PX = 800;
 const INITIAL_VIEW_PX = 1400;
-const SCENE_HEIGHT_ESTIMATE = 560;
 const MAX_INITIAL_MOUNTED = 24;
 
 export function estimateBlockHeight(block: BlocksBlock): number {
   const textLength = (value: string | undefined) => (value ?? "").length;
-  const lines = (value: string | undefined) => Math.max(1, Math.ceil(textLength(value) / 85));
+  const lines = (value: string | undefined) => Math.max(1, Math.ceil(textLength(value) / 90));
+  const preLines = (value: string | undefined) => Math.max(1, (value ?? "").split("\n").length);
   switch (block.type) {
     case "heading":
-      return block.level === 1 ? 68 : block.level === 2 ? 58 : 46;
+      return block.level === 1 ? 52 : block.level === 2 ? 44 : 36;
     case "theory":
     case "note":
-      return 48 + lines(block.text) * 26 + (block.role === "summary" ? 48 : 0);
+      return 34 + lines(block.text) * 25 + (block.role === "summary" ? 44 : 0);
     case "code":
-      return 112 + Math.max(1, block.text.split("\n").length) * 21;
+      return 92 + preLines(block.text) * 21;
     case "terminal":
-      return 150 + (lines(block.input) + lines(block.output)) * 22;
+      return 130 + (preLines(block.input) + preLines(block.output)) * 21;
     case "table":
-      return 76 + (block.rows.length + 1) * 42;
+      return 56 + (block.rows.length + 1) * 37;
     case "diagram":
-      return block.kind === "embedded" ? 380 : 190;
+      return block.kind === "embedded" ? 340 : 130;
     default:
       return 100;
   }
+}
+
+export function estimateSceneHeight(kind: string): number {
+  return kind === "scene" ? 610 : 170;
 }
 
 export function initialMountedIndices(estimates: number[], virtualize: boolean): Set<number> {
@@ -62,7 +66,8 @@ export function LessonBlocks({
     () =>
       blocks.map(
         (block) =>
-          estimateBlockHeight(block) + (placements.after[block.id]?.length ?? 0) * SCENE_HEIGHT_ESTIMATE,
+          estimateBlockHeight(block) +
+          (placements.after[block.id] ?? []).reduce((sum, scene) => sum + estimateSceneHeight(scene.kind), 0),
       ),
     [blocks, placements],
   );
