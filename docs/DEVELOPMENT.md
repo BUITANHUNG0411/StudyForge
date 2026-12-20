@@ -254,7 +254,7 @@ opening the reader and scrolling through all blocks.
 
 | Build | First lesson view (runs, median) | Initial mounted blocks / scene viewers | Height hint total | Peak RSS (runs, median) |
 |---|---|---|---|---|
-| before Task 4 (Task 1/3 AppImage) | 121, 132, 117 ms — **121 ms** | 188 / 2 | 26,318 px | 686.3, 683.9, 707.6 MiB — **686.3 MiB** |
+| before Task 4 (Task 3 main AppImage) | 121, 132, 117 ms — **121 ms** | 188 / 2 | 26,318 px | 686.3, 683.9, 707.6 MiB — **686.3 MiB** |
 | after Task 4 | 65, 63, 68 ms — **65 ms** | 12 / 0 (lazy) | 30,521 px | 671.6, 678.3, 666.9 MiB — **671.6 MiB** |
 
 Long reader blocks are now mounted only near the viewport (initial estimate
