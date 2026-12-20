@@ -235,9 +235,9 @@ and is hermetic: tests that run the pipeline point OpenCode's models cache at
 `tests/fixtures/opencode_models.json` (or patch the adapter) and the doctor
 test controls executable detection, so no installed CLI or developer cache is
 used. CI runs the suite with empty `HOME`/`XDG_CACHE_HOME`/`XDG_CONFIG_HOME`
-directories and no `opencode` on `PATH`; reproduce locally with the clean
-command example in `.github/workflows/ci.yml` or an empty temp HOME/cache and
-PATH containing only Python and `/usr/bin:/bin`.
+directories and no `opencode` on `PATH`; reproduce locally with empty temporary
+`HOME`/`XDG_CACHE_HOME`/`XDG_CONFIG_HOME` directories and a `PATH` containing
+only the Python interpreter directory plus `/usr/bin:/bin`.
 They are offline/mocked-provider and never send live AI requests. UI
 verification: 38 Vitest tests (including scene
 layout/routing/projection/clipping on the three recorded scenes, viewer
