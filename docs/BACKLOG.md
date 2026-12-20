@@ -74,16 +74,17 @@
   that validation drops (observed on `04-maths-formulas` and `06-long-lab`
   across prompt-v16 and prompt-v18 runs). Judge prompt scene changes with
   repeated runs per lesson, not a single run.
-- **Prompt v19 is preserved as a candidate (`prompt-v19-candidate`):** the
-  approved 14-command v19 trial (retries disabled, unchanged tree) failed on
-  one malformed-JSON run (`06-long-lab` run 1, `Extra data` from a malformed
-  `<<<BLOCKS>>>` closing delimiter) and one summary loss in that same run
-  (06 summaries 1/2 vs 2/2 for v18), otherwise equal to v18 (scenes kept 3/14
-  in both passes). The keep criterion was too strict for 2 runs per lesson:
-  future prompt comparisons should run v18 and the candidate in the same
-  session, at least 4 runs per lesson, judged by rates. Note that
-  general-profile lessons currently receive v18 universal rules that still
-  contain coding-specific examples.
+- **Prompt v19 candidate remains unmerged (`prompt-v19-candidate`):** the
+  same-session 40-request Task 2 comparison (v18 main vs candidate worktree,
+  5 lessons x 4 runs x 2 versions, retries disabled, trees unchanged) kept
+  v18. v18 had 20/20 done, 0 parse/validation errors, NOTES expectations
+  11/16, expected scenes 3/8, expected summaries 8/8, trims 1/1 bullet; v19
+  had 18/20 done, 1 parse error (`04` run 3 `Extra data`), 1 validation error
+  (`04` run 4 heading extra property), NOTES 10/16, expected scenes 2/8
+  (vi-gpio scenes 3/4 vs 0/4), expected summaries 6/8, trims 3/4 bullets.
+  v19 is worse on fidelity and expected scenes; the branch is kept for
+  reference and not merged. Note that general-profile lessons still receive
+  v18 universal rules that mention technical examples (boot/compile/register).
 - **Related shell commands can split into separate terminal blocks:** a single
   source shell fence in `samples/eval/03-git-linux.md` was emitted as separate
   terminal blocks across runs. In prompt-v18 run 2, the same lesson emitted its
