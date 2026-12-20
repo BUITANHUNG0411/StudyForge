@@ -7,10 +7,10 @@ One approved live run (1 request, retries disabled: `[flow].review_rounds = 0`,
 with the real OpenCode CLI 2.5.1 and configured model
 `opencode-go/deepseek-v4.1-flash`.
 
-The lesson was the reporter's real file
-`~/Github_Project/learning-stm32/Bai_02_C_To_ELF/BAI_02_C_TO_ELF.md` (content
-identical to `tests/fixtures/c_to_elf/lesson/BAI_02_C_TO_ELF.md`; the only
-difference in the folder is `.gitignore`). Prompt version 20 selected the
+The lesson was the reporter's real local file
+`Bai_02_C_To_ELF/BAI_02_C_TO_ELF.md` from the external `learning-stm32` checkout
+(content identical to `tests/fixtures/c_to_elf/lesson/BAI_02_C_TO_ELF.md`; the
+only difference in the folder is `.gitignore`). Prompt version 20 selected the
 `embedded` profile (`embedded toolchain`).
 
 ## Result
