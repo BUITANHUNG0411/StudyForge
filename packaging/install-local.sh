@@ -21,6 +21,9 @@ refresh_menu_cache() {
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
+if ! command -v cargo >/dev/null 2>&1 && [ -x "$HOME/.cargo/bin/cargo" ]; then
+  export PATH="$HOME/.cargo/bin:$PATH"
+fi
 
 version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' ui/src-tauri/Cargo.toml | head -n 1)"
 [ -n "$version" ] || die "could not read app version from ui/src-tauri/Cargo.toml"
