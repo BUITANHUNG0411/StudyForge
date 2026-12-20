@@ -209,32 +209,33 @@ helper tools into the user cache on first build (network needed once).
 
 Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20):
 
-- RPM `StudyForge-0.1.0-1.x86_64.rpm`: 42,051,329 bytes (40.10 MiB) installer;
+- RPM `StudyForge-0.1.0-1.x86_64.rpm`: 42,058,854 bytes (40.11 MiB) installer;
   installed size 54,053,742 bytes (51.55 MiB); requires system GTK 3 and
   WebKitGTK 4.1 and installs `/usr/bin/studyforge`,
   `/usr/bin/studyforge-api`, desktop entry and icons.
-- AppImage `StudyForge_0.1.0_amd64.AppImage`: 144,230,904 bytes (137.55 MiB)
+- AppImage `StudyForge_0.1.0_amd64.AppImage`: 144,251,384 bytes (137.57 MiB)
   installer, self-contained (bundles WebKitGTK/GTK libraries); unpacked AppDir
-  346,147,300 bytes (330.1 MiB).
+  346,171,011 bytes (330.1 MiB).
 - Cold start of the AppImage to a ready run screen, measured from the WebDriver
   session request to the first-run message being rendered over 3 fresh launches:
-  1435.9, 1441.4, 1475.6 ms (median 1441.4 ms; earlier passes measured
+  1421.5, 1420.1, 1293.1 ms (median 1420.1 ms; earlier passes measured
   1269–1443 ms). This includes WebDriver launch overhead and the AppImage
   runtime mount/extract.
 - Peak RSS during the installed flow (sampling starts after the native picker
   closes, covering the fake CLI run → reader → scene steps), sampled every
-  100 ms over the app process tree plus sidecar: **627.7 MiB** (main `studyforge` 229.6, AppImage runtime 19.7, WebKit web
-  process 270.0, network process 57.4, frozen sidecar parent+worker 2.5+45.0,
-  bwrap sandbox helpers 3.6). The sidecar is ~47 MiB; most memory is WebKitGTK.
+  100 ms over the app process tree plus sidecar: **625.5 MiB** (main `studyforge` 229.2, AppImage runtime 19.0, WebKit web
+  process 268.2, network process 57.5, frozen sidecar parent+worker 2.4+45.0,
+  bwrap sandbox helpers 2.6+1.6). The sidecar is ~47 MiB; most memory is WebKitGTK.
 - AppImage verification (`packaging/verify_installed.py`): the built AppImage
   was launched with isolated `HOME`/`XDG_DATA_HOME` and a fake `opencode`
   executable returning the recorded vi-gpio response. The native GTK file
   picker chose `samples/vi-gpio/lesson.md`; the app showed `opencode · 9.9.9`,
   the models cache entry and finished with 15 blocks / 1 scene written under the
-  isolated user data directory; the reader opened, the embedded diagram loaded,
-  the scene stepped 0→1→2→3 and back with buttons/ArrowLeft, one localized AI
-  marker appeared, and after closing the session no app or sidecar process
-  remained. A separate no-CLI launch showed the clear first-run message
+  isolated user data directory; the shell saved the recent lesson, the app
+  showed and reopened it via the shell `recent_lesson` command, the reader
+  opened, the embedded diagram loaded, the scene stepped 0→1→2→3 and back with
+  buttons/ArrowLeft, one localized AI marker appeared, and after closing the
+  session no app or sidecar process remained. A separate no-CLI launch showed the clear first-run message
   “No installed and logged-in AI CLI was found…”. RPM local installation was not
   performed because it requires sudo; the equivalent command on Fedora is
   `sudo dnf install ./StudyForge-0.1.0-1.x86_64.rpm`.
@@ -255,15 +256,15 @@ opening the reader and scrolling through all blocks.
 | Build | First lesson view (runs, median) | Initial mounted blocks / scene viewers | Height hint total | Peak RSS (runs, median) |
 |---|---|---|---|---|
 | before Task 4 (Task 3 main AppImage) | 121, 132, 117 ms — **121 ms** | 188 / 2 | 26,318 px | 686.3, 683.9, 707.6 MiB — **686.3 MiB** |
-| after Task 4 | 65, 63, 68 ms — **65 ms** | 12 / 0 (lazy) | 30,521 px | 671.6, 678.3, 666.9 MiB — **671.6 MiB** |
+| after Task 4 | 70, 66, 78 ms — **70 ms** | 12 / 0 (lazy) | 30,521 px | 665.6, 667.5, 666.8 MiB — **666.8 MiB** |
 
 Long reader blocks are now mounted only near the viewport (initial estimate
 window, measured heights kept for placeholders, heading/TOC anchors preserved)
 and the scene viewer loads when its block approaches the viewport with the
 caption, one AI marker and sr-only step captions available immediately. The
 initial DOM drops from 188 block subtrees to 12 mounted blocks + 176 pinned
-placeholders; first lesson view is 54 ms faster (about −46%) and peak RSS is
-14.7 MiB lower. UI budgets live in `tokens.ui.budgets` (`sceneFrameMs: 25.5`,
+placeholders; first lesson view is 51 ms faster (about −42%) and peak RSS is
+19.5 MiB lower. UI budgets live in `tokens.ui.budgets` (`sceneFrameMs: 25.5`,
 `firstLessonViewMs: 250`, `readerPeakRssMiB: 800`). Runtime ephemeral processes
 (fake CLI, native dialog, cold app launch) still add their own overhead outside
 these reader numbers.
