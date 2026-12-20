@@ -56,13 +56,16 @@
   that validation drops (observed on `04-maths-formulas` and `06-long-lab`
   across prompt-v16 and prompt-v18 runs). Judge prompt scene changes with
   repeated runs per lesson, not a single run.
-- **Prompt v19 rebuild was reverted after live evaluation:** the approved
-  14-command v19 pass (retries disabled, unchanged tree) had one validation
-  error (`06-long-lab` run 1 malformed closing delimiter `<<<BLOCKS>>>`,
-  `parse error: Extra data: line 2 column 1 (char 6771)`) and kept 06 summaries
-  1/2 runs vs 2/2 for v18, so the prompt failed the keep criterion and its text
-  was reverted to v18; scenes kept 3/14 runs in both passes. Any future prompt
-  rebuild needs a new repeated live evaluation before release.
+- **Prompt v19 is preserved as a candidate (`prompt-v19-candidate`):** the
+  approved 14-command v19 trial (retries disabled, unchanged tree) failed on
+  one malformed-JSON run (`06-long-lab` run 1, `Extra data` from a malformed
+  `<<<BLOCKS>>>` closing delimiter) and one summary loss in that same run
+  (06 summaries 1/2 vs 2/2 for v18), otherwise equal to v18 (scenes kept 3/14
+  in both passes). The keep criterion was too strict for 2 runs per lesson:
+  future prompt comparisons should run v18 and the candidate in the same
+  session, at least 4 runs per lesson, judged by rates. Note that
+  general-profile lessons currently receive v18 universal rules that still
+  contain coding-specific examples.
 - **Related shell commands can split into separate terminal blocks:** a single
   source shell fence in `samples/eval/03-git-linux.md` was emitted as separate
   terminal blocks across runs. In prompt-v18 run 2, the same lesson emitted its
