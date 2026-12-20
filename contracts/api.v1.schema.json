@@ -68,6 +68,24 @@
       "required": ["schema_version", "path", "adapter", "model"],
       "additionalProperties": false
     },
+    "shell_path_request": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "path": {"type": "string", "minLength": 1}
+      },
+      "required": ["schema_version", "path"],
+      "additionalProperties": false
+    },
+    "shell_path_response": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "path": {"type": "string", "minLength": 1}
+      },
+      "required": ["schema_version", "path"],
+      "additionalProperties": false
+    },
     "run": {
       "type": "object",
       "properties": {

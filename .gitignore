@@ -33,3 +33,12 @@ spikes/webkitgtk/node_modules/
 spikes/webkitgtk/dist/
 spikes/webkitgtk/src-tauri/target/
 spikes/webkitgtk/src-tauri/gen/
+
+# Desktop viewer build output and local test artifacts
+ui/node_modules/
+ui/dist/
+ui/src-tauri/target/
+ui/src-tauri/gen/
+ui/test-results/
+ui/playwright-report/
+ui/.vite/

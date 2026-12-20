@@ -1,11 +1,13 @@
 """Thin local HTTP/SSE API over pipeline/ and backends/."""
 import argparse
 import hmac
+import importlib
 import json
 import os
 import re
 import secrets
 import sys
+import threading
 import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,10 +40,16 @@ class ApiError(Exception):
 
 class ApiServer:
     def __init__(self, *, token, input_roots=(ROOT,), development=False,
-                 allowed_origin=None, output_root=None, manager=None):
+                 allowed_origin=None, output_root=None, manager=None, shell_token=None):
         if not isinstance(token, str) or not token:
             raise ValueError("a per-launch API token is required")
+        if shell_token is not None:
+            if not isinstance(shell_token, str) or not shell_token:
+                raise ValueError("shell token must be a non-empty string")
+            if shell_token == token:
+                raise ValueError("shell token must differ from the viewer token")
         self.token = token
+        self.shell_token = shell_token
         self.input_roots = tuple(Path(root).resolve() for root in input_roots)
         if not self.input_roots:
             raise ValueError("at least one allowed input root is required")
@@ -55,6 +63,8 @@ class ApiServer:
         self.manager = manager or RunManager(output_root=output_root)
         self.output_root = self.manager.output_root
         self.max_body_bytes = int(self._config().get("api", {}).get("max_body_bytes", 1_000_000))
+        self._shell_paths = set()
+        self._shell_lock = threading.Lock()
         self._httpd = None
 
     @staticmethod
@@ -66,18 +76,18 @@ class ApiServer:
         if value is None:
             return None
         if not isinstance(value, str) or not value or value == "*":
-            raise ValueError("allowed origin must be one exact http(s) origin, never '*'")
+            raise ValueError("allowed origin must be one exact http(s) or tauri://localhost origin, never '*'")
         parts = urlsplit(value)
-        if parts.scheme not in ("http", "https") or not parts.netloc \
-                or parts.path not in ("", "/") or parts.query or parts.fragment:
-            raise ValueError("allowed origin must be one exact http(s) origin")
+        if parts.path not in ("", "/") or parts.query or parts.fragment:
+            raise ValueError("allowed origin must be one exact http(s) or tauri://localhost origin")
+        if parts.scheme == "tauri" and parts.netloc == "localhost":
+            return "tauri://localhost"
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            raise ValueError("allowed origin must be one exact http(s) or tauri://localhost origin")
         return f"{parts.scheme}://{parts.netloc}"
 
-    def _resolve_path(self, raw):
-        if not self.development:
-            raise ApiError(403, "local_paths_disabled",
-                           "typed local lesson paths require --development when started from source")
-        if "\x00" in raw:
+    def _validated_lesson_path(self, raw):
+        if not isinstance(raw, str) or not raw or "\x00" in raw:
             raise ApiError(400, "invalid_path", "lesson path is invalid")
         path = Path(raw).expanduser()
         if not path.is_absolute():
@@ -90,11 +100,34 @@ class ApiServer:
             resolved = path.resolve(strict=True)
         except (OSError, RuntimeError):
             raise ApiError(400, "invalid_path", "lesson path does not exist") from None
-        if not any(resolved == root or resolved.is_relative_to(root) for root in self.input_roots):
-            raise ApiError(403, "path_not_allowed", "lesson path is outside allowed inputs")
         if not resolved.is_file() or resolved.suffix.lower() != ".md":
             raise ApiError(400, "invalid_path", "select a single Markdown lesson file")
         return resolved
+
+    def _resolve_path(self, raw):
+        resolved = self._validated_lesson_path(raw)
+        if self.development:
+            if not any(resolved == root or resolved.is_relative_to(root) for root in self.input_roots):
+                raise ApiError(403, "path_not_allowed", "lesson path is outside allowed inputs")
+            return resolved
+        with self._shell_lock:
+            allowed = resolved in self._shell_paths
+        if not allowed:
+            raise ApiError(
+                403, "local_paths_disabled",
+                "lesson paths must be provided by the desktop shell; "
+                "typed local lesson paths require --development when started from source")
+        return resolved
+
+    def register_shell_path(self, payload):
+        try:
+            api_contracts.validate(payload, "shell_path_request")
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from None
+        resolved = self._validated_lesson_path(payload["path"])
+        with self._shell_lock:
+            self._shell_paths.add(resolved)
+        return {"schema_version": 1, "path": str(resolved)}
 
     def _adapters(self):
         rows = []
@@ -181,15 +214,23 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_error(self, status, code, message):
         self._send_json(status, {"schema_version": 1, "error": {"code": code, "message": message}}, "error")
 
-    def _authorized(self):
+    def _bearer_matches(self, expected):
         header = self.headers.get("Authorization", "")
         scheme, _, value = header.partition(" ")
         try:
-            valid = scheme.lower() == "bearer" and bool(value) and hmac.compare_digest(
-                value.encode("utf-8"), self.api.token.encode("utf-8"))
+            return scheme.lower() == "bearer" and bool(value) and hmac.compare_digest(
+                value.encode("utf-8"), expected.encode("utf-8"))
         except UnicodeError:
-            valid = False
-        if not valid:
+            return False
+
+    def _authorized(self):
+        if not self._bearer_matches(self.api.token):
+            self._send_error(401, "unauthorized", "invalid or missing token")
+            return False
+        return True
+
+    def _shell_authorized(self):
+        if self.api.shell_token is None or not self._bearer_matches(self.api.shell_token):
             self._send_error(401, "unauthorized", "invalid or missing token")
             return False
         return True
@@ -248,9 +289,21 @@ class _Handler(BaseHTTPRequestHandler):
                 self._add_cors()
                 self.end_headers()
                 return
+            path = urlsplit(self.path).path
+            if path == "/shell/lesson-path":
+                if self.api.shell_token is None:
+                    self._send_error(404, "not_found", "unknown endpoint")
+                    return
+                if method != "POST":
+                    self._send_error(405, "method_not_allowed", "method not allowed")
+                    return
+                if not self._shell_authorized():
+                    return
+                self._send_json(200, self.api.register_shell_path(self._read_json()),
+                                "shell_path_response")
+                return
             if not self._authorized():
                 return
-            path = urlsplit(self.path).path
             if method == "OPTIONS":
                 if self.api.allowed_origin and self.headers.get("Origin") == self.api.allowed_origin:
                     self.send_response(204)
@@ -337,6 +390,20 @@ class _Handler(BaseHTTPRequestHandler):
         raise AttributeError(name)
 
 
+def _install_test_adapter():
+    """Source-only smoke-test adapter hook; ignored in packaged builds."""
+    name = os.environ.get("STUDYFORGE_TEST_ADAPTER")
+    if not name:
+        return
+    if not running_from_source():
+        raise ValueError("STUDYFORGE_TEST_ADAPTER is only allowed when started from source")
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+        raise ValueError("invalid test adapter name")
+    module = importlib.import_module(f"tests.{name}")
+    backends.ADAPTERS.clear()
+    backends.ADAPTERS[name] = module
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the StudyForge local API on 127.0.0.1.")
     parser.add_argument("--port", type=int, default=0, help="port to bind (default: ephemeral)")
@@ -349,12 +416,14 @@ def main(argv=None):
     parser.add_argument("--output-root", help="run output directory (default: out/)")
     args = parser.parse_args(argv)
     token = args.token or secrets.token_urlsafe(32)
+    shell_token = os.environ.get("STUDYFORGE_SHELL_TOKEN") or None
     try:
+        _install_test_adapter()
         api = ApiServer(token=token, input_roots=args.input_root or [ROOT],
                         development=args.development, allowed_origin=args.allowed_origin,
-                        output_root=args.output_root)
+                        output_root=args.output_root, shell_token=shell_token)
         httpd = api.make_server(port=args.port)
-    except ValueError as exc:
+    except (ValueError, ImportError) as exc:
         parser.error(str(exc))
     host, port = httpd.server_address[:2]
     print(json.dumps({"url": f"http://{host}:{port}", "token": token}), flush=True)

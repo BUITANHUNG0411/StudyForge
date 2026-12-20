@@ -1,0 +1,134 @@
+import { test, expect, type Page } from "@playwright/test";
+// @ts-expect-error plain ESM test support module shared with the screenshot script
+import { startFakeApi, recordedDocument } from "../support/fake-api.mjs";
+
+async function configurePage(page: Page, api: { url: string; token: string }, locale = "en-US") {
+  await page.addInitScript(
+    ({ url, token, language }) => {
+      Object.defineProperty(navigator, "language", { value: language, configurable: true });
+      Object.defineProperty(navigator, "languages", { value: [language], configurable: true });
+      (window as unknown as { __STUDYFORGE_API__: { url: string; token: string } }).__STUDYFORGE_API__ = {
+        url,
+        token,
+      };
+    },
+    { url: api.url, token: api.token, language: locale },
+  );
+  await page.goto("/");
+}
+
+async function chooseTypedLesson(page: Page, lessonPath: string) {
+  await page.getByTestId("lesson-path-input").fill(lessonPath);
+  await page.getByTestId("use-path").click();
+  await expect(page.getByTestId("selected-lesson")).toContainText(lessonPath.split("/").pop() ?? lessonPath);
+}
+
+test("runs a lesson, shows live progress and done counts with profile", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await expect(page.getByTestId("cli-select")).toContainText("opencode");
+    await chooseTypedLesson(page, "/tmp/lesson.md");
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("progress-card")).toBeVisible();
+    await expect(page.getByTestId("profile-badge")).toContainText("coding");
+    await expect(page.getByTestId("profile-badge")).toContainText("code fences");
+    await expect(page.getByTestId("elapsed")).toContainText("Elapsed");
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    const document = recordedDocument();
+    await expect(page.getByTestId("done-summary")).toHaveText(
+      `${document.blocks.length} blocks · 1 scene`,
+    );
+    await expect(page.getByTestId("profile-badge")).toContainText("coding");
+    await expect(page.getByText("missing or unusable asset")).toBeVisible();
+    expect(api.requests.some((entry: { body: { path?: string } }) => entry.body?.path === "/tmp/lesson.md")).toBe(true);
+  } finally {
+    await api.close();
+  }
+});
+
+test("shows the first cause on an error", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await expect(page.getByTestId("cli-select")).toContainText("opencode");
+    await chooseTypedLesson(page, "/tmp/error.md");
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("error-card")).toBeVisible({ timeout: 10_000 });
+    const cause = await page.getByTestId("error-cause").textContent();
+    expect(cause).toContain("parse error:");
+    expect(cause).not.toContain("second cause");
+  } finally {
+    await api.close();
+  }
+});
+
+test("cancels a running lesson", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await expect(page.getByTestId("cli-select")).toContainText("opencode");
+    await chooseTypedLesson(page, "/tmp/cancel.md");
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("cancel-run")).toBeVisible();
+    await expect(page.getByTestId("step-generate")).toHaveAttribute("data-status", "running");
+    await page.getByTestId("cancel-run").click();
+    await expect(page.getByTestId("cancelled-card")).toBeVisible({ timeout: 10_000 });
+    expect(api.requests.some((entry: { path?: string }) => entry.path?.endsWith("/cancel"))).toBe(true);
+  } finally {
+    await api.close();
+  }
+});
+
+test("explains a missing adapter and missing model clearly", async ({ page }) => {
+  const noAdapters = await startFakeApi({ adapters: [] });
+  try {
+    await configurePage(page, noAdapters);
+    await expect(page.getByTestId("no-adapters")).toBeVisible();
+    await expect(page.getByTestId("start-run")).toBeDisabled();
+  } finally {
+    await noAdapters.close();
+  }
+  const noModels = await startFakeApi({
+    adapters: [{
+      adapter: "opencode",
+      installed: true,
+      version: "2.5.1",
+      logged_in: true,
+      models: null,
+      error: null,
+    }],
+  });
+  try {
+    await configurePage(page, noModels);
+    await expect(page.getByTestId("no-models")).toBeVisible();
+    await expect(page.getByTestId("start-run")).toBeDisabled();
+  } finally {
+    await noModels.close();
+  }
+});
+
+test("toggles themes by keyboard and respects reduced motion", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.getByTestId("cli-select")).toContainText("opencode");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.getByTestId("toggle-theme").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.keyboard.press("Space");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await chooseTypedLesson(page, "/tmp/lesson.md");
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("progress-card")).toBeVisible();
+    const spinner = page.locator(".sf-spinner").first();
+    if (await spinner.count()) {
+      expect(await spinner.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+    }
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await api.close();
+  }
+});

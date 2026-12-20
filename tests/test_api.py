@@ -316,6 +316,101 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(second_events[-1]["kind"], "done")
         self.assertEqual(self.wait_run(second_id)["status"], "succeeded")
 
+    def test_shell_path_handoff_requires_shell_token_and_allows_only_registered_path(self):
+        outside = self.root / "picked.md"
+        outside.write_text("# Picked\nSource text.\n", encoding="utf-8")
+        unprovided = self.root / "unprovided.md"
+        unprovided.write_text("# Unprovided\nSource text.\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "shell token must differ"):
+            ApiServer(token="same", shell_token="same", input_roots=[self.inputs],
+                      output_root=self.outputs)
+        api = ApiServer(token="viewer-token", input_roots=[self.inputs],
+                        output_root=self.outputs, shell_token="shell-secret")
+        httpd = api.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        port = httpd.server_address[1]
+
+        def call(method, path, *, token, body=None):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            headers = {}
+            if token is not None:
+                headers["Authorization"] = f"Bearer {token}"
+            payload = None
+            if body is not None:
+                payload = json.dumps(body).encode("utf-8")
+                headers["Content-Type"] = "application/json"
+            conn.request(method, path, payload, headers)
+            response = conn.getresponse()
+            data = response.read()
+            status = response.status
+            conn.close()
+            return status, json.loads(data.decode("utf-8")) if data else None
+
+        try:
+            body = {"schema_version": 1, "path": str(outside)}
+            status, error = call("POST", "/shell/lesson-path", token="viewer-token", body=body)
+            self.assertEqual(status, 401)
+            self.assert_contract(error, "error")
+            status, error = call("POST", "/runs", token="shell-secret", body={
+                "schema_version": 1, "path": str(outside),
+                "adapter": "fake", "model": "model-x"})
+            self.assertEqual(status, 401)
+            self.assert_contract(error, "error")
+            status, error = call("POST", "/shell/lesson-path", token="shell-secret", body={
+                "schema_version": 1, "path": str(unprovided), "extra": 1})
+            self.assertEqual(status, 400)
+            self.assert_contract(error, "error")
+            status, registered = call("POST", "/shell/lesson-path", token="shell-secret", body=body)
+            self.assertEqual(status, 200)
+            self.assert_contract(registered, "shell_path_response")
+            self.assertEqual(registered["path"], str(outside.resolve()))
+            status, run = call("POST", "/runs", token="viewer-token", body={
+                "schema_version": 1, "path": str(outside),
+                "adapter": "fake", "model": "model-x"})
+            self.assertEqual(status, 202)
+            self.assert_contract(run, "run_response")
+            run_id = run["run"]["run_id"]
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                status, state = call("GET", f"/runs/{run_id}", token="viewer-token")
+                if state["run"]["status"] in ("succeeded", "failed", "cancelled"):
+                    break
+                time.sleep(0.01)
+            self.assertEqual(state["run"]["status"], "succeeded")
+            status, error = call("POST", "/runs", token="viewer-token", body={
+                "schema_version": 1, "path": str(unprovided),
+                "adapter": "fake", "model": "model-x"})
+            self.assertEqual(status, 403)
+            self.assert_contract(error, "error")
+            self.assertEqual(error["error"]["code"], "local_paths_disabled")
+            status, error = call("POST", "/shell/lesson-path", token="viewer-token", body=body)
+            self.assertEqual(status, 401)
+            self.assert_contract(error, "error")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            api.manager.close()
+
+        disabled = ApiServer(token="viewer-token", input_roots=[self.inputs],
+                             output_root=self.outputs)
+        httpd = disabled.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=10)
+            conn.request("POST", "/shell/lesson-path", body=b'{"schema_version":1,"path":"/x.md"}',
+                         headers={"Authorization": "Bearer anything", "Content-Type": "application/json"})
+            response = conn.getresponse()
+            body = json.loads(response.read().decode("utf-8"))
+            self.assertEqual(response.status, 404)
+            self.assert_contract(body, "error")
+            conn.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            disabled.manager.close()
+
     def test_development_flag_source_check_cors_and_origin_validation(self):
         with mock.patch("api.server.running_from_source", return_value=False):
             with self.assertRaisesRegex(ValueError, "started from source"):

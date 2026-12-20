@@ -1,0 +1,355 @@
+import http from "node:http";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, "..", "..", "..");
+const recordedPath = path.join(
+  repoRoot,
+  "tests",
+  "fixtures",
+  "vi_gpio_v15_live",
+  "attempt0.raw.txt",
+);
+
+export function recordedDocument() {
+  const raw = readFileSync(recordedPath, "utf8");
+  const match = raw.match(/<<<BLOCKS\s*([\s\S]*?)\s*BLOCKS>>>/);
+  if (!match) throw new Error("recorded fixture has no BLOCKS region");
+  const body = match[1].replace(/^```\w*\s*|\s*```$/g, "").trim();
+  const parsed = JSON.parse(body);
+  return { schema_version: 2, blocks: parsed.blocks, scenes: parsed.scenes ?? [] };
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function json(res, status, body, origin) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(payload),
+    "Cache-Control": "no-store",
+    ...(origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
+  });
+  res.end(payload);
+}
+
+export async function startFakeApi(options = {}) {
+  const adapters = options.adapters ?? [
+    {
+      adapter: "opencode",
+      installed: true,
+      version: "2.5.1",
+      logged_in: true,
+      models: ["opencode-go/deepseek-v4.1-flash", "opencode-go/second-model"],
+      error: null,
+    },
+  ];
+  const token = options.token ?? "fake-viewer-token";
+  const origin = options.origin ?? "*";
+  const requests = [];
+  const runs = new Map();
+  const sockets = new Set();
+  let counter = 0;
+
+  function emit(run, kind, payload = {}) {
+    const event = {
+      schema_version: 1,
+      run_id: run.run_id,
+      seq: run.events.length,
+      kind,
+      timestamp: Date.now() / 1000,
+      ...payload,
+    };
+    run.events.push(event);
+    for (const listener of run.listeners) listener(event);
+    if (["done", "error", "cancelled"].includes(kind)) {
+      run.terminal = true;
+      run.status = kind === "done" ? "succeeded" : kind === "cancelled" ? "cancelled" : "failed";
+      for (const listener of run.listeners) listener(null);
+    }
+  }
+
+  function publicRun(run) {
+    return {
+      run_id: run.run_id,
+      lesson: run.lesson,
+      status: run.status,
+      adapter: run.adapter,
+      model: run.model,
+      created_at: run.created_at,
+      started_at: run.started_at,
+      ended_at: run.ended_at,
+      error: run.error,
+      warnings: run.warnings,
+      result_available: Boolean(run.result) && run.status === "succeeded",
+    };
+  }
+
+  function scheduleSuccess(run, document) {
+    run.status = "running";
+    run.started_at = Date.now() / 1000;
+    emit(run, "queued");
+    setTimeout(() => {
+      emit(run, "started");
+      emit(run, "stage", { stage: "input" });
+      emit(run, "step", { step: "read", status: "running", started_at: Date.now() / 1000 });
+      setTimeout(() => {
+        emit(run, "step", {
+          step: "read",
+          status: "done",
+          started_at: Date.now() / 1000 - 0.05,
+          ended_at: Date.now() / 1000,
+          duration_s: 0.05,
+          title: "Lesson",
+          heading_count: 3,
+          image_count: 0,
+          code_file_count: 0,
+          warnings: [],
+        });
+        emit(run, "stage", { stage: "stage1" });
+        emit(run, "step", { step: "prompt", status: "running" });
+        setTimeout(() => {
+          emit(run, "step", {
+            step: "prompt",
+            status: "done",
+            duration_s: 0.02,
+            prompt_version: "18",
+            chars: 11332,
+            layers: ["teaching", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding"],
+            profile: "coding",
+            profile_reason: "code fences",
+          });
+          emit(run, "stage", { stage: "stage2" });
+          emit(run, "step", { step: "generate", status: "running", phase: "receiving", request_sent: true });
+          setTimeout(() => {
+            emit(run, "step", {
+              step: "generate",
+              status: "done",
+              duration_s: 1.2,
+              request_sent: true,
+              tokens: { input: 4200, output: 300, reasoning: 40, cache_read: 0, cache_write: 0 },
+              tokens_reported: true,
+            });
+            emit(run, "step", { step: "validate", status: "running" });
+            setTimeout(() => {
+              const warnings = ["missing or unusable asset: assets/board-photo.png"];
+              emit(run, "warning", { message: warnings[0] });
+              emit(run, "step", {
+                step: "validate",
+                status: "done",
+                duration_s: 0.08,
+                block_count: document.blocks.length,
+                warnings,
+                summaries_kept: 0,
+                summaries_dropped: 0,
+                output_states: { known_empty: 0, unknown: 0 },
+              });
+              run.result = { schema_version: 1, run_id: run.run_id, blocks: document, warnings };
+              run.warnings = warnings;
+              emit(run, "done", {});
+              run.ended_at = Date.now() / 1000;
+            }, 250);
+          }, 1200);
+        }, 200);
+      }, 150);
+    }, 50);
+  }
+
+  function scheduleError(run) {
+    run.status = "running";
+    run.started_at = Date.now() / 1000;
+    emit(run, "queued");
+    setTimeout(() => {
+      emit(run, "started");
+      emit(run, "stage", { stage: "input" });
+      emit(run, "step", { step: "read", status: "running" });
+      setTimeout(() => {
+        emit(run, "step", { step: "read", status: "done", duration_s: 0.05 });
+        emit(run, "stage", { stage: "stage1" });
+        emit(run, "step", { step: "prompt", status: "running" });
+        setTimeout(() => {
+          emit(run, "step", { step: "prompt", status: "done", duration_s: 0.02, profile: "general", profile_reason: "no code fences, shell commands or source files" });
+          emit(run, "stage", { stage: "stage2" });
+          emit(run, "step", { step: "generate", status: "running" });
+          setTimeout(() => {
+            const validationErrors = ["parse error: no <<<BLOCKS ... BLOCKS>>> region found", "second cause"];
+            run.error = validationErrors[0];
+            emit(run, "step", { step: "generate", status: "failed", duration_s: 0.3, message: validationErrors[0] });
+            emit(run, "error", {
+              message: "Review gate failed after 0 fix rounds",
+              validation_errors: validationErrors,
+            });
+            run.ended_at = Date.now() / 1000;
+          }, 350);
+        }, 150);
+      }, 150);
+    }, 50);
+  }
+
+  function scheduleCancel(run) {
+    run.status = "running";
+    run.started_at = Date.now() / 1000;
+    emit(run, "queued");
+    setTimeout(() => {
+      emit(run, "started");
+      emit(run, "stage", { stage: "stage2" });
+      emit(run, "step", { step: "read", status: "done", duration_s: 0.05 });
+      emit(run, "step", { step: "prompt", status: "done", duration_s: 0.02, profile: "coding", profile_reason: "code fences" });
+      emit(run, "step", { step: "generate", status: "running", phase: "receiving" });
+      run.cancelable = true;
+    }, 50);
+  }
+
+  const server = http.createServer((req, res) => {
+    const requestOrigin = req.headers.origin;
+    const allowOrigin = origin === "*" ? requestOrigin ?? "*" : origin;
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, {
+        ...(allowOrigin ? { "Access-Control-Allow-Origin": allowOrigin, Vary: "Origin" } : {}),
+        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      });
+      res.end();
+      return;
+    }
+    if (req.headers.authorization !== `Bearer ${token}`) {
+      json(res, 401, { schema_version: 1, error: { code: "unauthorized", message: "invalid or missing token" } }, allowOrigin);
+      return;
+    }
+    const url = new URL(req.url, "http://127.0.0.1");
+    if (req.method === "GET" && url.pathname === "/health") {
+      json(res, 200, { schema_version: 1, status: "ok" }, allowOrigin);
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/adapters") {
+      json(res, 200, { schema_version: 1, adapters }, allowOrigin);
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/runs") {
+      json(res, 200, { schema_version: 1, runs: [...runs.values()].map(publicRun) }, allowOrigin);
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/runs") {
+      let raw = "";
+      req.on("data", (chunk) => { raw += chunk; });
+      req.on("end", () => {
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          json(res, 400, { schema_version: 1, error: { code: "invalid_json", message: "invalid JSON" } }, allowOrigin);
+          return;
+        }
+        requests.push({ method: "POST", path: url.pathname, body });
+        counter += 1;
+        const runId = `run-${counter.toString(16).padStart(16, "0")}`;
+        const basename = String(body.path ?? "").split(/[\\/]/).pop() ?? "";
+        const run = {
+          run_id: runId,
+          lesson: basename,
+          status: "queued",
+          adapter: body.adapter,
+          model: body.model,
+          created_at: Date.now() / 1000,
+          started_at: null,
+          ended_at: null,
+          error: null,
+          warnings: [],
+          events: [],
+          listeners: new Set(),
+          terminal: false,
+          result: null,
+        };
+        runs.set(runId, run);
+        json(res, 202, { schema_version: 1, run: publicRun(run) }, allowOrigin);
+        if (basename === "error.md") scheduleError(run);
+        else if (basename === "cancel.md") scheduleCancel(run);
+        else scheduleSuccess(run, recordedDocument());
+      });
+      return;
+    }
+    const runMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)(?:\/(events|cancel|result))?$/);
+    if (runMatch) {
+      const run = runs.get(runMatch[1]);
+      if (!run) {
+        json(res, 404, { schema_version: 1, error: { code: "run_not_found", message: "unknown run" } }, allowOrigin);
+        return;
+      }
+      const action = runMatch[2];
+      if (!action && req.method === "GET") {
+        json(res, 200, { schema_version: 1, run: publicRun(run) }, allowOrigin);
+        return;
+      }
+      if (action === "cancel" && req.method === "POST") {
+        requests.push({ method: "POST", path: url.pathname, body: null });
+        if (run.status === "running" && !run.terminal) {
+          setTimeout(() => {
+            if (run.terminal) return;
+            emit(run, "cancelled", { message: "Run cancelled" });
+            run.ended_at = Date.now() / 1000;
+          }, 120);
+        }
+        json(res, 202, { schema_version: 1, run: publicRun(run) }, allowOrigin);
+        return;
+      }
+      if (action === "result" && req.method === "GET") {
+        if (!run.result || run.status !== "succeeded") {
+          json(res, 409, { schema_version: 1, error: { code: "run_not_ready", message: "run has no validated result" } }, allowOrigin);
+          return;
+        }
+        json(res, 200, run.result, allowOrigin);
+        return;
+      }
+      if (action === "events" && req.method === "GET") {
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+          Connection: "close",
+          ...(allowOrigin ? { "Access-Control-Allow-Origin": allowOrigin, Vary: "Origin" } : {}),
+        });
+        let closed = false;
+        const send = (event) => {
+          if (closed || !event) return;
+          res.write(`id: ${event.seq}\nevent: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`);
+        };
+        for (const event of run.events) send(event);
+        if (run.terminal) {
+          res.end();
+          return;
+        }
+        run.listeners.add(send);
+        req.on("close", () => {
+          closed = true;
+          run.listeners.delete(send);
+        });
+        return;
+      }
+    }
+    json(res, 404, { schema_version: 1, error: { code: "not_found", message: "unknown endpoint" } }, allowOrigin);
+  });
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  const url = `http://127.0.0.1:${address.port}`;
+  return {
+    url,
+    token,
+    requests,
+    runs,
+    close: () =>
+      new Promise((resolve) => {
+        for (const socket of sockets) socket.destroy();
+        server.close(() => resolve());
+      }),
+  };
+}

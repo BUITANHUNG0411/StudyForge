@@ -1,0 +1,705 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  CircleEllipsis,
+  FolderOpen,
+  Loader2,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  Terminal,
+  XCircle,
+} from "lucide-react";
+import type { ApiAdapter, ApiRunResult } from "../../generated/contracts";
+import {
+  applyResult,
+  elapsedSeconds,
+  initialProgress,
+  reduceRunEvent,
+  startProgress,
+  type RunProgress,
+  type StepName,
+} from "../../api/events";
+import { cancelRun, fetchAdapters, fetchResult, startRun, streamRunEvents } from "../../api/client";
+import {
+  currentLocale,
+  initialLesson,
+  isTauri,
+  onLessonDropped,
+  pickLesson,
+  supportsTypedPath,
+} from "../../platform";
+import { strings } from "../../strings";
+import { tokens } from "../../tokens";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
+
+const STEP_ORDER: StepName[] = ["read", "prompt", "generate", "validate"];
+
+function errorText(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message.split(/\r?\n/)[0];
+  return String(error);
+}
+
+function basename(filePath: string): string {
+  const parts = filePath.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? filePath;
+}
+
+function formatElapsed(seconds: number): string {
+  return `${seconds.toFixed(1)} s`;
+}
+
+function availableAdapters(adapters: ApiAdapter[]): ApiAdapter[] {
+  return adapters.filter((adapter) => adapter.installed && adapter.logged_in !== false);
+}
+
+function modelsFor(adapter: ApiAdapter | undefined): string[] {
+  return Array.isArray(adapter?.models) ? adapter.models.filter(Boolean) : [];
+}
+
+function StepIcon({ status }: { status: string }) {
+  if (status === "running") return <Loader2 className="sf-spinner h-4 w-4 text-primary" aria-hidden="true" />;
+  if (status === "done") return <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />;
+  if (status === "failed") return <XCircle className="h-4 w-4 text-danger" aria-hidden="true" />;
+  if (status === "cancelled") return <XCircle className="h-4 w-4 text-warning" aria-hidden="true" />;
+  return <CircleEllipsis className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
+}
+
+export function RunScreen() {
+  const locale = useMemo(() => currentLocale(), []);
+  const text = strings[locale];
+  const typedPathAvailable = useMemo(() => supportsTypedPath(), []);
+  const [lessonPath, setLessonPath] = useState<string | null>(null);
+  const [typedPath, setTypedPath] = useState("");
+  const [adapters, setAdapters] = useState<ApiAdapter[]>([]);
+  const [adaptersStatus, setAdaptersStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [adaptersError, setAdaptersError] = useState<string | null>(null);
+  const [adapterName, setAdapterName] = useState("");
+  const [model, setModel] = useState("");
+  const [progress, setProgress] = useState<RunProgress>(initialProgress);
+  const [result, setResult] = useState<ApiRunResult | null>(null);
+  const [resultLoading, setResultLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const streamAbort = useRef<AbortController | null>(null);
+
+  const detected = useMemo(() => availableAdapters(adapters), [adapters]);
+  const selectedAdapter = useMemo(
+    () => detected.find((adapter) => adapter.adapter === adapterName),
+    [detected, adapterName],
+  );
+  const models = useMemo(() => modelsFor(selectedAdapter), [selectedAdapter]);
+  const running = progress.phase === "running";
+
+  const loadAdapters = useCallback(async (signal?: AbortSignal) => {
+    setAdaptersStatus("loading");
+    setAdaptersError(null);
+    try {
+      const rows = await fetchAdapters(signal);
+      setAdapters(rows);
+      setAdaptersStatus("ready");
+      const usable = availableAdapters(rows);
+      const firstAdapter = usable[0];
+      setAdapterName(firstAdapter?.adapter ?? "");
+      setModel(modelsFor(firstAdapter)[0] ?? "");
+    } catch (error) {
+      if (signal?.aborted) return;
+      setAdaptersStatus("error");
+      setAdaptersError(errorText(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAdapters(controller.signal);
+    return () => controller.abort();
+  }, [loadAdapters]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    if (isTauri()) {
+      void initialLesson().then((path) => {
+        if (!disposed && path) setLessonPath(path);
+      });
+      void onLessonDropped((path) => {
+        if (disposed || running) return;
+        setLessonPath(path);
+        setResult(null);
+        setProgress(initialProgress());
+        setActionError(null);
+      }).then((unlisten) => {
+        if (disposed) unlisten();
+        else unsubscribe = unlisten;
+      });
+    }
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, [running]);
+
+  useEffect(() => {
+    if (progress.phase !== "running") {
+      setNow(Date.now());
+      return;
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(timer);
+  }, [progress.phase]);
+
+  useEffect(() => {
+    if (progress.phase !== "done" || !progress.runId || result) return;
+    const controller = new AbortController();
+    let active = true;
+    setResultLoading(true);
+    fetchResult(progress.runId, controller.signal)
+      .then((loaded) => {
+        if (!active) return;
+        setResult(loaded);
+        setProgress((previous) => applyResult(previous, loaded));
+      })
+      .catch((error) => {
+        if (!active) return;
+        setProgress((previous) => ({
+          ...previous,
+          phase: "error",
+          endedAtMs: Date.now(),
+          errorCause: errorText(error),
+          errorMessage: errorText(error),
+        }));
+      })
+      .finally(() => {
+        if (active) setResultLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [progress.phase, progress.runId, result]);
+
+  useEffect(
+    () => () => {
+      streamAbort.current?.abort();
+    },
+    [],
+  );
+
+  const chooseAdapter = (value: string) => {
+    setAdapterName(value);
+    const adapter = detected.find((item) => item.adapter === value);
+    setModel(modelsFor(adapter)[0] ?? "");
+  };
+
+  const resetRun = () => {
+    streamAbort.current?.abort();
+    streamAbort.current = null;
+    setProgress(initialProgress());
+    setResult(null);
+    setResultLoading(false);
+    setCancelling(false);
+    setActionError(null);
+  };
+
+  const chooseLesson = async () => {
+    if (running) return;
+    setActionError(null);
+    try {
+      const picked = await pickLesson();
+      if (picked) {
+        setLessonPath(picked);
+        resetRun();
+      }
+    } catch (error) {
+      setActionError(errorText(error));
+    }
+  };
+
+  const useTypedPath = () => {
+    if (running) return;
+    const trimmed = typedPath.trim();
+    if (!trimmed) return;
+    setLessonPath(trimmed);
+    resetRun();
+  };
+
+  const beginRun = async () => {
+    if (!lessonPath || !selectedAdapter || !model || running) return;
+    resetRun();
+    const requestedLesson = lessonPath;
+    let run;
+    try {
+      run = await startRun({ path: requestedLesson, adapter: adapterName, model });
+    } catch (error) {
+      const cause = errorText(error);
+      setProgress({
+        ...initialProgress(),
+        phase: "error",
+        startedAtMs: Date.now(),
+        endedAtMs: Date.now(),
+        errorMessage: cause,
+        errorCause: cause,
+      });
+      return;
+    }
+    let current = startProgress(run.run_id, Date.now());
+    setProgress(current);
+    const controller = new AbortController();
+    streamAbort.current = controller;
+    try {
+      await streamRunEvents(
+        run.run_id,
+        (event) => {
+          current = reduceRunEvent(current, event, Date.now());
+          setProgress(current);
+        },
+        controller.signal,
+      );
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const cause = errorText(error);
+      current = {
+        ...current,
+        phase: "error",
+        endedAtMs: Date.now(),
+        errorMessage: cause,
+        errorCause: cause,
+      };
+      setProgress(current);
+    }
+  };
+
+  const requestCancel = async () => {
+    if (!progress.runId || progress.phase !== "running") return;
+    setCancelling(true);
+    setActionError(null);
+    try {
+      await cancelRun(progress.runId);
+    } catch (error) {
+      setActionError(errorText(error));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const canStart = Boolean(lessonPath && selectedAdapter && model) && !running && !resultLoading;
+  const profileText = progress.profile ?? text.profilePending;
+  const profileBadge = (
+    <div className="flex flex-wrap items-center gap-2" data-testid="profile-badge">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {text.profileLabel}
+      </span>
+      <Badge variant={progress.profile ? "primary" : "default"}>
+        {profileText}
+        {progress.profileReason ? ` · ${progress.profileReason}` : ""}
+      </Badge>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto flex min-h-[calc(100vh-4.5rem)] w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:py-8">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+        <div className="flex flex-col gap-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>{text.lessonSection}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div
+                className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-surface-muted/60 px-4 py-6 text-center"
+                data-testid="lesson-drop-zone"
+              >
+                <div className="flex h-11 w-11 items-center justify-center rounded-pill bg-primary-soft text-primary">
+                  <FolderOpen className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="font-semibold">{text.lessonDropTitle}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{text.lessonDropHint}</p>
+                </div>
+                {isTauri() ? (
+                  <Button type="button" onClick={() => void chooseLesson()} disabled={running} data-testid="choose-lesson">
+                    {lessonPath ? text.changeLesson : text.chooseLesson}
+                  </Button>
+                ) : (
+                  <Button type="button" variant="secondary" disabled>
+                    {text.chooseLesson}
+                  </Button>
+                )}
+              </div>
+
+              {typedPathAvailable && (
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="lesson-path" className="text-sm font-semibold">
+                    {text.lessonPathLabel}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="lesson-path"
+                      className="h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      value={typedPath}
+                      onChange={(event) => setTypedPath(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") useTypedPath();
+                      }}
+                      placeholder={text.lessonPathPlaceholder}
+                      disabled={running}
+                      data-testid="lesson-path-input"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={useTypedPath}
+                      disabled={running || !typedPath.trim()}
+                      data-testid="use-path"
+                    >
+                      {text.usePath}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {lessonPath && (
+                <div
+                  className="rounded-md border border-border bg-surface-muted px-3 py-2"
+                  data-testid="selected-lesson"
+                >
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {text.selectedLesson}
+                  </p>
+                  <p className="mt-1 truncate font-mono text-sm font-semibold" title={lessonPath}>
+                    {basename(lessonPath)}
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground" title={lessonPath}>
+                    {lessonPath}
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>{text.adapterSection}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              {adaptersStatus === "loading" && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                  <Loader2 className="sf-spinner h-4 w-4" aria-hidden="true" />
+                  {text.loadingAdapters}
+                </p>
+              )}
+              {adaptersStatus === "error" && (
+                <div className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+                  <p className="font-semibold">{text.adaptersError}</p>
+                  {adaptersError && <p className="mt-1">{adaptersError}</p>}
+                </div>
+              )}
+              {adaptersStatus === "ready" && detected.length === 0 && (
+                <div
+                  className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-soft px-3 py-3 text-sm text-warning"
+                  role="alert"
+                  data-testid="no-adapters"
+                >
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{text.noAdapters}</span>
+                </div>
+              )}
+              {adaptersStatus === "ready" && detected.length > 0 && (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="cli-select" className="text-sm font-semibold">
+                      {text.cliLabel}
+                    </label>
+                    <Select value={adapterName} onValueChange={chooseAdapter} disabled={running}>
+                      <SelectTrigger id="cli-select" data-testid="cli-select">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {detected.map((adapter) => (
+                          <SelectItem key={adapter.adapter} value={adapter.adapter}>
+                            {adapter.adapter}
+                            {adapter.version ? ` · ${adapter.version}` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="model-select" className="text-sm font-semibold">
+                      {text.modelLabel}
+                    </label>
+                    {models.length > 0 ? (
+                      <Select value={model} onValueChange={setModel} disabled={running}>
+                        <SelectTrigger id="model-select" data-testid="model-select">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {models.map((name) => (
+                            <SelectItem key={name} value={name}>
+                              {name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <div
+                        className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning"
+                        role="alert"
+                        data-testid="no-models"
+                      >
+                        {text.noModels}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  type="button"
+                  onClick={() => void beginRun()}
+                  disabled={!canStart}
+                  data-testid="start-run"
+                >
+                  <Play className="h-4 w-4" aria-hidden="true" />
+                  {text.start}
+                </Button>
+                {running && (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() => void requestCancel()}
+                    disabled={cancelling}
+                    data-testid="cancel-run"
+                  >
+                    {cancelling ? <Loader2 className="sf-spinner h-4 w-4" aria-hidden="true" /> : <XCircle className="h-4 w-4" aria-hidden="true" />}
+                    {cancelling ? text.cancelling : text.cancel}
+                  </Button>
+                )}
+              </div>
+              {actionError && (
+                <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+                  {actionError}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-5">
+          {progress.phase === "idle" && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{text.progressTitle}</CardTitle>
+                <CardDescription>
+                  {isTauri() ? text.lessonDropHint : text.lessonPathLabel}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Terminal className="h-4 w-4" aria-hidden="true" />
+                  <span>{text.profilePending}</span>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {running && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: tokens.motion.normalMs / 1000 }}
+            >
+              <Card data-testid="progress-card">
+                <CardHeader className="flex-row items-start justify-between gap-3">
+                  <div>
+                    <CardTitle>{text.progressTitle}</CardTitle>
+                    <CardDescription aria-live="polite" role="status" aria-label={text.progressAria}>
+                      {text.stageLabel}: {progress.stage ? text.stageNames[progress.stage] ?? progress.stage : text.queued}
+                    </CardDescription>
+                  </div>
+                  <Badge variant="primary" data-testid="elapsed">
+                    {text.elapsedLabel}: {formatElapsed(elapsedSeconds(progress, now))}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4">
+                  {profileBadge}
+                  <div>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {text.stepsLabel}
+                    </p>
+                    <ol className="flex flex-col gap-2">
+                      {STEP_ORDER.map((step) => {
+                        const info = progress.steps[step];
+                        const active = progress.currentStep === step && info.status === "running";
+                        return (
+                          <li
+                            key={step}
+                            className={`flex items-center justify-between gap-3 rounded-md border px-3 py-2 ${
+                              active ? "border-primary bg-primary-soft" : "border-border bg-surface-muted/50"
+                            }`}
+                            data-testid={`step-${step}`}
+                            data-status={info.status}
+                          >
+                            <span className="flex items-center gap-2 text-sm font-semibold">
+                              <StepIcon status={info.status} />
+                              {text.stepNames[step]}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {text.stepStatus[info.status]}
+                              {info.durationS !== null ? ` · ${formatElapsed(info.durationS)}` : ""}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                  {progress.warnings.length > 0 && (
+                    <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning">
+                      <p className="font-semibold">
+                        {text.doneWarnings}: {progress.warnings.length}
+                      </p>
+                      <ul className="mt-1 list-disc space-y-1 pl-5">
+                        {progress.warnings.map((warning) => (
+                          <li key={warning}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </motion.div>
+          )}
+
+          {progress.phase === "done" && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: tokens.motion.normalMs / 1000 }}
+            >
+              <Card
+                className="border-success-border"
+                role="status"
+                aria-live="polite"
+                aria-label={text.doneAria}
+                data-testid="done-card"
+              >
+                <CardHeader className="flex-row items-start gap-3">
+                  <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-success" aria-hidden="true" />
+                  <div>
+                    <CardTitle>{text.doneTitle}</CardTitle>
+                    <CardDescription data-testid="done-summary">
+                      {result
+                        ? text.doneSummary(progress.blockCount ?? 0, progress.sceneCount ?? 0)
+                        : text.loadingResult}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4">
+                  {profileBadge}
+                  {resultLoading && !result && (
+                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="sf-spinner h-4 w-4" aria-hidden="true" />
+                      {text.loadingResult}
+                    </p>
+                  )}
+                  {progress.warnings.length > 0 && (
+                    <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning">
+                      <p className="font-semibold">
+                        {text.doneWarnings}: {progress.warnings.length}
+                      </p>
+                      <ul className="mt-1 list-disc space-y-1 pl-5">
+                        {progress.warnings.map((warning) => (
+                          <li key={warning}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setLessonPath(null);
+                        setTypedPath("");
+                        resetRun();
+                      }}
+                      data-testid="run-another"
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                      {text.runAnother}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          )}
+
+          {progress.phase === "error" && (
+            <Card
+              className="border-danger-border"
+              role="alert"
+              aria-label={text.errorAria}
+              data-testid="error-card"
+            >
+              <CardHeader className="flex-row items-start gap-3">
+                <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-danger" aria-hidden="true" />
+                <div>
+                  <CardTitle>{text.errorTitle}</CardTitle>
+                  <CardDescription>{text.errorCause}</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 font-mono text-sm text-danger" data-testid="error-cause">
+                  {progress.errorCause}
+                </p>
+                {profileBadge}
+                <div>
+                  <Button type="button" variant="secondary" onClick={resetRun} data-testid="run-another">
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    {text.runAnother}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {progress.phase === "cancelled" && (
+            <Card
+              className="border-warning-border"
+              role="status"
+              aria-live="polite"
+              data-testid="cancelled-card"
+            >
+              <CardHeader className="flex-row items-start gap-3">
+                <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-warning" aria-hidden="true" />
+                <div>
+                  <CardTitle>{text.cancelledTitle}</CardTitle>
+                  <CardDescription>{progress.cancelledMessage ?? text.cancelledSummary}</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                {profileBadge}
+                <div>
+                  <Button type="button" variant="secondary" onClick={resetRun} data-testid="run-another">
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    {text.runAnother}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      <footer className="mt-auto border-t border-border pt-3 text-xs text-muted-foreground">
+        {text.footerNote}
+      </footer>
+    </div>
+  );
+}

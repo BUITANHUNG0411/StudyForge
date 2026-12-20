@@ -1,8 +1,9 @@
 # Development
 
-StudyForge is a Python lesson-processing backend. Its final deliverable is a
-validated `blocks.json`; a local HTTP/SSE API now sits over `pipeline/` and a
-web viewer is future work.
+StudyForge is a local desktop tool. `pipeline/` produces a validated
+`blocks.json`, a local HTTP/SSE API in `api/` sits over it, and the React +
+TypeScript viewer in `ui/` runs in a Tauri v2 shell (`ui/src-tauri/`) with a
+run screen; the lesson reader screen is next.
 
 ## Setup
 
@@ -32,8 +33,7 @@ The thin standard-library HTTP/SSE API lives in `api/`. It binds only
 sends no wildcard CORS headers. A browser preflight `OPTIONS` from the one
 configured `--allowed-origin` is accepted without the token (browsers do not
 send `Authorization` on preflight); every data request still requires it. Start
-it from source with `--development` (required for typed local lesson paths;
-packaged builds must use a shell-mediated picker path, which is not built yet):
+it from source with `--development` for typed browser-development lesson paths:
 
 ```sh
 .venv/bin/python -m api --development \
@@ -45,15 +45,26 @@ It prints one JSON line to stdout, `{"url": "http://127.0.0.1:<port>",
 "token": "<random>"}`. `--port 0` (default) picks an ephemeral port; omit
 `--token` to generate a fresh random token per launch (or pass one for a
 shell); `--input-root` is repeatable (default repository root); `--output-root`
-overrides `out/`; `--allowed-origin` takes one exact origin and rejects `*`.
-Without `--development` the API rejects typed local paths, and `--development`
-itself is refused when not running from source.
+overrides `out/`; `--allowed-origin` takes one exact origin (`http(s)` or the
+Tauri viewer origin `tauri://localhost`) and rejects `*`. Without
+`--development` the API rejects typed local paths, and `--development` itself
+is refused when not running from source.
 
-Endpoints (all data requests, including `/health`, require the bearer token; only exact-origin browser preflight `OPTIONS` is exempt):
+Outside `--development`, the desktop shell hands picked or dropped lesson paths
+to the API through the shell-only endpoint `POST /shell/lesson-path`. The API
+requires a separate shell token from `STUDYFORGE_SHELL_TOKEN` (never given to the
+viewer) and accepts only registered paths for `POST /runs`; an unregistered path
+is rejected with `403 local_paths_disabled`. Request and response shapes are
+`shell_path_request` and `shell_path_response` in `contracts/api.v1.schema.json`.
+The source-only smoke test may set `STUDYFORGE_TEST_ADAPTER` (only accepted when
+running from source) to load a recorded-response adapter instead of real CLIs.
+
+Endpoints (all data requests, including `/health`, require the viewer bearer token; only exact-origin browser preflight `OPTIONS` is exempt; `/shell/lesson-path` requires only the shell bearer token):
 
 - `GET /health`
 - `GET /adapters` — registry detection status and models per adapter
 - `POST /runs` — body `{"schema_version": 1, "path": "...", "adapter": "...", "model": "..."}` for one Markdown lesson file (folders are rejected); validates the explicit adapter/model selection before queuing
+- `POST /shell/lesson-path` — shell-only body `{"schema_version": 1, "path": "..."}`; validates one Markdown file and registers its canonical path for later `/runs` requests
 - `GET /runs`, `GET /runs/<run_id>` — recent runs in creation order
 - `POST /runs/<run_id>/cancel` — cancels a queued run or requests cancellation of the active run
 - `GET /runs/<run_id>/events` — SSE stream with stable kinds `queued`, `started`, `stage`, `master_prompt`, `review_round`, `step`, `warning`, `done`, `error`, `cancelled`; each `data:` JSON has `schema_version`, `run_id`, `seq`, `kind`, `timestamp` and sanitized measured payload fields
@@ -66,6 +77,51 @@ event so the adapter reaps its CLI process tree. API responses and events never
 include run directory, log paths, secrets or tokens. If a run is queued or
 running, `/result` returns `409 run_not_ready`.
 
+## Desktop viewer (`ui/`)
+
+Stack: Vite 6, React 19, TypeScript strict, Tailwind CSS v4, shadcn/ui
+components (Radix + CVA), Motion, Tauri v2. Tooling versions follow the
+approved WebKitGTK spike; no dependency is imported from `spikes/`.
+
+Prerequisites on Fedora: Node 22/npm, Rust/Cargo with `~/.cargo/bin` on `PATH`,
+WebKitGTK 4.1, `/usr/bin/WebKitWebDriver` and `~/.local/bin/tauri-driver` for
+the Tauri smoke test, plus the repo `.venv`. Playwright's Chromium is reused
+from the user cache for the browser tests.
+
+```sh
+cd ui
+npm ci
+npm run generate:types      # contracts/api.v1, blocks.v2, scene.v2 -> src/generated/contracts.ts
+npm run typecheck
+npm test                    # Vitest unit tests + Playwright Chromium e2e vs Vite dev + fake API
+npm run screenshots         # refresh docs/screenshots/run-screen/ (light/dark states)
+npx tauri build --debug --no-bundle
+npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, real API, fake adapter
+```
+
+- **Layout:** `ui/src/tokens.ts` holds the single design-token source (light and
+  dark palettes, spacing, radii, motion, fonts) and feeds Tailwind through CSS
+  variables; `ui/src/strings.ts` holds Vietnamese and English strings (system
+  locale, Vietnamese by default); `ui/src/platform.ts` is the only module that
+  knows Tauri IPC or the API connection; `ui/src/api/` holds the typed API
+  client and SSE event reducer; `ui/src/features/run-screen/` is the run screen;
+  `ui/src/components/ui/` holds the shadcn/ui primitives. Bundled Noto Sans and
+  Noto Sans Mono fonts (SIL OFL, license beside them) render Vietnamese.
+- **Types:** `scripts/generate-types.mjs` generates
+  `ui/src/generated/contracts.ts` from the versioned contracts; do not hand-edit
+  contract types. Re-run `npm run generate:types` after contract changes.
+- **Shell:** `ui/src-tauri/` launches `.venv/bin/python -m api --port 0
+  --allowed-origin tauri://localhost` in its own process group with a random
+  `STUDYFORGE_SHELL_TOKEN`. Only the platform module receives the API port and
+  viewer token through the `api_context` command. The picker and drag-and-drop
+  register the selected Markdown path with `/shell/lesson-path` before the
+  viewer can use it; the viewer never exposes typed local paths in Tauri mode.
+  The sidecar and its process group are stopped on exit and via a Linux parent-
+  death signal.
+- **Screenshots:** `docs/screenshots/run-screen/` holds every run-screen state
+  (`idle`, `no-adapters`, `running`, `done`, `error`, `cancelled`) in light and
+  dark themes, captured from the Vite dev server with the fake recorded API.
+
 ## Commands and verification
 
 ```sh
@@ -74,11 +130,16 @@ running, `/result` returns `409 run_not_ready`.
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The test modules cover backend isolation and usage, pipeline events, input
-loading and safety, integration, saved-response revalidation, recorded-response
-replay, validation, agent instructions and the local API. Tests are
-offline/mocked-provider; they do not send live AI requests. The full suite
-currently contains 174 tests.
+The Python test modules cover backend isolation and usage, pipeline events,
+input loading and safety, integration, saved-response revalidation,
+recorded-response replay, validation, agent instructions and the local API;
+the full suite contains 183 tests. They are offline/mocked-provider and never
+send live AI requests. UI verification: 14 Vitest tests, 5 Playwright Chromium
+e2e tests against the Vite dev server and fake recorded-response API, and one
+Tauri smoke test (`npm run test:tauri`) that launches the debug app through
+`tauri-driver`/`WebKitWebDriver`, runs a recorded-response lesson through the
+real API with the source-only fake adapter, and checks the sidecar stops on
+close.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -125,6 +186,13 @@ for fixtures and source-change refusal checks.
   `docs/adapters.md`.
 - `profiles/`: subject profiles (`coding.md`, `general.md`), scene vocabulary maps (`*.scenes.v1.json`) and rule data (`*.rules.v1.json`); `stages.select_profile` picks coding on code fences, shell commands or source files, otherwise general.
 - `contracts/api.v1.schema.json`: versioned local API requests, responses and events.
+- `ui/`: Vite + React + TypeScript (strict) + Tailwind + shadcn/ui + Motion run
+  screen, generated contract types, bundled Vietnamese-capable fonts, unit/e2e
+  tests, fake recorded-response API, and screenshot/Tauri smoke scripts.
+- `ui/src-tauri/`: Tauri v2 shell, CSP, capabilities and API sidecar lifecycle
+  plus shell-mediated picker/drag-drop path registration.
+- `docs/screenshots/run-screen/`: committed run-screen state screenshots (both
+  themes).
 - `samples/`: sample lesson and golden block list.
 - `tests/fixtures/`: committed recorded responses and lesson inputs.
 - `docs/`: contracts, engineering rules, decisions and current status.
@@ -165,11 +233,11 @@ for failed or cancelled runs. Unreported usage remains unknown.
 
 The local loader uses Linux no-follow file access. Public-repository fetching,
 large-lesson splitting, caching, further subject profiles beyond
-`coding`/`general`, packaged native file picker integration and the new UI remain
-future work. Lessons exceeding the
-estimated context budget stop before generation. No UI or packaging is provided
-by this checkout; the API currently accepts typed local paths only in
-`--development` mode from source.
+`coding`/`general`, the reader/scene viewer screen, packaged installers and
+bundling the Python sidecar remain future work. Lessons exceeding the estimated
+context budget stop before generation. In development the shell uses the repo
+`.venv` Python; browser development without Tauri requires
+`--development` on the API for typed paths.
 
 - [AGENTS.md](../AGENTS.md): single coding-agent entry point (product invariants, commands, layout, rule map).
 - [profiles/universal.md](../profiles/universal.md): runtime universal content rules parsed into the master prompt.

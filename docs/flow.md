@@ -46,11 +46,17 @@ Call `pipeline.run.main(md_path, on_event=None, *, output_root=None, adapter=Non
 `api/` is a thin standard-library HTTP/SSE layer over `pipeline/`: bind
 `127.0.0.1` only, require the per-launch bearer token on every request, no
 wildcard CORS, and reject typed local lesson paths unless started from source
-with the explicit development flag. Exact-origin browser CORS preflight only is
-allowed without the token; every data request requires it. Requests, responses,
-errors and SSE events are defined by `contracts/api.v1.schema.json`.
-`GET /adapters` reports registry detection and models; `POST /runs` accepts one
-lesson file path, validates an explicit adapter/model and queues the job; `GET /runs/<id>/events` streams stable event kinds; `POST
+with the explicit development flag. Outside `--development`, the desktop shell
+registers shell-picked or dropped paths through `POST /shell/lesson-path` with a
+separate `STUDYFORGE_SHELL_TOKEN`, and `/runs` accepts only registered paths.
+Exact-origin browser CORS preflight only is allowed without the token; every
+data request requires it, and the exact origin may be `http(s)` or the Tauri
+viewer origin `tauri://localhost`. Requests, responses, errors and SSE events
+are defined by `contracts/api.v1.schema.json`. `GET /adapters` reports registry
+detection and models; `POST /shell/lesson-path` registers one shell-provided
+Markdown path; `POST /runs` accepts one lesson file path, validates an explicit
+adapter/model and queues the job; `GET /runs/<id>/events` streams stable event
+kinds; `POST
 /runs/<id>/cancel` requests cancellation; `GET /runs/<id>/result` returns the
 validated `blocks.json` document and warnings. Runs execute one at a time in a
 FIFO background worker with additional requests queued; cancellation installs a

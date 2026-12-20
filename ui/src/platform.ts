@@ -1,0 +1,89 @@
+import type { UiLocale } from "./strings";
+
+export interface ApiConnection {
+  url: string;
+  token: string;
+}
+
+interface InjectedConfig {
+  __STUDYFORGE_API__?: Partial<ApiConnection>;
+  __TAURI_INTERNALS__?: unknown;
+}
+
+declare const window: InjectedConfig & {
+  location?: Location;
+  navigator?: Navigator;
+  matchMedia?: Window["matchMedia"];
+  addEventListener?: Window["addEventListener"];
+  removeEventListener?: Window["removeEventListener"];
+};
+
+function browserWindow(): InjectedConfig | undefined {
+  return typeof window === "undefined" ? undefined : window;
+}
+
+export function isTauri(): boolean {
+  return Boolean(browserWindow()?.__TAURI_INTERNALS__);
+}
+
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const api = await import("@tauri-apps/api/core");
+  return api.invoke<T>(command, args);
+}
+
+export async function getApiConnection(): Promise<ApiConnection> {
+  const win = browserWindow();
+  if (isTauri()) {
+    const value = await invoke<ApiConnection>("api_context");
+    return { url: value.url.replace(/\/$/, ""), token: value.token };
+  }
+  const injected = win?.__STUDYFORGE_API__;
+  if (injected?.url && injected.token) {
+    return { url: injected.url.replace(/\/$/, ""), token: injected.token };
+  }
+  const envUrl = import.meta.env.VITE_API_URL as string | undefined;
+  const envToken = import.meta.env.VITE_API_TOKEN as string | undefined;
+  if (envUrl && envToken) {
+    return { url: envUrl.replace(/\/$/, ""), token: envToken };
+  }
+  throw new Error("Local API connection is not configured for browser development");
+}
+
+export function supportsTypedPath(): boolean {
+  return !isTauri();
+}
+
+export async function pickLesson(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const path = await invoke<string | null>("pick_lesson");
+  return typeof path === "string" && path.length > 0 ? path : null;
+}
+
+export async function initialLesson(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const path = await invoke<string | null>("initial_lesson");
+  return typeof path === "string" && path.length > 0 ? path : null;
+}
+
+export async function onLessonDropped(listener: (path: string) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const api = await import("@tauri-apps/api/event");
+  return api.listen<string>("lesson-selected", (event) => {
+    if (typeof event.payload === "string" && event.payload.length > 0) listener(event.payload);
+  });
+}
+
+export function systemLocale(languages?: readonly string[]): UiLocale {
+  const preferred = languages
+    ? languages[0] ?? ""
+    : (typeof navigator !== "undefined" ? navigator.language : undefined) ?? "";
+  return preferred.toLowerCase().startsWith("en") ? "en" : "vi";
+}
+
+export function currentLocale(): UiLocale {
+  const language =
+    typeof navigator !== "undefined"
+      ? navigator.languages?.[0] ?? navigator.language
+      : undefined;
+  return systemLocale(language ? [language] : undefined);
+}

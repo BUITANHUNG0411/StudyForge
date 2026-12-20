@@ -38,32 +38,33 @@
 - **A failed diagram or scene degrades to a captioned placeholder** and never fails the lesson. **Scenes describe meaning, the viewer draws:** output names steps, entities and relations from a fixed vocabulary, never coordinates, styles or markup (`docs/rules/scene.md`).
 - Pipeline: local Markdown file/folder with supported sibling/referenced code and SVG/PNG/JPEG images → deterministic Stage 1 master prompt → fresh tool-free Stage 2 session of the chosen CLI → deterministic schema gate (one request by default; correction only if requested) → validated `blocks.json`.
 - Block types: `heading | theory | code | terminal | diagram | table | note`, each with `provenance` (`source | ai-inferred | ai-generated`). Heading blocks preserve source headings; `note` may carry `role: "summary"`; `code`/`terminal` carry language/shell; `terminal` holds input and output; `diagram` has `kind: embedded` (with `asset_path`) or `reference` placeholder. Versioned schemas in `contracts/`; details `docs/schema.md`.
-- Subject profiles: one self-contained file per subject in `profiles/`; Stage 1 selects exactly one. `profiles/coding.md` is defined (verbatim code, OS variant selection, register tables); add `profiles/<subject>.md` in the same shape for others. Universal runtime rules live in `profiles/universal.md`.
-- UI: no UI in this repository yet; planned React + TypeScript viewer (shadcn/ui, Motion, SVG isometric scenes) in a Tauri shell with local Python API. Rules: `docs/rules/frontend.md`, `engineering.md`, `security.md`.
+- Subject profiles: one self-contained file per subject in `profiles/`; Stage 1 selects exactly one deterministically. `profiles/coding.md` (verbatim code, OS variants, register tables) and `profiles/general.md` are defined; add `profiles/<subject>.md` in the same shape for others. Universal runtime rules live in `profiles/universal.md`.
+- UI: `ui/` is the React + TypeScript (strict) + Tailwind + shadcn/ui + Motion viewer in a Tauri v2 shell with the local Python API sidecar; the run screen exists, the reader screen is next. Rules: `docs/rules/frontend.md`, `engineering.md`, `security.md`.
 
 ## Commands
 
-Prerequisites: Python 3.11+, the packages in `requirements.txt`, and one supported AI CLI installed and logged in.
-Use the existing `.venv` (`--system-site-packages`); offline tests use recorded responses:
+Prerequisites: Python 3.11+, `requirements.txt`, one supported AI CLI logged in, Node 22/npm, Rust/Tauri CLI and WebKitGTK for `ui/`. Use the existing `.venv` (`--system-site-packages`); offline tests use recorded responses:
 ```sh
 .venv/bin/python -m pipeline.doctor
 .venv/bin/python -m compileall -q pipeline backends api
 .venv/bin/python -m unittest tests.test_validation -v   # focused
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python -m pipeline.run samples/vi-gpio/lesson.md   # live; approval only
+cd ui && npm run generate:types && npm run typecheck && npm run test   # Vitest + Playwright Chromium
+cd ui && npx tauri build --debug --no-bundle && npm run test:tauri   # Tauri smoke; sidecar stopped
 ```
-Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`. Frontend commands belong here when `ui/` exists.
+Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`.
 
 ## Layout
 
 - `pipeline/`: input loading, deterministic prompt assembly, validation, orchestration, events, doctor. No UI code.
 - `backends/`: one adapter per CLI (`opencode.py` today) behind `base.py`; registry/detection/selection in `__init__.py`.
-- `profiles/`: runtime subject rules (`coding.md`, `universal.md`) and scene/rule JSON.
-- `contracts/`: versioned block/scene JSON Schemas; Python validation derives from them.
+- `profiles/`: runtime subject rules (`coding.md`, `general.md`, `universal.md`) and scene/rule JSON.
+- `contracts/`: versioned block/scene/API JSON Schemas; Python validation and generated UI types derive from them.
 - `samples/`, `tests/fixtures/`: sample lessons, golden output, recorded responses; fixtures stay outside ignored `out/`.
 - `spikes/<name>/`: throwaway experiments with `REPORT.md`; product code never imports from `spikes/`.
-- `api/`: local HTTP/SSE API over `pipeline/` (contracts in `contracts/api.v1.schema.json`). Planned: `ui/` React viewer with `ui/src-tauri/` shell. Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
-- `config.toml`/`opencode.json`: runtime configuration; `README.md` for non-technical users; developer details in `docs/DEVELOPMENT.md`.
+- `api/`: local HTTP/SSE API over `pipeline/`; `ui/`: React/TS run screen (tokens, vi/en strings, bundled fonts, generated contracts); `ui/src-tauri/`: Tauri v2 shell launching the API sidecar and shell-picked lesson paths. Run artifacts go to `out/<lesson-dir>/<timestamp>/`.
+- `config.toml`/`opencode.json`: runtime configuration; `README.md` for non-technical users; developer details in `docs/DEVELOPMENT.md`; UI screenshots in `docs/screenshots/`.
 
 ## Rule map
 
@@ -73,5 +74,5 @@ Recreate `.venv` only with `python3 -m venv --system-site-packages .venv`. Front
 - `docs/rules/scene.md`: isometric scene contract rules.
 - `docs/rules/frontend.md`: viewer visual language, design tokens, WebKitGTK performance, accessibility, Fedora UI testing.
 - `docs/flow.md`, `docs/input.md`, `docs/schema.md`, `docs/adapters.md`, `docs/decisions.md`, `docs/BACKLOG.md`: pipeline contracts, adapter findings, decisions and open gaps.
-- `profiles/universal.md`: runtime universal content rules (`pipeline/run.py` reads them); `profiles/coding.md`: coding subject profile. `CLAUDE.md` is only a pointer to this file for Claude Code users.
+- `profiles/universal.md`: runtime universal content rules (`pipeline/run.py` reads them); `profiles/coding.md` and `profiles/general.md`: subject profiles. `CLAUDE.md` is only a pointer to this file for Claude Code users.
 - Historical verification record: `docs/archive/contracts-verification-2026-12.md`; per-task verification now goes in commit messages.

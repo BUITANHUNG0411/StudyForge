@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Viewer window: only local event listening for shell-provided lesson paths.",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}
