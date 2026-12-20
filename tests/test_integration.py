@@ -159,7 +159,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(done["summary"], summary)
         self.assertTrue(blocks_path.is_file())
         blocks = json.loads(blocks_path.read_text(encoding="utf-8"))["blocks"]
-        self.assertEqual(blocks[0]["type"], "note")
+        placeholder = next(b for b in blocks if b["id"] == summary["failed_parts"][0]["block_id"])
+        self.assertEqual(placeholder["type"], "note")
+        self.assertEqual(blocks[0]["type"], "heading")
+        self.assertEqual(blocks[0]["title"], "Đèn")
         self.assertIn("parse error", summary["failed_parts"][0]["cause"])
 
     def test_cancelled_run_persists_partial_summary(self):

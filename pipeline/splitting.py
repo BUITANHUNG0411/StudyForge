@@ -6,8 +6,11 @@ character limits; oversized chapters are recursively split at their next
 heading level, and small chapters merge with neighbours so no part is tiny.
 Splitting never edits source text: every part is an exact slice of the lesson.
 """
+import posixpath
+import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from urllib.parse import unquote, urlsplit
 
 from markdown_it import MarkdownIt
 
@@ -22,6 +25,7 @@ class Part:
     text: str
     chars: int
     ancestors: list[dict] = field(default_factory=list)
+    heading_line: int = 0
 
     @property
     def validation_md(self) -> str:
@@ -155,7 +159,8 @@ def split_lesson(md_text, *, min_chars, max_chars, fallback_title="Lesson") -> S
         text = _line_slice(lines, start, end)
         heading = title_node["title"] if title_node else title
         level = title_node["level"] if title_node else 1
-        part = Part(1, heading, level, start, end, text, len(text), [])
+        part = Part(1, heading, level, start, end, text, len(text), [],
+                    heading_line=title_node["line"] if title_node else 0)
         return SplitPlan(title=title, outline=outline, parts=[part])
 
     chapter_level = min(h["level"] for h in candidates)
@@ -173,22 +178,64 @@ def split_lesson(md_text, *, min_chars, max_chars, fallback_title="Lesson") -> S
         start = units[first][0]
         end = units[last - 1][1]
         heading, level = units[first][2], units[first][3]
+        heading_line = units[first][4]
         text = _line_slice(lines, start, end)
         ancestors = _ancestors_for_slice(headings, start, end)
-        parts.append(Part(index, heading, level, start, end, text, len(text), ancestors))
+        parts.append(Part(index, heading, level, start, end, text, len(text), ancestors,
+                          heading_line=heading_line))
     return SplitPlan(title=title, outline=outline, parts=parts)
 
 
+def outline_with_lines(md_text):
+    """Heading occurrences with 0-based source lines, outside fenced code."""
+    return [{"line": h["line"], "level": h["level"], "title": h["title"]}
+            for h in _headings(md_text)]
+
+
+def _referenced_locals(part_text):
+    """Normalized local image/link reference paths actually used in this part."""
+    from pipeline import inputs
+    refs = set()
+    for _is_image, target in inputs._references(part_text):
+        if not isinstance(target, str):
+            continue
+        parsed = urlsplit(target)
+        if parsed.scheme or parsed.netloc or not parsed.path:
+            continue
+        local = PurePosixPath(unquote(parsed.path))
+        if local.is_absolute() or "\\" in str(local):
+            continue
+        refs.add(posixpath.normpath(str(local)))
+    return refs
+
+
+def _mentions_source(text, name):
+    """Path-boundary mention of a source path or basename (never a substring)."""
+    candidates = {posixpath.normpath(str(PurePosixPath(name))), Path(name).name}
+    for candidate in candidates:
+        if not candidate:
+            continue
+        pattern = r"(?<![\w./\\-])" + re.escape(candidate) + r"(?![\w/\\-])"
+        if re.search(pattern, text):
+            return True
+    return False
+
+
 def part_source_texts(part: Part, lesson, *, include_all=False) -> dict:
-    """Only this part's Markdown and the code sources it mentions.
+    """Only this part's Markdown and the code sources it references or names.
     A one-part lesson includes every discovered source because that part is the
     whole lesson."""
     md_name = lesson.path.name
     out = {md_name: part.text}
+    refs = None if include_all else _referenced_locals(part.text)
     for name, content in lesson.sources.items():
         if name == md_name:
             continue
-        if include_all or name in part.text or Path(name).name in part.text:
+        if include_all:
+            out[name] = content
+            continue
+        key = posixpath.normpath(str(PurePosixPath(name)))
+        if key in refs or _mentions_source(part.text, name):
             out[name] = content
     return out
 
@@ -197,9 +244,11 @@ def part_manifest(part: Part, lesson, *, include_all=False) -> list:
     """Only manifest entries referenced by this part's Markdown."""
     if include_all:
         return list(lesson.manifest)
+    refs = _referenced_locals(part.text)
     out = []
     for line in lesson.manifest:
         local = line.split(": ", 1)[0]
-        if local in part.text or Path(local).name in part.text:
+        key = posixpath.normpath(str(PurePosixPath(local)))
+        if key in refs:
             out.append(line)
     return out

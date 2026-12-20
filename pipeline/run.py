@@ -2,7 +2,7 @@
 import concurrent.futures, hashlib, json, os, re, shutil, sys, tempfile, threading, time, tomllib
 from datetime import datetime
 from pathlib import Path
-from pipeline import inputs, stages, cancellation, notices, schema, splitting, contracts
+from pipeline import inputs, stages, cancellation, notices, schema, splitting, contracts, headings
 from pipeline.stages import redact
 from backends import select_adapter
 from backends.base import GenerationTimeout
@@ -583,11 +583,14 @@ class _PartTracker:
 
     def snapshot(self):
         with self._lock:
+            now = time.time()
             out = []
             for item in self.states:
                 entry = {key: item[key] for key in
                          ("part", "heading", "level", "status", "started_at", "elapsed_s",
                           "attempt", "prompt_chars")}
+                if item["status"] == "running" and isinstance(item.get("started_at"), (int, float)):
+                    entry["elapsed_s"] = round(max(0.0, now - item["started_at"]), 3)
                 if item.get("message"):
                     entry["message"] = item["message"]
                 out.append(entry)
@@ -638,12 +641,15 @@ class _PartTracker:
     def mark_aborted(self, status):
         changed = False
         with self._lock:
+            now = time.time()
             for item in self.states:
                 if item["status"] in ("pending", "running"):
+                    if item["status"] == "running" and isinstance(item.get("started_at"), (int, float)):
+                        item["elapsed_s"] = round(max(0.0, now - item["started_at"]), 3)
+                    elif item.get("elapsed_s") is None:
+                        item["elapsed_s"] = 0.0
                     item["status"] = status
                     changed = True
-                    if item.get("started_at") is not None and item.get("elapsed_s") is None:
-                        item["elapsed_s"] = 0.0
         if changed:
             self._publish()
             self.emit_progress()
@@ -655,6 +661,16 @@ def _write_attempt_raw(out, part_index, attempt, text):
     path = directory / f"attempt{attempt}.raw.txt"
     path.write_text(redact(str(text or "")), encoding="utf-8")
     return path.relative_to(out).as_posix()
+
+
+def _redact_record_value(value):
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [_redact_record_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_record_value(item) for key, item in value.items()}
+    return value
 
 
 def _write_part_record(out, outcome):
@@ -679,6 +695,8 @@ def _write_part_record(out, outcome):
         "reused_from": outcome.get("reused_from"),
         "block_id": outcome.get("block_id"),
     }
+    for key in ("heading", "warnings", "facts", "cause", "errors", "attempts", "reused_from"):
+        record[key] = _redact_record_value(record[key])
     path = directory / f"part-{outcome['part']:02d}.json"
     path.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -712,14 +730,44 @@ def _renumber_document(document, failed_parts):
     return document, id_map
 
 
+def _represented_heading_indices(blocks, outline):
+    bindings, errors = headings.match(blocks, outline)
+    if errors:
+        return set()
+    return set(bindings.values())
+
+
+def _heading_chain_for_part(outline, part):
+    target = next((i for i, node in enumerate(outline)
+                   if node["line"] == part.heading_line
+                   and node["title"] == part.heading and node["level"] == part.level), None)
+    if target is None:
+        target = next((i for i, node in enumerate(outline)
+                       if node["line"] == part.heading_line), None)
+    if target is None:
+        return []
+    stack = []
+    for index, node in enumerate(outline):
+        while stack and outline[stack[-1]]["level"] >= node["level"]:
+            stack.pop()
+        if index == target:
+            return [outline[item] for item in stack] + [node]
+        stack.append(index)
+    return []
+
+
 def _merge_part_outcomes(plan, outcomes_by_index, md_text):
     """Concatenate validated part documents in source order, renumber block/scene
-    IDs deterministically, insert failed-part placeholders and remap part warnings."""
+    IDs deterministically, insert failed-part placeholders (after any missing
+    source headings required by source order) and remap part warnings."""
     merged_blocks, merged_scenes = [], []
     failed_parts = []
     part_warnings = []
     block_count = 0
     scene_count = 0
+    outline = [{"index": index, "line": heading["line"], "title": heading["title"],
+                "level": heading["level"]}
+               for index, heading in enumerate(splitting.outline_with_lines(md_text))]
     for part in plan.parts:
         outcome = outcomes_by_index[part.index]
         if outcome["status"] == "done":
@@ -760,6 +808,22 @@ def _merge_part_outcomes(plan, outcomes_by_index, md_text):
             for warning in outcome.get("warnings") or []:
                 part_warnings.append(_remap_warning(warning, id_map))
         else:
+            # Anchor the placeholder under any missing source headings that
+            # belong at this source position, before whole-lesson restoration.
+            represented = _represented_heading_indices(merged_blocks, outline)
+            max_index = max(represented) if represented else -1
+            for node in _heading_chain_for_part(outline, part):
+                if node["index"] in represented:
+                    continue
+                if represented and node["index"] < max_index:
+                    continue
+                block_count += 1
+                merged_blocks.append({
+                    "id": f"b{block_count}", "type": "heading", "provenance": "source",
+                    "title": node["title"], "level": node["level"],
+                })
+                represented.add(node["index"])
+                max_index = max(max_index, node["index"])
             cause = outcome.get("cause") or "generation failed"
             block_count += 1
             new_id = f"b{block_count}"
@@ -927,24 +991,35 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
         tracker.emit_progress(extra=extras)
 
     def run_part(part):
+        info = prompts[part.index]
+        started_epoch = round(time.time(), 6)
+        started_mono = time.monotonic()
+        attempts = []
+        errors = []
+        status = "failed"
+        cause = None
+        document = None
+        part_warnings = []
+        part_facts = {}
+
+        def elapsed():
+            return round(max(0.0, time.monotonic() - started_mono), 3)
+
+        def build_outcome(rec_status, rec_cause, rec_errors):
+            return {
+                "part": part.index, "heading": part.heading, "level": part.level,
+                "chars": part.chars, "status": rec_status, "document": document,
+                "warnings": part_warnings, "facts": part_facts, "cause": rec_cause,
+                "errors": list(rec_errors), "attempts": list(attempts),
+                "elapsed_s": elapsed(), "prompt_chars": info["chars"],
+                "requests": len(attempts),
+                "reused_from": None,
+            }
+
         cancellation.install(combined)
         try:
-            info = prompts[part.index]
-            started_epoch = round(time.time(), 6)
-            started_mono = time.monotonic()
-
-            def elapsed():
-                return round(max(0.0, time.monotonic() - started_mono), 3)
-
             tracker.set_running(part.index, started_epoch, 1, elapsed())
-            attempts = []
-            errors = []
             previous_text = None
-            document = None
-            part_warnings = []
-            part_facts = {}
-            cause = None
-            status = "failed"
             for attempt in range(2):
                 if combined.is_set():
                     raise RuntimeError("Run cancelled")
@@ -995,10 +1070,11 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
                     document_out=part_document, scene_profile=scene_profile,
                     profile_rules=profile_rules, part_mode=True,
                     summary_md_text=md_text)
+                stored_errors = [redact(str(error)) for error in errs]
                 attempts.append({
                     "attempt": attempt,
                     "status": "validation_failed" if errs else "done",
-                    "errors": list(errs), "error": None, "elapsed_s": elapsed(),
+                    "errors": stored_errors, "error": None, "elapsed_s": elapsed(),
                     "session_id": result.get("session_id") if isinstance(result, dict) else None,
                     "raw_file": raw_file,
                 })
@@ -1010,42 +1086,49 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
                     cause = None
                     errors = []
                     break
-                errors = list(errs)
+                errors = stored_errors
                 previous_text = raw_text
                 safe_log(f"Review gate errors for part {part.index} attempt {attempt}: {errs}")
                 if attempt == 0:
                     continue
                 first = redact(str(errs[0])).splitlines()[0][:200] if errs else "validation failed"
                 cause = first
-            elapsed_total = elapsed()
-            outcome = {
-                "part": part.index, "heading": part.heading, "level": part.level,
-                "chars": part.chars, "status": status, "document": document,
-                "warnings": part_warnings, "facts": part_facts, "cause": cause,
-                "errors": list(errors), "attempts": attempts,
-                "elapsed_s": elapsed_total,
-                "prompt_chars": info["chars"], "requests": len(attempts),
-                "raw_files": [a.get("raw_file") for a in attempts if a.get("raw_file")],
-                "reused_from": None,
-            }
+            outcome = build_outcome(status, cause, errors if status != "done" else [])
+            _write_part_record(out, outcome)
             if status == "done":
-                tracker.set_final(part.index, "done", elapsed_total, len(attempts), None)
-                safe_log(f"Part {part.index}/{len(plan.parts)} done in {elapsed_total:g}s "
+                tracker.set_final(part.index, "done", outcome["elapsed_s"], len(attempts), None)
+                safe_log(f"Part {part.index}/{len(plan.parts)} done in {outcome['elapsed_s']:g}s "
                          f"after {len(attempts)} request(s)")
             else:
-                tracker.set_final(part.index, "failed", elapsed_total, len(attempts), cause)
+                tracker.set_final(part.index, "failed", outcome["elapsed_s"], len(attempts), cause)
                 safe_log(f"Part {part.index}/{len(plan.parts)} failed after {len(attempts)} request(s): {cause}")
             return outcome
         except Exception as exc:
             if abort_event.is_set() and fatal:
-                return {"__aborted__": True, "__error__": exc}
-            if parent_cancelled() or str(exc) == "Run cancelled":
-                return {"__cancelled__": True, "__error__": exc}
-            with fatal_lock:
-                if not fatal:
-                    fatal.append(exc)
-            abort_event.set()
-            return {"__aborted__": True, "__error__": exc}
+                rec_status, rec_cause = "failed", "aborted after another part failed"
+                result_marker = {"__aborted__": True, "__error__": exc}
+            elif parent_cancelled() or str(exc) == "Run cancelled":
+                rec_status, rec_cause = "cancelled", "Run cancelled"
+                result_marker = {"__cancelled__": True, "__error__": exc}
+            else:
+                rec_status = "failed"
+                message = redact(str(exc)).strip().splitlines()
+                rec_cause = (message[0] if message else "provider failure")[:200]
+                with fatal_lock:
+                    if not fatal:
+                        fatal.append(exc)
+                abort_event.set()
+                result_marker = {"__aborted__": True, "__error__": exc}
+            if not attempts:
+                attempts.append({
+                    "attempt": 0, "status": rec_status, "error": rec_cause,
+                    "errors": [rec_cause], "elapsed_s": elapsed(),
+                    "session_id": None, "raw_file": None,
+                })
+            outcome = build_outcome(rec_status, rec_cause, [rec_cause])
+            _write_part_record(out, outcome)
+            tracker.set_final(part.index, rec_status, outcome["elapsed_s"], len(attempts), rec_cause)
+            return result_marker
         finally:
             cancellation.install(None)
 
@@ -1137,6 +1220,7 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
         for failed in failed_parts:
             if failed["part"] == part.index:
                 entry["block_id"] = failed["block_id"]
+                outcome["block_id"] = failed["block_id"]
         final_parts.append(entry)
         _write_part_record(out, outcome)
     state["parts"] = final_parts
@@ -1161,6 +1245,30 @@ _SOURCE_HASH_MISMATCH = ("Bài học nguồn đã thay đổi so với lần rè
 _SOURCE_MISSING = ("Không tìm thấy tệp bài học nguồn còn tồn tại để kiểm tra lại. "
                    "Hãy chọn lại bài học nguồn hoặc viết lại bằng AI.")
 _RAW_MISSING = "Không tìm thấy phản hồi AI đã lưu (attempt*.raw.txt) trong thư mục lần chạy để kiểm tra lại."
+
+
+def _copy_split_raw(old_run, out, relative):
+    if not isinstance(relative, str) or not relative:
+        return False
+    rel = Path(relative)
+    if rel.is_absolute() or ".." in rel.parts or not rel.parts or rel.parts[0] != "parts":
+        return False
+    old_root = Path(old_run).resolve()
+    current = old_root
+    for component in rel.parts:
+        current = current / component
+        if current.is_symlink():
+            return False
+    source = (old_root / rel).resolve()
+    if not source.is_relative_to(old_root) or not source.is_file():
+        return False
+    destination = Path(out).resolve() / rel
+    try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+    except OSError:
+        return False
+    return True
 
 
 def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg, output_root,
@@ -1281,11 +1389,16 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
                         record = json.loads(record_path.read_text(encoding="utf-8"))
                     except (OSError, ValueError) as exc:
                         raise RuntimeError(f"missing saved part record {part.index}: {exc}") from None
-                    attempts = list(record.get("attempts") or [])
+                    attempts = [dict(item) if isinstance(item, dict) else item
+                                for item in (record.get("attempts") or [])]
+                    for attempt_record in attempts:
+                        if isinstance(attempt_record, dict) and attempt_record.get("raw_file"):
+                            if not _copy_split_raw(old_run, out, attempt_record["raw_file"]):
+                                attempt_record["raw_file"] = None
                     raw_entry = next((a for a in reversed(attempts)
                                       if isinstance(a, dict) and isinstance(a.get("raw_file"), str)), None)
                     if raw_entry is not None:
-                        raw_path = old_run / raw_entry["raw_file"]
+                        raw_path = out / raw_entry["raw_file"]
                         if not raw_path.is_file():
                             raise RuntimeError(_RAW_MISSING)
                         raw_text = raw_path.read_text(encoding="utf-8")
@@ -1345,7 +1458,6 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
                 final_parts = []
                 for part in plan.parts:
                     outcome = outcomes[part.index]
-                    _write_part_record(out, outcome)
                     entry = {
                         "part": part.index, "heading": part.heading, "level": part.level,
                         "chars": part.chars, "status": outcome["status"],
@@ -1358,6 +1470,8 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
                     for failed in failed_parts:
                         if failed["part"] == part.index:
                             entry["block_id"] = failed["block_id"]
+                            outcome["block_id"] = failed["block_id"]
+                    _write_part_record(out, outcome)
                     final_parts.append(entry)
                 state["parts"] = final_parts
                 validate_facts = {key: value for key, value in merge_facts.items()

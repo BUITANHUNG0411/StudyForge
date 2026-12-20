@@ -845,8 +845,10 @@ class ApiTest(unittest.TestCase):
         self.assert_contract(result, "run_result")
         self.assert_contract(result["blocks"], "blocks.v2.schema.json")
         self.assertEqual(len(result["failed_parts"]), 1)
-        self.assertEqual(result["failed_parts"][0]["block_id"], "b1")
-        self.assertEqual(result["blocks"]["blocks"][0]["type"], "note")
+        self.assertEqual(result["failed_parts"][0]["block_id"], "b2")
+        self.assertEqual(result["blocks"]["blocks"][0]["type"], "heading")
+        self.assertEqual(result["blocks"]["blocks"][1]["type"], "note")
+        self.assertEqual(result["blocks"]["blocks"][1]["id"], result["failed_parts"][0]["block_id"])
         status, result, _ = self.request("GET", f"/runs/{run_id}/result")
         self.assertEqual(result["failed_parts"][0]["heading"], "Lesson")
 
@@ -866,9 +868,10 @@ class ApiTest(unittest.TestCase):
         self.assert_contract(retry_result, "run_result")
         self.assertEqual(retry_result["failed_parts"], [])
         self.assertEqual(retry_result["blocks"]["blocks"][0]["type"], "theory")
-        retry_summary = json.loads(next(self.outputs.rglob("summary.json")).read_text(encoding="utf-8"))
+        retry_summaries = [json.loads(path.read_text(encoding="utf-8"))
+                           for path in self.outputs.rglob("summary.json")]
+        retry_summary = next(summary for summary in retry_summaries if summary.get("retried_from"))
         self.assertEqual(retry_summary["pipeline_requests"], 1)
-        self.assertIn("retried_from", retry_summary)
 
         # A successful run has nothing to retry.
         status, error, _ = self.request("POST", f"/runs/{retry_id}/retry-failed-parts")
@@ -912,7 +915,7 @@ class ApiTest(unittest.TestCase):
             status, result = call("GET", f"/runs/{persisted['run_id']}/result")
             self.assertEqual(status, 200)
             self.assert_contract(result, "run_result")
-            self.assertEqual(result["failed_parts"][0]["block_id"], "b1")
+            self.assertEqual(result["failed_parts"][0]["block_id"], "b2")
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
             conn.request("POST", f"/runs/{persisted['run_id']}/retry-failed-parts",
                          headers={"Authorization": "Bearer test-token"})

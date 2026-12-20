@@ -357,6 +357,15 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
             result["screenshots"].append(base.write_screenshot(driver, shots_dir, f"{slug}-cancelled.png"))
         else:
             result["outcome"] = "done"
+            base.wait_until(
+                driver,
+                "const open = document.querySelector('[data-testid=\"open-lesson\"]');"
+                "return Boolean(open && !open.disabled);",
+                timeout=30,
+            )
+            result["done_title"] = driver.execute(
+                "return document.querySelector('[data-testid=\"done-title\"]')?.textContent ?? '';"
+            )
             result["done_summary"] = driver.execute(
                 "return document.querySelector('[data-testid=\"done-summary\"]')?.textContent ?? '';"
             )

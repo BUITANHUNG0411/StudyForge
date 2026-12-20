@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from backends import opencode
 from backends.base import GenerationTimeout
-from pipeline import cancellation, inputs, run, splitting
+from pipeline import cancellation, inputs, run, schema, splitting
 from tests.hermetic import patch_fixture_models_cache
 
 CTX_RE = re.compile(r'<lesson_context format="JSON">\n(.*?)\n</lesson_context>', re.S)
@@ -135,6 +135,36 @@ class SplittingUnitTests(unittest.TestCase):
             self.assertEqual(len(splitting.part_manifest(plan.parts[0], lesson, include_all=True)), 2)
 
 
+    def test_part_source_and_manifest_filtering_handles_overlapping_and_encoded_names(self):
+        md = ("# T\n\n## A\n\n![data](assets/data.svg) [code](a.c)\n\n"
+              "## B\n\n![a](assets/a.svg) ![pic](my%20pic.svg) [code](data.c)\n")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "assets").mkdir()
+            for name in ("assets/data.svg", "assets/a.svg", "my pic.svg"):
+                (root / name).write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+            (root / "a.c").write_text("int a;\n", encoding="utf-8")
+            (root / "data.c").write_text("int data;\n", encoding="utf-8")
+            lesson_path = root / "lesson.md"
+            lesson_path.write_text(md, encoding="utf-8")
+            lesson, = inputs.load(lesson_path, stages_cfg()["input"])
+            plan = splitting.split_lesson(md, min_chars=1, max_chars=30, fallback_title="T")
+            self.assertEqual(len(plan.parts), 2)
+            first_manifest = splitting.part_manifest(plan.parts[0], lesson)
+            second_manifest = splitting.part_manifest(plan.parts[1], lesson)
+            self.assertTrue(any(line.startswith("assets/data.svg:") for line in first_manifest))
+            self.assertFalse(any("assets/a.svg" in line or "my pic.svg" in line for line in first_manifest))
+            self.assertTrue(any(line.startswith("assets/a.svg:") for line in second_manifest))
+            self.assertTrue(any(line.startswith("my pic.svg:") for line in second_manifest))
+            self.assertFalse(any("assets/data.svg" in line for line in second_manifest))
+            first_sources = splitting.part_source_texts(plan.parts[0], lesson)
+            second_sources = splitting.part_source_texts(plan.parts[1], lesson)
+            self.assertIn("a.c", first_sources)
+            self.assertNotIn("data.c", first_sources)
+            self.assertIn("data.c", second_sources)
+            self.assertNotIn("a.c", second_sources)
+
+
 def stages_cfg():
     import tomllib
     from pipeline import run as pipeline_run
@@ -183,7 +213,7 @@ class PipelineSplittingTests(unittest.TestCase):
                                   "timeout": kwargs.get("timeout")})
                 if kwargs.get("on_start"):
                     kwargs["on_start"]()
-                time.sleep(0.08)
+                time.sleep(0.12)
                 if kwargs.get("on_progress"):
                     kwargs["on_progress"]({"output_chars": 10 * index, "tokens": None, "tokens_reported": False})
                 return standard_result(prompt, index)
@@ -234,6 +264,9 @@ class PipelineSplittingTests(unittest.TestCase):
                             and e["parts_running"] == 0 for e in progress))
         self.assertTrue(all(p["elapsed_s"] is not None for e in progress if e["parts_done"] == 3
                             for p in e["parts"] if p["status"] == "done"))
+        self.assertTrue(any(p["status"] == "running" and p["elapsed_s"] is not None
+                            and p["elapsed_s"] >= 0.05
+                            for e in progress for p in e.get("parts", [])))
         first_bytes = blocks_path.read_bytes()
         events2 = []
         blocks_path2 = self.invoke(lesson, events2, adapter)
@@ -322,7 +355,7 @@ class PipelineSplittingTests(unittest.TestCase):
         self.assertIn(failed["cause"], placeholder["text"])
         self.assertIn("not generated", placeholder["text"])
         self.assertEqual([b["title"] for b in blocks if b["type"] == "heading"],
-                         ["Lesson Title", "Alpha chapter", "Gamma chapter"])
+                         ["Lesson Title", "Alpha chapter", "Beta chapter", "Gamma chapter"])
         self.assertEqual(events[-1]["kind"], "done")
         self.assertEqual(events[-1]["failed_parts"][0]["block_id"], failed["block_id"])
         progress = [e for e in events if e["kind"] == "progress"]
@@ -454,6 +487,157 @@ class PipelineSplittingTests(unittest.TestCase):
         steps = {event["step"]: event for event in summary["events"]}
         self.assertEqual(steps["generate"]["status"], "cancelled")
         self.assertNotIn("validate", steps)
+        part_records = sorted((summaries[0].parent / "parts").glob("part-*.json"))
+        self.assertEqual(len(part_records), 3)
+        for record_path in part_records:
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+            self.assertIn(record["status"], ("cancelled", "failed"))
+            self.assertTrue(record["attempts"])
+
+    def test_failed_first_part_places_restored_headings_before_placeholder(self):
+        chapters = [
+            make_chapter("Alpha chapter", "MARKER_ONE", 18000),
+            make_chapter("Beta chapter", "MARKER_TWO", 18000),
+        ]
+        lesson, md = make_lesson(self.root, chapters)
+        bad = '<<<BLOCKS\n{"schema_version":2,"blocks":[{"id":"x","type":"bogus"}]}\nBLOCKS>>>'
+
+        def adapter(prompt, **kwargs):
+            ctx = part_context(prompt)
+            if ctx["part"]["index"] == 1:
+                return standard_result(prompt, 1, text=bad)
+            return standard_result(prompt, ctx["part"]["index"])
+
+        events = []
+        blocks_path = self.invoke(lesson, events, adapter)
+        summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["status"], "done_with_errors")
+        blocks = json.loads(blocks_path.read_text(encoding="utf-8"))["blocks"]
+        placeholder = next(b for b in blocks if b["id"] == summary["failed_parts"][0]["block_id"])
+        self.assertEqual(placeholder["type"], "note")
+        self.assertEqual(placeholder["title"], "Alpha chapter")
+        headings = [(i, b["title"]) for i, b in enumerate(blocks)
+                    if b["type"] == "heading" and b["provenance"] == "source"]
+        self.assertEqual([title for _, title in headings],
+                         ["Lesson Title", "Alpha chapter", "Beta chapter"])
+        placeholder_index = blocks.index(placeholder)
+        self.assertLess(headings[0][0], placeholder_index)
+        self.assertLess(headings[1][0], placeholder_index)
+        self.assertGreater(headings[2][0], placeholder_index)
+        self.assertEqual(schema.check_heading_order(blocks, md), [])
+
+    def test_nested_part_failure_places_missing_ancestors_before_placeholder(self):
+        md = ("# Title\n\n## Parent\n\n### Child A\n\n" + "alpha " * 60
+              + "\n\n### Child B\n\n" + "beta " * 60 + "\n")
+        lesson = self.root / "nested.md"
+        lesson.write_text(md, encoding="utf-8")
+        bad = '<<<BLOCKS\n{"schema_version":2,"blocks":[{"id":"x","type":"bogus"}]}\nBLOCKS>>>'
+        real_split = run.splitting.split_lesson
+
+        def small_split(md_text, **kwargs):
+            return real_split(md_text, **{**kwargs, "min_chars": 1, "max_chars": 120})
+
+        seen_parts = []
+
+        def adapter(prompt, **kwargs):
+            ctx = part_context(prompt)
+            index = ctx["part"]["index"]
+            seen_parts.append((index, ctx["part"]["heading"]))
+            if index == 1:
+                doc = {"schema_version": 2, "blocks": [
+                    {"id": "p1", "type": "theory", "provenance": "source", "text": "alpha"}]}
+                return {"text": "<<<BLOCKS\n" + json.dumps(doc) + "\nBLOCKS>>>",
+                        "session_id": "s1", "context_window": 1_000_000, "tokens": None,
+                        "usage_reported": False, "cost": None, "cost_reported": False}
+            if index == 2:
+                return standard_result(prompt, index, text=bad)
+            return standard_result(prompt, index)
+
+        with patch("pipeline.run.splitting.split_lesson", side_effect=small_split), \
+                contextlib.redirect_stdout(io.StringIO()):
+            blocks_path = self.invoke(lesson, [], adapter)
+        headings_by_part = {}
+        for index, heading in seen_parts:
+            headings_by_part.setdefault(index, heading)
+        self.assertGreaterEqual(len(headings_by_part), 3)
+        self.assertEqual([headings_by_part[index] for index in sorted(headings_by_part)],
+                         ["Parent", "Child A", "Child B"])
+        summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["status"], "done_with_errors")
+        blocks = json.loads(blocks_path.read_text(encoding="utf-8"))["blocks"]
+        placeholder = next(b for b in blocks if b["id"] == summary["failed_parts"][0]["block_id"])
+        self.assertEqual(placeholder["title"], "Child A")
+        headings = [(i, b["title"]) for i, b in enumerate(blocks)
+                    if b["type"] == "heading" and b["provenance"] == "source"]
+        self.assertEqual([title for _, title in headings],
+                         ["Title", "Parent", "Child A", "Child B"])
+        placeholder_index = blocks.index(placeholder)
+        self.assertTrue(all(index < placeholder_index for index, _ in headings[:3]))
+        self.assertGreater(headings[3][0], placeholder_index)
+        self.assertEqual(schema.check_heading_order(blocks, md), [])
+
+    def test_split_redacts_secret_validation_errors_in_all_artifacts(self):
+        chapters = [
+            make_chapter("Alpha chapter", "MARKER_ONE", 18000),
+            make_chapter("Beta chapter", "MARKER_TWO", 18000),
+        ]
+        lesson, _ = make_lesson(self.root, chapters)
+        secret = "sk-abcdefgh12345"
+        bad = ('<<<BLOCKS\n{"schema_version":2,"blocks":[{"id":"a","type":'
+               '"token=' + secret + '"}]}\nBLOCKS>>>')
+
+        def adapter(prompt, **kwargs):
+            ctx = part_context(prompt)
+            if ctx["part"]["index"] == 2:
+                return standard_result(prompt, 2, text=bad)
+            return standard_result(prompt, 1)
+
+        events = []
+        blocks_path = self.invoke(lesson, events, adapter)
+        summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["status"], "done_with_errors")
+        self.assertNotIn(secret, json.dumps(summary))
+        run_dir = blocks_path.parent
+        for path in sorted(run_dir.rglob("*")):
+            if path.is_file():
+                self.assertNotIn(secret, path.read_text(encoding="utf-8", errors="replace"), str(path))
+        record = json.loads((run_dir / "parts" / "part-02.json").read_text(encoding="utf-8"))
+        self.assertFalse(any(secret in error for error in record["errors"]))
+        self.assertFalse(any(secret in error for attempt in record["attempts"]
+                             for error in attempt.get("errors", [])))
+        self.assertIn("[redacted]", json.dumps(record["errors"]))
+
+    def test_merge_failure_keeps_part_records(self):
+        chapters = [
+            make_chapter("Alpha chapter", "MARKER_ONE", 18000),
+            make_chapter("Beta chapter", "MARKER_TWO", 18000),
+        ]
+        lesson, _ = make_lesson(self.root, chapters)
+        original = run.stages.validate_response
+
+        def failing_merge(*args, **kwargs):
+            if kwargs.get("part_mode"):
+                return original(*args, **kwargs)
+            return [], ["forced whole-lesson merge error"], [], {"warnings": []}
+
+        with patch("pipeline.stages.validate_response", side_effect=failing_merge):
+            with self.assertRaisesRegex(RuntimeError, "Whole-lesson validation failed"):
+                self.invoke(lesson, [], lambda prompt, **kwargs: standard_result(
+                    prompt, part_context(prompt)["part"]["index"]))
+        summaries = list((self.root / "runs").rglob("summary.json"))
+        self.assertEqual(len(summaries), 1)
+        summary = json.loads(summaries[0].read_text(encoding="utf-8"))
+        self.assertEqual(summary["status"], "failed")
+        self.assertFalse(list(summaries[0].parent.glob("blocks.json")))
+        records = sorted((summaries[0].parent / "parts").glob("part-*.json"))
+        self.assertEqual(len(records), 2)
+        for record_path in records:
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+            self.assertEqual(record["status"], "done")
+            self.assertTrue(record["attempts"])
+            for attempt in record["attempts"]:
+                if attempt.get("raw_file"):
+                    self.assertTrue((summaries[0].parent / attempt["raw_file"]).is_file())
 
     def test_provider_failure_is_fatal_not_retried_or_placeholdered(self):
         chapters = [
@@ -462,19 +646,29 @@ class PipelineSplittingTests(unittest.TestCase):
         ]
         lesson, _ = make_lesson(self.root, chapters)
         calls = []
+        lock = threading.Lock()
 
         def adapter(prompt, **kwargs):
-            calls.append(1)
+            with lock:
+                calls.append(part_context(prompt)["part"]["index"])
             raise RuntimeError("OpenCode generation failed (exit 1). Check auth")
 
         with self.assertRaisesRegex(RuntimeError, "OpenCode generation failed"):
             self.invoke(lesson, [], adapter)
-        self.assertEqual(len(calls), 1)
+        self.assertLessEqual(len(calls), 2)
+        self.assertEqual(len(calls), len(set(calls)))  # no part was retried
         runs = list((self.root / "runs").rglob("summary.json"))
         self.assertEqual(len(runs), 1)
         summary = json.loads(runs[0].read_text(encoding="utf-8"))
         self.assertEqual(summary["status"], "failed")
         self.assertFalse(any(runs[0].parent.glob("blocks.json")))
+        part_records = sorted((runs[0].parent / "parts").glob("part-*.json"))
+        self.assertEqual(len(part_records), 2)
+        for record_path in part_records:
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+            self.assertIn(record["status"], ("failed", "cancelled"))
+            self.assertTrue(record["cause"].startswith("OpenCode generation failed")
+                            or record["cause"] == "aborted after another part failed")
 
     def test_retry_run_only_generates_failed_parts_and_checks_source(self):
         chapters = [
@@ -623,6 +817,19 @@ class MergeAndRevalidateTests(unittest.TestCase):
         self.assertEqual(replay_summary["pipeline_requests"], 0)
         self.assertEqual(replay_summary["ai_requests"], 0)
         self.assertEqual(replay_summary["status"], "done")
+        replayed_raw = sorted((replay.parent / "parts").glob("part-*/attempt*.raw.txt"))
+        self.assertTrue(replayed_raw)
+        for part_record in sorted((replay.parent / "parts").glob("part-*.json")):
+            record = json.loads(part_record.read_text(encoding="utf-8"))
+            for attempt in record["attempts"]:
+                if attempt.get("raw_file"):
+                    self.assertTrue((replay.parent / attempt["raw_file"]).is_file())
+        with patch("pipeline.stages.backend.run", side_effect=AssertionError("provider called")), \
+                patch("pipeline.run.splitting.split_lesson", side_effect=small_split), \
+                contextlib.redirect_stdout(io.StringIO()):
+            replay2 = run.revalidate(replay.parent, self.root / "replays2")
+        self.assertEqual(replay2.read_bytes(), before)
+        self.assertEqual(json.loads((replay2.parent / "summary.json").read_text(encoding="utf-8"))["pipeline_requests"], 0)
 
 
 if __name__ == "__main__":

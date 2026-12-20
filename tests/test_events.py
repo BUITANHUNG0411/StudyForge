@@ -224,10 +224,14 @@ class FixtureStepEvents(unittest.TestCase):
             self.assertEqual(summary["failed_parts"][0]["heading"], "Khái niệm")
             self.assertIn("parse error", summary["failed_parts"][0]["cause"])
             blocks = json.loads(blocks_path.read_text(encoding="utf-8"))["blocks"]
-            self.assertEqual(blocks[0]["type"], "note")
-            self.assertEqual(blocks[0]["provenance"], "ai-generated")
-            self.assertEqual(blocks[0]["title"], "Khái niệm")
-            self.assertIn(summary["failed_parts"][0]["cause"], blocks[0]["text"])
+            self.assertEqual([b["title"] for b in blocks if b["type"] == "heading"],
+                             ["Bài 1: Điều khiển LED bằng GPIO", "Khái niệm"])
+            placeholder = next(b for b in blocks if b["id"] == summary["failed_parts"][0]["block_id"])
+            self.assertEqual(placeholder["type"], "note")
+            self.assertEqual(placeholder["provenance"], "ai-generated")
+            self.assertEqual(placeholder["title"], "Khái niệm")
+            self.assertIn(summary["failed_parts"][0]["cause"], placeholder["text"])
+            self.assertGreater(blocks.index(placeholder), blocks.index(next(b for b in blocks if b["title"] == "Khái niệm" and b["type"] == "heading")))
             on_disk = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(on_disk["events"], summary["events"])
 
