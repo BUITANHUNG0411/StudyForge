@@ -4,9 +4,9 @@ import type { SceneDocument } from "../generated/contracts";
 import { fetchAsset } from "../api/client";
 import { currentLocale, openExternalUrl } from "../platform";
 import { strings } from "../strings";
-import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { cn } from "../lib/utils";
+import { SceneViewer } from "../scene/SceneViewer";
 import { AiMarker, BlockView, type ReaderBlockContext } from "./BlockView";
 import {
   blockAnchorId,
@@ -17,7 +17,7 @@ import {
   type ReaderData,
 } from "./model";
 
-function ScenePlaceholder({
+function SceneBlock({
   scene,
   lessonMarker,
   text,
@@ -26,33 +26,25 @@ function ScenePlaceholder({
   lessonMarker: string;
   text: (typeof strings)[keyof typeof strings];
 }) {
-  const isScene = scene.kind === "scene";
+  if (scene.kind === "scene") {
+    return <SceneViewer scene={scene} lessonMarker={lessonMarker} text={text} />;
+  }
   return (
     <aside
-      className="reader-scene-placeholder my-4 rounded-lg border border-dashed border-primary bg-primary-soft/30 p-4"
+      className="reader-scene my-4 rounded-lg border border-dashed border-primary bg-primary-soft/30 p-4"
       data-testid="scene-placeholder"
-      data-scene-id={scene.id}
       data-scene-kind={scene.kind}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {isScene ? scene.id : text.scenePlaceholderLabel}
+            {text.sceneLabel}
           </p>
           <h3 className="mt-0.5 text-base font-bold">{scene.caption}</h3>
         </div>
         <AiMarker text={lessonMarker} />
       </div>
-      {isScene ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Badge variant="primary" data-testid="scene-step-count">
-            {text.sceneSteps(scene.steps.length)}
-          </Badge>
-          <span>{text.sceneViewerComingNext}</span>
-        </div>
-      ) : (
-        <p className="mt-3 text-sm text-muted-foreground">{text.sceneUnavailable}</p>
-      )}
+      <p className="mt-3 text-sm text-muted-foreground">{text.sceneUnavailable}</p>
     </aside>
   );
 }
@@ -271,7 +263,7 @@ export function ReaderScreen({ data, onBack }: { data: ReaderData; onBack: () =>
             <div key={block.id}>
               <BlockView block={block} ctx={context} />
               {(placements.after[block.id] ?? []).map((scene) => (
-                <ScenePlaceholder
+                <SceneBlock
                   key={scene.id}
                   scene={scene}
                   lessonMarker={lessonText.aiMarker}
@@ -281,7 +273,7 @@ export function ReaderScreen({ data, onBack }: { data: ReaderData; onBack: () =>
             </div>
           ))}
           {placements.end.map((scene) => (
-            <ScenePlaceholder
+            <SceneBlock
               key={scene.id}
               scene={scene}
               lessonMarker={lessonText.aiMarker}

@@ -4,13 +4,14 @@ import { createServer } from "vite";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startFakeApi } from "../tests/support/fake-api.mjs";
+import { startFakeApi, recordedDocument } from "../tests/support/fake-api.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uiRoot = path.resolve(here, "..");
 const repoRoot = path.resolve(uiRoot, "..");
 const runScreenDir = path.join(repoRoot, "docs", "screenshots", "run-screen");
 const readerDir = path.join(repoRoot, "docs", "screenshots", "reader");
+const scenesDir = path.join(repoRoot, "docs", "screenshots", "scenes");
 const appUrl = "http://127.0.0.1:5173";
 
 async function configure(page, api, locale = "vi-VN") {
@@ -120,6 +121,43 @@ async function captureReader(browser, lessonName, theme, api) {
   }
 }
 
+async function captureSceneSteps(browser, lessonName, theme, api) {
+  const context = await browser.newContext({
+    viewport: { width: 1180, height: 900 },
+    locale: "vi-VN",
+    colorScheme: theme,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  try {
+    api.runs.clear();
+    await configure(page, api);
+    await page.getByTestId("cli-select").waitFor();
+    await chooseLesson(page, `/tmp/${lessonName}`);
+    await page.getByTestId("start-run").click();
+    await page.getByTestId("done-card").waitFor();
+    await page.getByTestId("open-lesson").click();
+    await page.getByTestId("reader-content").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const viewer = page.getByTestId("scene-viewer");
+    await viewer.waitFor();
+    const document = recordedDocument(lessonName);
+    const scene = document.scenes?.find((entry) => entry.kind === "scene");
+    const steps = scene?.steps?.length ?? 0;
+    const stem = lessonName.replace(/\.md$/, "");
+    for (let step = 1; step <= steps; step += 1) {
+      if (step > 1) await page.getByTestId("scene-next").click();
+      await page.waitForTimeout(80);
+      await viewer.screenshot({
+        path: path.join(scenesDir, `${theme}-${stem}-step-${step}.png`),
+      });
+      console.log(`Captured scene ${theme}-${stem}-step-${step}.png`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 const vite = await createServer({
   root: uiRoot,
   logLevel: "error",
@@ -132,6 +170,7 @@ const browser = await chromium.launch();
 try {
   await mkdir(runScreenDir, { recursive: true });
   await mkdir(readerDir, { recursive: true });
+  await mkdir(scenesDir, { recursive: true });
   for (const theme of ["light", "dark"]) {
     for (const state of ["idle", "no-adapters", "running", "done", "error", "cancelled"]) {
       await captureRunState(browser, state, theme, api, emptyApi);
@@ -140,6 +179,9 @@ try {
     for (const lesson of ["vi-gpio.md", "04-maths-formulas.md", "06-long-lab.md"]) {
       await captureReader(browser, lesson, theme, api);
       console.log(`Captured reader ${theme}-${lesson.replace(/\.md$/, "")}.png`);
+    }
+    for (const lesson of ["vi-gpio.md", "04-maths-formulas.md", "06-long-lab.md"]) {
+      await captureSceneSteps(browser, lesson, theme, api);
     }
   }
 } finally {

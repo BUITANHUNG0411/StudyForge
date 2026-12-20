@@ -73,10 +73,15 @@ export interface UiStrings {
   readerSkipToContent: string;
   readerContentAria: string;
   readerLessonLabel: string;
-  sceneViewerComingNext: string;
+  sceneLabel: string;
   sceneSteps: (count: number) => string;
+  sceneStepLabel: (current: number, total: number) => string;
+  scenePrevious: string;
+  sceneNext: string;
+  sceneKeyboardHint: string;
+  sceneStepListLabel: string;
+  sceneAriaLabel: (caption: string, stepCount: number) => string;
   sceneUnavailable: string;
-  scenePlaceholderLabel: string;
   quickSummary: string;
   needsVerification: string;
   terminalInputLabel: string;
@@ -243,10 +248,15 @@ const vi: UiStrings = {
   readerSkipToContent: "Bỏ qua tới nội dung bài học",
   readerContentAria: "Nội dung bài học",
   readerLessonLabel: "Bài học",
-  sceneViewerComingNext: "Trình xem cảnh sẽ có ở bước tiếp theo",
+  sceneLabel: "Cảnh",
   sceneSteps: (count) => `${count} bước`,
+  sceneStepLabel: (current, total) => `Bước ${current}/${total}`,
+  scenePrevious: "Trước",
+  sceneNext: "Tiếp",
+  sceneKeyboardHint: "Dùng phím mũi tên để chuyển bước",
+  sceneStepListLabel: "Các bước của cảnh",
+  sceneAriaLabel: (caption, stepCount) => `${caption} — ${stepCount} bước`,
   sceneUnavailable: "Không thể hiển thị cảnh.",
-  scenePlaceholderLabel: "cảnh",
   quickSummary: "Tóm tắt nhanh",
   needsVerification: "Cần kiểm chứng",
   terminalInputLabel: "Lệnh",
@@ -357,10 +367,15 @@ const en: UiStrings = {
   readerSkipToContent: "Skip to lesson content",
   readerContentAria: "Lesson content",
   readerLessonLabel: "Lesson",
-  sceneViewerComingNext: "Scene viewer coming next",
+  sceneLabel: "Scene",
   sceneSteps: (count) => `${count} ${count === 1 ? "step" : "steps"}`,
+  sceneStepLabel: (current, total) => `Step ${current} of ${total}`,
+  scenePrevious: "Previous",
+  sceneNext: "Next",
+  sceneKeyboardHint: "Arrow keys step through the scene",
+  sceneStepListLabel: "Scene steps",
+  sceneAriaLabel: (caption, stepCount) => `${caption} — ${stepCount} ${stepCount === 1 ? "step" : "steps"}`,
   sceneUnavailable: "Scene unavailable.",
-  scenePlaceholderLabel: "scene",
   quickSummary: "Quick summary",
   needsVerification: "Needs verification",
   terminalInputLabel: "Command",

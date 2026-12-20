@@ -1,6 +1,99 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { HeadingItem } from "./model";
 import { blockAnchorId, resolveLink } from "./model";
+
+export const INLINE_CODE_ATOMIC_LIMIT = 28;
+const SOFT_BREAK_AFTER = new Set([",", ";", "=", "+", "-", "×", "÷", "/", "·"]);
+const MAX_CODE_SEGMENT = 24;
+
+export interface InlineCodeChunk {
+  text: string;
+  breakBefore: { kind: "space"; text: string } | { kind: "soft" } | null;
+}
+
+export interface InlineCodeLayout {
+  atomic: boolean;
+  chunks: InlineCodeChunk[];
+}
+
+function splitLongCodeWord(word: string): string[] {
+  const pieces: string[] = [];
+  let current = "";
+  for (const char of word) {
+    current += char;
+    if (SOFT_BREAK_AFTER.has(char) && current.length >= 4) {
+      pieces.push(current);
+      current = "";
+    }
+  }
+  if (current) pieces.push(current);
+  const bounded: string[] = [];
+  for (const piece of pieces) {
+    let remaining = piece;
+    while (remaining.length > MAX_CODE_SEGMENT) {
+      bounded.push(remaining.slice(0, MAX_CODE_SEGMENT));
+      remaining = remaining.slice(MAX_CODE_SEGMENT);
+    }
+    if (remaining) bounded.push(remaining);
+  }
+  return bounded;
+}
+
+// Short spans stay atomic; longer ones may wrap only at spaces or safe code
+// punctuation, never in the middle of a token.
+export function layoutInlineCode(text: string): InlineCodeLayout {
+  if (text.length <= INLINE_CODE_ATOMIC_LIMIT && !/[\r\n\t]/.test(text)) {
+    return { atomic: true, chunks: [{ text, breakBefore: null }] };
+  }
+  const chunks: InlineCodeChunk[] = [];
+  const tokens = text.match(/\s+|\S+/g) ?? [text];
+  let pendingSpace: string | null = null;
+  for (const token of tokens) {
+    if (/^\s+$/.test(token)) {
+      pendingSpace = token;
+      continue;
+    }
+    const pieces = splitLongCodeWord(token);
+    pieces.forEach((piece, index) => {
+      const breakBefore: InlineCodeChunk["breakBefore"] =
+        chunks.length === 0
+          ? null
+          : index === 0
+            ? pendingSpace !== null
+              ? { kind: "space", text: pendingSpace }
+              : { kind: "soft" }
+            : { kind: "soft" };
+      chunks.push({ text: piece, breakBefore });
+    });
+    pendingSpace = null;
+  }
+  return { atomic: false, chunks: chunks.length > 0 ? chunks : [{ text: "", breakBefore: null }] };
+}
+
+function renderInlineCode(text: string, key: string): ReactNode {
+  const layout = layoutInlineCode(text);
+  if (layout.atomic) {
+    return (
+      <code key={key} className="reader-inline-code reader-inline-code-nowrap" data-inline-code="atomic">
+        {text}
+      </code>
+    );
+  }
+  return (
+    <code key={key} className="reader-inline-code reader-inline-code-wrap" data-inline-code="wrap">
+      {layout.chunks.map((chunk, index) => (
+        <Fragment key={index}>
+          {chunk.breakBefore?.kind === "space" ? (
+            chunk.breakBefore.text
+          ) : chunk.breakBefore?.kind === "soft" ? (
+            <wbr />
+          ) : null}
+          <span className="reader-inline-code-seg">{chunk.text}</span>
+        </Fragment>
+      ))}
+    </code>
+  );
+}
 
 export interface LinkActions {
   headings: HeadingItem[];
@@ -84,7 +177,7 @@ export function renderInline(text: string, actions: LinkActions, keyPrefix = "md
       const end = findClosing(text, "`", index + 1);
       if (end > index + 1) {
         flush();
-        nodes.push(<code key={nextKey()} className="reader-inline-code">{text.slice(index + 1, end)}</code>);
+        nodes.push(renderInlineCode(text.slice(index + 1, end), nextKey()));
         index = end + 1;
         continue;
       }

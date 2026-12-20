@@ -74,6 +74,7 @@
 - **Summary near-copy trimming still occurs occasionally:** the deterministic
   near-copy filter still trims an occasional summary bullet (observed in a
   `06-long-lab` prompt-v16 rerun and `04-maths-formulas` prompt-v18 run 1).
+- **Proper maths rendering needs a source maths syntax first:** the reader currently renders formulas only as inline code spans (short spans stay on one line; long spans wrap at spaces/operators). Fractions, radicals, matrices, display equations and semantic math markup need a maths syntax in the source Markdown (for example LaTeX or MathML) and a bundled local renderer before the viewer can typeset them; plain text will not be guessed into math.
 - **Viewer memory use needs watching:** the throwaway Tauri/WebKitGTK spike
   measured about 430 MiB peak RSS for the app process tree on the reference
   machine (`spikes/webkitgtk/REPORT.md`). Set and check a real viewer memory

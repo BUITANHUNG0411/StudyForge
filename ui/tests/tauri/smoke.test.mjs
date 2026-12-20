@@ -90,6 +90,41 @@ async function stopChild(child) {
   }
 }
 
+async function readSceneState(sessionId) {
+  return execute(
+    sessionId,
+    `const scene = document.querySelector('[data-testid="scene-viewer"]');
+     if (!scene) return { present: false };
+     const caption = scene.querySelector('[data-testid="scene-step-caption"]');
+     const counter = scene.querySelector('[data-testid="scene-step-counter"]');
+     const marker = scene.querySelectorAll('[data-testid="ai-marker"]');
+     const next = scene.querySelector('[data-testid="scene-next"]');
+     const previous = scene.querySelector('[data-testid="scene-previous"]');
+     return {
+       present: true,
+       step: scene.getAttribute('data-step-index'),
+       caption: caption ? caption.textContent : null,
+       counter: counter ? counter.textContent : null,
+       markerCount: marker.length,
+       marker: marker[0] ? marker[0].textContent : null,
+       steps: scene.querySelectorAll('[data-testid="scene-text-alternative"] li').length,
+       nextDisabled: next ? next.disabled : null,
+       previousDisabled: previous ? previous.disabled : null
+     };`,
+  );
+}
+
+async function waitForSceneStep(sessionId, step, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  let state = null;
+  while (Date.now() < deadline) {
+    state = await readSceneState(sessionId);
+    if (state?.present && state.step === String(step)) return state;
+    await sleep(100);
+  }
+  return state;
+}
+
 test("Tauri app runs a recorded lesson through the real API and stops its sidecar on close", async () => {
   assert.equal(existsSync(binary), true, `missing debug binary ${binary}; run npx tauri build --debug --no-bundle`);
   assert.equal(existsSync(tauriDriver), true, `missing tauri-driver at ${tauriDriver}`);
@@ -186,7 +221,7 @@ test("Tauri app runs a recorded lesson through the real API and stops its sideca
         `const content = document.querySelector('[data-testid="reader-content"]');
          const toc = document.querySelector('[data-testid="reader-toc"]');
          const marker = content ? content.querySelector('[data-testid="ai-marker"]') : null;
-         const scene = content ? content.querySelector('[data-testid="scene-placeholder"]') : null;
+         const scene = content ? content.querySelector('[data-testid="scene-viewer"]') : null;
          const image = content ? content.querySelector('[data-testid="embedded-diagram"]') : null;
          return {
            present: Boolean(content),
@@ -195,7 +230,8 @@ test("Tauri app runs a recorded lesson through the real API and stops its sideca
            types: content ? Array.from(content.querySelectorAll('[data-block-type]')).map((e) => e.getAttribute('data-block-type')) : [],
            headingCount: content ? content.querySelectorAll('[data-block-type="heading"]').length : 0,
            marker: marker?.textContent ?? null,
-           scene: scene?.textContent ?? null,
+           scene: scene ? scene.textContent : null,
+           sceneIdLeaked: content ? content.textContent.includes('scene_gpio_sequence') : false,
            imageComplete: image ? image.complete && image.naturalWidth > 0 : false,
            body: document.body.innerText.slice(0, 4000)
          };`,
@@ -209,10 +245,59 @@ test("Tauri app runs a recorded lesson through the real API and stops its sideca
     for (const type of ["heading", "theory", "code", "terminal", "table", "diagram"]) {
       assert.ok(reader.types.includes(type), `reader missing block type ${type}`);
     }
-    assert.match(String(reader.scene), /4/);
+    assert.match(String(reader.scene), /Chương trình gọi setup/);
+    assert.equal(reader.sceneIdLeaked, false, "internal scene ID leaked into visible reader text");
     assert.equal(reader.marker, "Do AI tạo, chưa kiểm chứng");
     assert.equal(reader.imageComplete, true, "embedded diagram did not load from the API");
     assert.equal(reader.body.includes(apiInfo.token), false, "viewer token leaked into reader");
+
+    const initialScene = await readSceneState(sessionId);
+    assert.equal(initialScene.present, true, `scene viewer missing: ${JSON.stringify(initialScene)}`);
+    assert.equal(initialScene.step, "0");
+    assert.equal(initialScene.steps, 4);
+    assert.equal(initialScene.markerCount, 1, "scene must show exactly one AI marker");
+    assert.equal(initialScene.marker, "Do AI tạo, chưa kiểm chứng");
+    assert.equal(initialScene.previousDisabled, true);
+    assert.equal(initialScene.nextDisabled, false);
+    const initialCaption = initialScene.caption;
+    assert.equal(initialScene.caption, "Chương trình gọi setup.");
+
+    const clickNext = await execute(
+      sessionId,
+      "const button = document.querySelector('[data-testid=\"scene-next\"]'); if (!button || button.disabled) return false; button.click(); return true;",
+    );
+    assert.equal(clickNext, true);
+    const stepOne = await waitForSceneStep(sessionId, 1);
+    assert.equal(stepOne.step, "1");
+    assert.notEqual(stepOne.caption, initialCaption);
+    assert.match(String(stepOne.counter), /2/);
+    assert.equal(stepOne.previousDisabled, false);
+
+    await execute(
+      sessionId,
+      "const scene = document.querySelector('[data-testid=\"scene-viewer\"]'); scene.focus(); scene.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true;",
+    );
+    const stepTwo = await waitForSceneStep(sessionId, 2);
+    assert.equal(stepTwo.step, "2");
+    assert.notEqual(stepTwo.caption, stepOne.caption);
+    assert.match(String(stepTwo.counter), /3/);
+
+    await execute(
+      sessionId,
+      "const scene = document.querySelector('[data-testid=\"scene-viewer\"]'); scene.focus(); scene.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true;",
+    );
+    const lastStep = await waitForSceneStep(sessionId, 3);
+    assert.equal(lastStep.step, "3");
+    assert.equal(lastStep.nextDisabled, true);
+    assert.match(String(lastStep.counter), /4/);
+
+    await execute(
+      sessionId,
+      "const button = document.querySelector('[data-testid=\"scene-previous\"]'); button.click(); return true;",
+    );
+    const backedUp = await waitForSceneStep(sessionId, 2);
+    assert.equal(backedUp.step, "2");
+    assert.equal(backedUp.caption, stepTwo.caption);
 
     const unsafeLink = await execute(
       sessionId,

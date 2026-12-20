@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 // @ts-expect-error plain ESM test support module shared with the screenshot script
-import { startFakeApi } from "../support/fake-api.mjs";
+import { startFakeApi, recordedDocument } from "../support/fake-api.mjs";
 
 async function configurePage(page: Page, api: { url: string; token: string }, locale = "en-US") {
   await page.addInitScript(
@@ -28,7 +28,15 @@ async function openReaderForLesson(page: Page, lessonName: string) {
   await expect(page.getByTestId("reader-content")).toBeVisible();
 }
 
-test("reader renders vi-gpio blocks, embedded diagram, terminal states, scene placeholder, TOC and markers", async ({ page }) => {
+function sceneCaptions(lessonName: string): string[] {
+  const document = recordedDocument(lessonName) as {
+    scenes?: Array<{ kind: string; steps?: Array<{ caption: string }> }>;
+  };
+  const scene = document.scenes?.find((entry) => entry.kind === "scene");
+  return scene?.steps?.map((step) => step.caption) ?? [];
+}
+
+test("reader renders vi-gpio blocks, embedded diagram, scene viewer, TOC and markers", async ({ page }) => {
   const api = await startFakeApi();
   try {
     await configurePage(page, api);
@@ -55,12 +63,24 @@ test("reader renders vi-gpio blocks, embedded diagram, terminal states, scene pl
     await expect(terminal.getByTestId("terminal-output")).toHaveCount(0);
     await expect(terminal.getByTestId("ai-marker")).toHaveCount(0);
     await expect(content.locator('[data-block-type="table"] tbody tr')).toHaveCount(3);
-    const scene = content.locator('[data-testid="scene-placeholder"]');
+
+    const scene = content.getByTestId("scene-viewer");
     await expect(scene).toHaveCount(1);
-    await expect(scene).toContainText("4 steps");
-    await expect(scene).toContainText("Scene viewer coming next");
+    await expect(scene.getByTestId("scene-caption")).toHaveText(
+      "Chương trình gọi setup, thư viện ghi vào GPFSEL1 để đặt chân 17 làm đầu ra, sau đó output ghi vào GPSET0 để chân lên mức cao và đèn sáng.",
+    );
+    await expect(scene.getByTestId("ai-marker")).toHaveCount(1);
     await expect(scene.getByTestId("ai-marker")).toHaveText("Do AI tạo, chưa kiểm chứng");
+    await expect(scene.getByTestId("scene-step-counter")).toHaveText("Step 1 of 4");
+    await expect(scene.getByTestId("scene-step-caption")).toHaveText("Chương trình gọi setup.");
+    await expect(scene.getByTestId("scene-previous")).toBeDisabled();
+    await expect(scene.getByTestId("scene-next")).toBeEnabled();
     await expect(content).not.toContainText("AI-generated, unverified");
+    await expect(content).not.toContainText("scene_gpio_sequence");
+    await expect(content).not.toContainText("e_prog");
+    await expect(content).not.toContainText("r_call_setup");
+    const captions = sceneCaptions("vi-gpio.md");
+    await expect(scene.getByTestId("scene-text-alternative").locator("li")).toHaveText(captions);
 
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("reader-skip-link")).toBeFocused();
@@ -69,10 +89,45 @@ test("reader renders vi-gpio blocks, embedded diagram, terminal states, scene pl
     await page.getByTestId("toc-h2_sodomach").focus();
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("toc-h2_sodomach")).toHaveAttribute("data-active", "true");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => Math.round(document.getElementById("reader-h2_sodomach")?.getBoundingClientRect().top ?? 999)),
+      )
+      .toBeLessThanOrEqual(32);
     await page.getByTestId("toc-h2_sodomach").click();
     await expect(page.getByTestId("toc-h2_sodomach")).toHaveAttribute("data-active", "true");
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(page.getByTestId("toc-h2_trinhlu")).toHaveAttribute("data-active", "true");
+
+    await scene.scrollIntoViewIfNeeded();
+    await scene.getByTestId("scene-next").click();
+    await expect(scene).toHaveAttribute("data-step-index", "1");
+    await expect(scene.getByTestId("scene-step-counter")).toHaveText("Step 2 of 4");
+    await expect(scene.getByTestId("scene-step-caption")).toHaveText(captions[1]);
+    await expect(scene.getByTestId("scene-previous")).toBeEnabled();
+    await scene.getByTestId("scene-previous").click();
+    await expect(scene).toHaveAttribute("data-step-index", "0");
+    await scene.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(scene).toHaveAttribute("data-step-index", "1");
+    await page.keyboard.press("ArrowRight");
+    await expect(scene).toHaveAttribute("data-step-index", "2");
+    await page.keyboard.press("ArrowLeft");
+    await expect(scene).toHaveAttribute("data-step-index", "1");
+    await page.keyboard.press("ArrowLeft");
+    await expect(scene).toHaveAttribute("data-step-index", "0");
+    await page.keyboard.press("ArrowLeft");
+    await expect(scene).toHaveAttribute("data-step-index", "0");
+
+    const wideBox = await scene.getByTestId("scene-svg").boundingBox();
+    expect(wideBox?.width ?? 0).toBeGreaterThan(600);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect
+      .poll(async () => (await scene.getByTestId("scene-svg").boundingBox())?.width ?? 0)
+      .toBeLessThan(wideBox?.width ?? 0);
+    const narrowBox = await scene.getByTestId("scene-svg").boundingBox();
+    expect((narrowBox?.width ?? 0) / (narrowBox?.height ?? 1)).toBeGreaterThan(1);
+
     await page.getByTestId("reader-back").click();
     await expect(page.getByTestId("start-run")).toBeVisible();
   } finally {
@@ -126,7 +181,7 @@ test("long lessons apply content-visibility virtualization and keep TOC navigati
   }
 });
 
-test("reader renders 04 maths summary, AI-generated blocks and Vietnamese markers", async ({ page }) => {
+test("reader renders 04 maths summary, inline formula wrapping, scene viewer and Vietnamese markers", async ({ page }) => {
   const api = await startFakeApi();
   try {
     await configurePage(page, api);
@@ -142,11 +197,27 @@ test("reader renders 04 maths summary, AI-generated blocks and Vietnamese marker
       const text = await aiBlocks.nth(index).textContent();
       expect(text).toContain("Do AI tạo, chưa kiểm chứng");
     }
-    const scene = content.locator('[data-testid="scene-placeholder"]');
+    const shortCode = content.locator('code[data-inline-code="atomic"]', { hasText: "Δ = b² - 4ac" }).first();
+    await expect(shortCode).toBeVisible();
+    expect(await shortCode.evaluate((element) => getComputedStyle(element).whiteSpace)).toBe("nowrap");
+    const longCode = content
+      .locator('code[data-inline-code="wrap"]', { hasText: "Δ = (-5)² - 4 × 1 × 6 = 25 - 24 = 1" })
+      .first();
+    await expect(longCode).toBeVisible();
+    await expect(longCode).toHaveText("Δ = (-5)² - 4 × 1 × 6 = 25 - 24 = 1");
+    expect(await longCode.locator(".reader-inline-code-seg").count()).toBeGreaterThan(1);
+
+    const scene = content.getByTestId("scene-viewer");
     await expect(scene).toHaveCount(1);
-    await expect(scene).toContainText("3 steps");
-    await expect(scene).toContainText("Scene viewer coming next");
+    await expect(scene.getByTestId("scene-caption")).toHaveText("Quy trình giải phương trình bậc hai.");
+    await expect(scene.getByTestId("scene-step-counter")).toHaveText("Step 1 of 3");
+    await expect(scene.getByTestId("ai-marker")).toHaveCount(1);
+    await expect(scene.getByTestId("ai-marker")).toHaveText("Do AI tạo, chưa kiểm chứng");
+    await expect(scene.getByTestId("scene-text-alternative").locator("li")).toHaveText(
+      sceneCaptions("04-maths-formulas.md"),
+    );
     await expect(content).not.toContainText("AI-generated, unverified");
+    await expect(content).not.toContainText("scene_quadratic");
     await expect(page.getByTestId("reader-toc")).toContainText("Các bước giải phương trình bậc hai");
   } finally {
     await api.close();
@@ -167,11 +238,37 @@ test("reader renders 06 long lab table, summary and English markers in an Englis
       await expect(markers.nth(index)).toHaveText("AI-generated, unverified");
     }
     await expect(content).not.toContainText("Do AI tạo, chưa kiểm chứng");
-    const scene = content.locator('[data-testid="scene-placeholder"]');
-    await expect(scene).toContainText("3 bước");
-    await expect(scene).toContainText("Trình xem cảnh sẽ có ở bước tiếp theo");
+    const scene = content.getByTestId("scene-viewer");
+    await expect(scene).toHaveCount(1);
+    await expect(scene.getByTestId("scene-caption")).toHaveText(
+      "The lab procedure moves from preparing the water to timing tablet disappearance and comparing trial averages.",
+    );
+    await expect(scene.getByTestId("scene-step-counter")).toHaveText("Bước 1/3");
+    await expect(scene.getByTestId("ai-marker")).toHaveCount(1);
+    await expect(scene.getByTestId("ai-marker")).toHaveText("AI-generated, unverified");
+    await expect(scene.getByTestId("scene-text-alternative").locator("li")).toHaveText(
+      sceneCaptions("06-long-lab.md"),
+    );
+    await expect(content).not.toContainText("scene_procedure");
     await expect(page.getByTestId("reader-toc")).toContainText("Procedure");
     await expect(page.getByTestId("reader-toc")).toContainText("Results table");
+  } finally {
+    await api.close();
+  }
+});
+
+test("scene viewer respects reduced motion", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await configurePage(page, api);
+    await openReaderForLesson(page, "vi-gpio.md");
+    const scene = page.getByTestId("scene-viewer");
+    await expect(scene).toHaveAttribute("data-reduced-motion", "true");
+    await expect(scene.getByTestId("scene-svg")).toHaveAttribute("data-reduced-motion", "true");
+    const entity = scene.locator("[data-entity-core]").first();
+    const transition = await entity.evaluate((element) => getComputedStyle(element).transitionDuration);
+    expect(["0s", "0.001ms", "1e-06s"]).toContain(transition);
   } finally {
     await api.close();
   }

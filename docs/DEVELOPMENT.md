@@ -3,7 +3,7 @@
 StudyForge is a local desktop tool. `pipeline/` produces a validated
 `blocks.json`, a local HTTP/SSE API in `api/` sits over it, and the React +
 TypeScript viewer in `ui/` runs in a Tauri v2 shell (`ui/src-tauri/`) with a
-run screen and a lesson reader; the isometric scene viewer is next.
+run screen, a lesson reader and an interactive isometric scene viewer.
 
 ## Setup
 
@@ -101,9 +101,10 @@ npm ci
 npm run generate:types      # contracts/api.v1, blocks.v2, scene.v2 -> src/generated/contracts.ts
 npm run typecheck
 npm test                    # Vitest unit tests + Playwright Chromium e2e vs Vite dev + fake API
-npm run screenshots         # refresh run-screen and reader screenshots (light/dark)
+npm run screenshots         # refresh run-screen, reader and scene-step screenshots (light/dark)
 npx tauri build --debug --no-bundle
 npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, real API, fake adapter
+npm run measure:tauri -- /tmp/scene-tauri.json   # frame pacing while stepping a scene in the debug app
 ```
 
 - **Layout:** `ui/src/tokens.ts` holds the single design-token source (light and
@@ -113,8 +114,13 @@ npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, 
   knows Tauri IPC or the API connection; `ui/src/api/` holds the typed API
   client and SSE event reducer; `ui/src/features/run-screen/` is the run screen
   (including recent runs); `ui/src/reader/` is the lesson reader (TOC and active
-  heading tracking, escaped inline Markdown, local syntax highlighting, block
-  views, scene placeholders, authenticated diagram assets);
+  heading tracking, escaped inline Markdown with short inline code kept whole
+  and long spans wrapped only at safe points, local syntax highlighting, block
+  views, authenticated diagram assets and captioned placeholders for rejected
+  scenes); `ui/src/scene/` holds the isometric scene viewer (pure flat-grid
+  layout/routing/projection/clipping in `layout.ts`/`shapes.ts`, token shapes
+  in `EntityShape.tsx`, interactive `SceneViewer.tsx`, generated profile-kind
+  parent maps in `src/generated/vocabulary.ts`);
   `ui/src/components/ui/` holds the shadcn/ui primitives. Bundled Noto Sans and
   Noto Sans Mono fonts (SIL OFL, license beside them) render Vietnamese.
 - **Types:** `scripts/generate-types.mjs` generates
@@ -132,10 +138,12 @@ npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, 
   command (`tauri-plugin-opener`); the strict CSP allows `blob:` images for
   authenticated diagram assets.
 - **Screenshots:** `docs/screenshots/run-screen/` holds every run-screen state
-  (`idle`, `no-adapters`, `running`, `done`, `error`, `cancelled`) and
+  (`idle`, `no-adapters`, `running`, `done`, `error`, `cancelled`),
   `docs/screenshots/reader/` holds the three recorded sample lessons
-  (`vi-gpio`, `04-maths-formulas`, `06-long-lab`), all in light and dark themes,
-  captured from the Vite dev server with the fake recorded API.
+  (`vi-gpio`, `04-maths-formulas`, `06-long-lab`) and
+  `docs/screenshots/scenes/` holds every step of their three scenes
+  (`light|dark-<lesson>-step-N.png`, 20 images), all captured from the Vite dev
+  server with the fake recorded API.
 
 ## Commands and verification
 
@@ -149,14 +157,17 @@ The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
 recorded-response replay, validation, agent instructions, notices and the
 local API; the full suite contains 186 tests. They are offline/mocked-provider
-and never send live AI requests. UI verification: 26 Vitest tests, 11
-Playwright Chromium e2e tests against the Vite dev server and fake
-recorded-response API (run screen and reader over the recorded vi-gpio,
-04-maths-formulas and 06-long-lab lessons plus a synthetic long lesson), and one Tauri smoke test
-(`npm run test:tauri`) that launches the debug app through
-`tauri-driver`/`WebKitWebDriver`, runs a recorded-response lesson through the
-real API with the source-only fake adapter, opens the lesson reader, and checks
-the sidecar stops on close.
+and never send live AI requests. UI verification: 38 Vitest tests (including
+scene layout/routing/projection/clipping on the three recorded scenes, viewer
+state/keyboard stepping, one-marker/no-internal-ID rendering, and inline-code
+line breaking), 12 Playwright Chromium e2e tests against the Vite dev server
+and fake recorded-response API (run screen and reader/scene viewer over the
+recorded vi-gpio, 04-maths-formulas and 06-long-lab lessons plus a synthetic
+long lesson), and one Tauri smoke test (`npm run test:tauri`) that launches
+the debug app through `tauri-driver`/`WebKitWebDriver`, runs a
+recorded-response lesson through the real API with the source-only fake
+adapter, opens the lesson reader, steps through the GPIO scene with buttons and
+arrow keys, and checks the sidecar stops on close.
 
 Generating a new lesson sends a live AI request, so run this command only when
 a live generation is authorized:
@@ -253,11 +264,31 @@ for failed or cancelled runs. Unreported usage remains unknown.
 
 The local loader uses Linux no-follow file access. Public-repository fetching,
 large-lesson splitting, caching, further subject profiles beyond
-`coding`/`general`, the isometric scene viewer screen, packaged installers and
-bundling the Python sidecar remain future work. Lessons exceeding the estimated
+`coding`/`general`, packaged installers and bundling the Python sidecar remain
+future work. Scene viewer keyboard stepping applies while the scene or one of
+its controls has focus; the viewer scales with the reader column. Lessons exceeding the estimated
 context budget stop before generation. In development the shell uses the repo
 `.venv` Python; browser development without Tauri requires
 `--development` on the API for typed paths.
+
+### Scene viewer performance (reference machine)
+
+Measured on this ThinkPad X13 Gen 6 (Fedora 45, KDE Plasma Wayland, WebKitGTK
+2.54.3) with the debug Tauri build (`npx tauri build --debug --no-bundle`) via
+`npm run measure:tauri`. Three fresh app launches opened the recorded vi-gpio
+lesson and stepped its 4-step scene forward/back over ~4.15 s per run (10 step
+transitions, 292–300 recorded rAF frames/run in the final pass). Results:
+**median frame interval 16 ms, p95 18 ms, max 19–22 ms, and 0 frames over
+25.5 ms in every run**.
+The spike's Tauri measurement in `spikes/webkitgtk/REPORT.md` (release-style
+build, three scenes stepped end to end) reported median 17 ms, p95 17–18 ms,
+2–4 frames over 25.5 ms per 240–241 frames and max 35–45 ms, so the product
+viewer's frame pacing is at least as smooth on the same machine. In the
+product measurement the idle 30-frame rAF median sampled 10 ms (100 Hz), so a
+1.5×idle threshold misclassified steady 16–18 ms frames; comparison therefore
+uses the spike's 25.5 ms (1.5×17 ms) threshold. Memory and first-render time
+were not re-measured for the product screen; the spike's ~453 MiB peak RSS and
+104 ms first render remain the reference figures to watch before release.
 
 - [AGENTS.md](../AGENTS.md): single coding-agent entry point (product invariants, commands, layout, rule map).
 - [profiles/universal.md](../profiles/universal.md): runtime universal content rules parsed into the master prompt.

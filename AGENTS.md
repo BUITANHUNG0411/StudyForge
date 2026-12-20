@@ -26,7 +26,7 @@
 
 ## Product invariants
 
-- StudyForge is a local desktop tool that turns study lessons (Markdown + optional code + SVG/PNG) into a validated block list (`blocks.json`) and optional declarative scenes for a future step-by-step isometric (2.5D) viewer (React in Tauri). Each user generates with an AI CLI installed and logged in on their own machine. It is subject-agnostic: coding is the first profile; others (math, science, ...) are pluggable.
+- StudyForge is a local desktop tool that turns study lessons (Markdown + optional code + SVG/PNG) into a validated block list (`blocks.json`) and optional declarative scenes for a step-by-step isometric (2.5D) viewer (React in Tauri). Each user generates with an AI CLI installed and logged in on their own machine. It is subject-agnostic: coding is the first profile; others (math, science, ...) are pluggable.
 - The **block list is the single source of truth**; consumers read it only, never raw lesson files or model free text.
 - **User-chosen CLI, no hidden AI:** the user picks one detected CLI and model; generation is one request through that CLI's adapter. No AI leader, planner, reviewer, automatic retry, or fallback to another CLI or model; the master prompt is assembled deterministically in Python, not by AI.
 - **Fully automated, no manual copy-paste:** all AI-generated content (terminal output, inferred text) carries a clear localized unverified marker (`AI-generated, unverified`; `Do AI tạo, chưa kiểm chứng`). Human verification is optional, never blocking.
@@ -39,7 +39,7 @@
 - Pipeline: local Markdown file/folder with supported sibling/referenced code and SVG/PNG/JPEG images → deterministic Stage 1 master prompt → fresh tool-free Stage 2 session of the chosen CLI → deterministic schema gate (one request by default; correction only if requested) → validated `blocks.json`.
 - Block types: `heading | theory | code | terminal | diagram | table | note`, each with `provenance` (`source | ai-inferred | ai-generated`). Heading blocks preserve source headings; `note` may carry `role: "summary"`; `code`/`terminal` carry language/shell; `terminal` holds input and output; `diagram` has `kind: embedded` (with `asset_path`) or `reference` placeholder. Versioned schemas in `contracts/`; details `docs/schema.md`.
 - Subject profiles: one self-contained file per subject in `profiles/`; Stage 1 selects exactly one deterministically. `profiles/coding.md` (verbatim code, OS variants, register tables) and `profiles/general.md` are defined; add `profiles/<subject>.md` in the same shape for others. Universal runtime rules live in `profiles/universal.md`.
-- UI: `ui/` is the React + TypeScript (strict) + Tailwind + shadcn/ui + Motion viewer in a Tauri v2 shell with the local Python API sidecar; the run screen and lesson reader exist, the isometric scene viewer is next. Rules: `docs/rules/frontend.md`, `engineering.md`, `security.md`.
+- UI: `ui/` is the React + TypeScript (strict) + Tailwind + shadcn/ui + Motion viewer in a Tauri v2 shell with the local Python API sidecar; the run screen, lesson reader and isometric scene viewer exist. Rules: `docs/rules/frontend.md`, `engineering.md`, `security.md`.
 
 ## Commands
 

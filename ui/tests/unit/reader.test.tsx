@@ -12,6 +12,7 @@ import type {
 } from "../../src/generated/contracts";
 import { BlockView, type ReaderBlockContext } from "../../src/reader/BlockView";
 import { tokenizeCode } from "../../src/reader/highlight";
+import { layoutInlineCode } from "../../src/reader/markdown";
 import {
   buildToc,
   detectLessonLanguage,
@@ -313,6 +314,40 @@ describe("reader block rendering", () => {
     expect(html).toContain("<em>italic</em>");
     expect(html).toContain("<ul");
     expect(html).toContain("<ol");
+  });
+
+  it("keeps short inline code spans atomic and wraps long ones only at sensible points", () => {
+    const short = renderBlock({
+      id: "t-inline",
+      type: "theory",
+      provenance: "source",
+      text: "Công thức `Δ = b² - 4ac` và điều kiện `a ≠ 0`.",
+    });
+    expect(short).toContain('data-inline-code="atomic"');
+    expect(short).toContain("reader-inline-code-nowrap");
+    expect(short).not.toContain('data-inline-code="wrap"');
+
+    const long = renderBlock({
+      id: "t-long",
+      type: "theory",
+      provenance: "source",
+      text: "Ví dụ `Δ = (-5)² - 4 × 1 × 6 = 25 - 24 = 1`.",
+    });
+    expect(long).toContain('data-inline-code="wrap"');
+    expect(long).toContain("reader-inline-code-seg");
+    expect(long).toContain("Δ");
+    expect(long).toContain("24");
+
+    expect(layoutInlineCode("Δ = b² - 4ac").atomic).toBe(true);
+    const spaced = layoutInlineCode("Δ = (-5)² - 4 × 1 × 6 = 25 - 24 = 1");
+    expect(spaced.atomic).toBe(false);
+    expect(spaced.chunks.map((chunk) => chunk.text).join(" ")).toBe("Δ = (-5)² - 4 × 1 × 6 = 25 - 24 = 1");
+    expect(spaced.chunks.every((chunk, index) => index === 0 || chunk.breakBefore?.kind === "space")).toBe(true);
+
+    const formula = layoutInlineCode("someIdentifier(alpha)+beta=gamma");
+    expect(formula.atomic).toBe(false);
+    expect(formula.chunks.some((chunk) => chunk.breakBefore?.kind === "soft")).toBe(true);
+    expect(formula.chunks.map((chunk) => chunk.text).join("")).toBe("someIdentifier(alpha)+beta=gamma");
   });
 
   it("shows a loading or error placeholder for embedded diagrams without an asset", () => {

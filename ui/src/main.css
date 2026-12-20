@@ -137,11 +137,34 @@ select {
   padding: 0.08rem 0.32rem;
   font-family: var(--sf-font-mono);
   font-size: 0.88em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
-.reader-long .reader-scene-placeholder {
+.reader-inline-code-nowrap {
+  white-space: nowrap;
+}
+
+.reader-inline-code-wrap {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.reader-inline-code-seg {
+  white-space: nowrap;
+}
+
+.reader-long .reader-scene {
   content-visibility: auto;
-  contain-intrinsic-size: auto 140px;
+  contain-intrinsic-size: auto 520px;
+}
+
+.scene-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

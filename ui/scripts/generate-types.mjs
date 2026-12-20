@@ -1,13 +1,16 @@
 // Generate TypeScript contract types from contracts/*.schema.json. Do not hand-write contract types.
 import { compile } from "json-schema-to-typescript";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
 const contractsDir = path.join(repoRoot, "contracts");
-const outFile = path.join(here, "..", "src", "generated", "contracts.ts");
+const profilesDir = path.join(repoRoot, "profiles");
+const generatedDir = path.join(here, "..", "src", "generated");
+const outFile = path.join(generatedDir, "contracts.ts");
+const vocabularyOutFile = path.join(generatedDir, "vocabulary.ts");
 
 const load = async (name) =>
   JSON.parse(await readFile(path.join(contractsDir, name), "utf8"));
@@ -84,6 +87,61 @@ const output = await compile(root, "StudyForgeContracts", {
   style: { printWidth: 100 },
 });
 
-await mkdir(path.dirname(outFile), { recursive: true });
+await mkdir(generatedDir, { recursive: true });
 await writeFile(outFile, output, "utf8");
 console.log(`Wrote ${path.relative(repoRoot, outFile)} (${output.length} bytes)`);
+
+const vocabulary = await load("scene-vocabulary.v1.schema.json");
+const coreEntityKinds = vocabulary.$defs.core_entity.enum;
+const coreRelationKinds = vocabulary.$defs.core_relation.enum;
+const profileFiles = (await readdir(profilesDir))
+  .filter((name) => /^[a-z][a-z0-9_]*\.scenes\.v1\.json$/.test(name))
+  .sort();
+const entityParents = new Map();
+const relationParents = new Map();
+const addMapping = (target, kind, parent, allowedParents, coreKinds, file) => {
+  if (coreKinds.includes(kind)) {
+    throw new Error(`${file}: profile kind ${kind} must not redefine a core kind`);
+  }
+  if (!allowedParents.includes(parent)) {
+    throw new Error(`${file}: ${kind} maps to invalid core parent ${parent}`);
+  }
+  const existing = target.get(kind);
+  if (existing && existing !== parent) {
+    throw new Error(`${file}: conflicting parent mapping for ${kind}: ${existing} vs ${parent}`);
+  }
+  target.set(kind, parent);
+};
+for (const file of profileFiles) {
+  const profile = JSON.parse(await readFile(path.join(profilesDir, file), "utf8"));
+  if (profile.schema_version !== 1) throw new Error(`${file}: unsupported schema_version`);
+  for (const [kind, parent] of Object.entries(profile.entity_kinds ?? {})) {
+    addMapping(entityParents, kind, parent, coreEntityKinds, coreEntityKinds, file);
+  }
+  for (const [kind, parent] of Object.entries(profile.relation_kinds ?? {})) {
+    addMapping(relationParents, kind, parent, coreRelationKinds, coreRelationKinds, file);
+  }
+}
+const sortedEntries = (map) => [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+const vocabularySource = `/* Generated from contracts/scene-vocabulary.v1.schema.json and profiles/*.scenes.v1.json by scripts/generate-types.mjs. Do not edit by hand. */
+
+export const CORE_ENTITY_KINDS = ${JSON.stringify(coreEntityKinds)} as const;
+export type CoreEntityKind = (typeof CORE_ENTITY_KINDS)[number];
+
+export const CORE_RELATION_KINDS = ${JSON.stringify(coreRelationKinds)} as const;
+export type CoreRelationKind = (typeof CORE_RELATION_KINDS)[number];
+
+export const PROFILE_ENTITY_PARENTS: Record<string, CoreEntityKind> = {
+${sortedEntries(entityParents)
+  .map(([kind, parent]) => `  ${JSON.stringify(kind)}: ${JSON.stringify(parent)},`)
+  .join("\n")}
+};
+
+export const PROFILE_RELATION_PARENTS: Record<string, CoreRelationKind> = {
+${sortedEntries(relationParents)
+  .map(([kind, parent]) => `  ${JSON.stringify(kind)}: ${JSON.stringify(parent)},`)
+  .join("\n")}
+};
+`;
+await writeFile(vocabularyOutFile, vocabularySource, "utf8");
+console.log(`Wrote ${path.relative(repoRoot, vocabularyOutFile)} (${vocabularySource.length} bytes)`);

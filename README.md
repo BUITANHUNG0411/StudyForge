@@ -8,10 +8,10 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 - Chọn CLI AI đã cài đặt, đăng nhập trên máy bạn và chọn mô hình của CLI đó.
 - Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian), hủy giữa chừng và xem lỗi đầu tiên rõ ràng; cảnh báo và lý do chọn hồ sơ môn học hiển thị bằng ngôn ngữ giao diện.
 - Xem trạng thái hoàn tất với số khối và số cảnh đã tạo, mở bài học vừa xong hoặc mở lại một lần chạy trước trong phiên làm việc đã có kết quả hợp lệ.
-- Đọc bài học với mục lục theo tiêu đề và làm nổi mục đang xem, hiển thị đủ loại khối (lý thuyết, ghi chú/tóm tắt, mã có tô sáng cú pháp cục bộ, terminal, bảng, hình minh họa nhúng), chú thích cảnh minh họa, liên kết an toàn và đánh dấu nội dung do AI tạo theo ngôn ngữ của bài học. Trình xem cảnh isometric là bước tiếp theo.
+- Đọc bài học với mục lục theo tiêu đề và làm nổi mục đang xem, hiển thị đủ loại khối (lý thuyết, ghi chú/tóm tắt, mã có tô sáng cú pháp cục bộ, terminal, bảng, hình minh họa nhúng), trình xem cảnh isometric từng bước (nút Trước/Tiếp, phím mũi tên, chú thích từng bước và văn bản thay thế), liên kết an toàn và đánh dấu nội dung do AI tạo theo ngôn ngữ của bài học.
 - Dùng giao diện sáng/tối; ngôn ngữ giao diện theo hệ thống (tiếng Việt mặc định); font Noto Sans được đóng gói để hiển thị tiếng Việt đúng.
 
-Ảnh chụp màn hình chạy (sáng và tối) nằm trong `docs/screenshots/run-screen/`; ảnh chụp màn hình đọc cho ba bài mẫu (sáng và tối) nằm trong `docs/screenshots/reader/`. Ứng dụng chưa có bản đóng gói cài đặt.
+Ảnh chụp màn hình chạy (sáng và tối) nằm trong `docs/screenshots/run-screen/`; ảnh chụp màn hình đọc và từng bước của ba bài mẫu (sáng và tối) nằm trong `docs/screenshots/reader/` và `docs/screenshots/scenes/`. Ứng dụng chưa có bản đóng gói cài đặt.
 
 Chạy thử từ mã nguồn (cần Python 3.11+, `.venv` của kho mã, Node 22/npm, Rust/Tauri và WebKitGTK — xem `docs/DEVELOPMENT.md`):
 
