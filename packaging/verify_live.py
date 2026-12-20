@@ -8,7 +8,6 @@ dry run with a fake recorded CLI. Screenshots go to docs/screenshots/live/.
 import argparse
 import json
 import os
-import shutil
 import sys
 import tempfile
 import threading

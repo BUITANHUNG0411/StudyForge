@@ -190,11 +190,11 @@ helper tools into the user cache on first build (network needed once).
 
 Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20):
 
-- RPM `StudyForge-0.1.0-1.x86_64.rpm`: 42,048,787 bytes (40.10 MiB) installer;
+- RPM `StudyForge-0.1.0-1.x86_64.rpm`: 42,051,329 bytes (40.10 MiB) installer;
   installed size 54,053,742 bytes (51.55 MiB); requires system GTK 3 and
   WebKitGTK 4.1 and installs `/usr/bin/studyforge`,
   `/usr/bin/studyforge-api`, desktop entry and icons.
-- AppImage `StudyForge_0.1.0_amd64.AppImage`: 144,226,808 bytes (137.55 MiB)
+- AppImage `StudyForge_0.1.0_amd64.AppImage`: 144,230,904 bytes (137.55 MiB)
   installer, self-contained (bundles WebKitGTK/GTK libraries); unpacked AppDir
   346,147,300 bytes (330.1 MiB).
 - Cold start of the AppImage to a ready run screen, measured from the WebDriver

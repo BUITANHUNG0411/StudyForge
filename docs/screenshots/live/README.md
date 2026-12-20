@@ -15,14 +15,16 @@ The sender used the real user CLI login; app data was isolated with a temporary
 
 Per lesson details:
 
-- **startup**: reader opened with 188 blocks (all 8 block types present),
+- **startup**: reader opened with 188 blocks (all 7 block types present),
   8/8 embedded diagrams loaded, TOC 50 headings, 138 rendered block articles,
   no non-source block missing its AI marker, no horizontal overflow. Scene
   `s5` stepped 0→1→2 with Vietnamese marker. Scene drops: index 0 and 5
-  `command-like caption must be verbatim from source`; 1, 2, 3 `duplicate
+  `command-like caption must be verbatim from source`; 1 and 2 `duplicate
   declared ID; relation endpoints must be active before introduction; target
-  already active`; 6 `command-like caption must be verbatim from source; caption
-  token absent from source: firmware.elf; firmware.map; firmware.bin`. Warnings:
+  already active`; 3 `duplicate declared ID; relation endpoints must be active
+  before introduction`; 6 `command-like caption must be verbatim from source;
+  caption token absent from source: firmware.elf; firmware.map; firmware.bin`.
+  Warnings:
   summary `b007` meta trim, `b044` and `b129` near-copy trims, `block[45]
   id='b046' language check skipped: only 1 natural-language word(s)` plus the
   scene drops above. Sidecar exited after close.
@@ -53,6 +55,6 @@ UI problems found and fixed in this task (not prompt changes):
    time; installed AppImage fake-flow verification passed (15 blocks / 1 scene,
    sidecar stopped, peak 630.9 MiB).
 
-The screenshots below were captured during the live runs on the build before
-the model-picker filter UI was added (`*-picked.png` shows the picker before the
-filter field appeared); the live screenshots are kept as evidence of the runs.
+The screenshots in this directory were captured during the live runs on the
+build before the model-picker filter UI was added (`*-picked.png` shows the
+picker before the filter field appeared); they are kept as evidence of the runs.
