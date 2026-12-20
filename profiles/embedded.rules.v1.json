@@ -2,7 +2,6 @@
   "schema_version": 1,
   "profile": "embedded",
   "command_words": [
-    "gcc",
     "arm-none-eabi-gcc",
     "arm-none-eabi-ld",
     "arm-none-eabi-objcopy",
@@ -22,8 +21,7 @@
     "riscv64-unknown-elf-gcc",
     "objcopy",
     "objdump",
-    "readelf",
-    "ld"
+    "readelf"
   ],
   "scene_command_words": [
     "continue",
@@ -33,7 +31,9 @@
     "print",
     "stepi",
     "thbreak",
-    "watch"
+    "watch",
+    "gcc",
+    "ld"
   ],
   "silent_on_success": {
     "executables": [

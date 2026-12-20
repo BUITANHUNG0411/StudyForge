@@ -58,7 +58,6 @@ class SubjectAgnosticPrompt(unittest.TestCase):
         self.assertIn("objcopy", embedded)
         self.assertIn("pinout", embedded)
         self.assertIn("register", embedded)
-        self.assertIn("register", embedded)
         self.assertNotIn("register", coding)
         for term in ("mkdir", "objcopy", "arm-none-eabi-gcc", "pinout"):
             self.assertNotIn(term, universal_rules())

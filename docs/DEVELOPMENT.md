@@ -370,7 +370,7 @@ for failed or cancelled runs. Unreported usage remains unknown.
 
 The local loader uses Linux no-follow file access. Public-repository fetching,
 large-lesson splitting, caching and further subject profiles beyond
-more subject profiles beyond `embedded`/`coding`/`general` remain future work; local RPM installation was not run here
+`embedded`/`coding`/`general` remain future work; local RPM installation was not run here
 because it needs sudo, and the AppImage was run instead. Scene viewer keyboard
 stepping applies while the scene or one of its controls has focus; the viewer
 scales with the reader column. Lessons exceeding the estimated context budget

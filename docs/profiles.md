@@ -34,9 +34,11 @@ Each `<name>` has exactly three files in `profiles/`:
 3. **`<name>.rules.v1.json`** — machine-readable command and silence rules. It
    must have exactly `schema_version: 1`, `profile`, `command_words`,
    `scene_command_words`, and `silent_on_success` with `executables` and
-   `with_any_flag`. `command_words` are the executables that make a lesson
-   coding-like for profile selection and command-caption detection;
-   `scene_command_words` are command-like words rejected in scene captions;
+   `with_any_flag`. `command_words` are the subject executables used by that
+   profile's deterministic selection signal and command-caption detection
+   (each selector reads its own profile's words; embedded uses
+   `embedded.rules.v1.json`); `scene_command_words` are command-like words
+   rejected in scene captions;
    `silent_on_success` lists commands (or executable + flag combinations) whose
    successful empty output may become `output_state: "known_empty"`. Use empty
    lists/objects when the subject has none.
@@ -57,13 +59,17 @@ AI call, in this order:
   or `$ ` line, or an `arm-none-eabi-*` token, reason `embedded toolchain`; or
   (b) at least two of the low-level signal categories, reason
   `embedded low-level signals`: register/address signals (a register term such
-  as `register`, `thanh ghi`, `bitfield`, `GPFSEL*`, `GPSET*`, `GPCLR*`, or two
-  or more `0x..` values), memory/linker signals (`linker`, `trình liên kết`,
-  `.ld`, `.bss`/`.data`/`.text`/`.rodata`, `section`, `phân đoạn`, `symbol`,
-  `ký hiệu`, `SRAM`, `Flash`, `Reset_Handler`, `startup`, `vector table`), and
-  microcontroller/peripheral signals (`GPIO`, `vi điều khiển`, `MCU`,
-  `microcontroller`, `STM32`, `pinout`, `chân`, `UART`, `SPI`, `I2C`, `ADC`,
-  `DMA`, `timer`, `ngắt`, `interrupt`). Existing lessons keep their profile
+  as `register`, `thanh ghi`, `bitfield`, `bit field`, `trường bit`, `GPFSEL*`,
+  `GPSET*`, `GPCLR*`, or two or more `0x..` values), memory/linker signals
+  (`linker`, `trình liên kết`, `.ld`, `.bss`/`.data`/`.text`/`.rodata`,
+  `memory region`, `vùng nhớ`, `memory map`, `SRAM`, `Flash`, `section`,
+  `phân đoạn`, `symbol`, `ký hiệu`, `Reset_Handler`, `startup`, `vector table`,
+  `bảng vector`), and microcontroller/peripheral signals (`GPIO`, `vi điều
+  khiển`, `MCU`, `microcontroller`, `STM32`, `pinout`, `sơ đồ chân`, `chân`,
+  `peripheral`, `UART`, `SPI`, `I2C`, `ADC`, `DMA`, `timer`, `ngắt`,
+  `interrupt`). Generic `gcc`/`ld` commands stay in the coding profile so
+  general programming is not classified as embedded; embedded toolchain words
+  are the `arm-none-eabi-*`, debug-probe and binary-inspection commands. Existing lessons keep their profile
   unless clearly embedded; the recorded change is `samples/vi-gpio/lesson.md`
   (`coding` → `embedded`, reason `embedded low-level signals`).
 - **`coding`** when not embedded and the loaded lesson has a fenced code line

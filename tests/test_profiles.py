@@ -69,6 +69,9 @@ class ProfileSelection(unittest.TestCase):
              "embedded", "embedded low-level signals"),
             (lesson("# Low level\n\nStartup linker script places .data and .bss in SRAM and Flash; register RCC is at 0x40021000.\n"),
              "embedded", "embedded low-level signals"),
+            (lesson("# C program\n\nRun `gcc main.c -o app` and link with `ld` when needed.\n"),
+             "coding", "shell commands"),
+            (lesson("# C program\n\n$ gcc main.c -o app\n"), "coding", "shell commands"),
         ]
         for item, expected, reason in cases:
             with self.subTest(expected=expected, reason=reason):
@@ -112,6 +115,10 @@ class ProfileSelection(unittest.TestCase):
             self.assertNotIn(word, coding_rules["command_words"])
         self.assertIn("mkdir", coding_rules["command_words"])
         self.assertIn("gcc", coding_rules["command_words"])
+        self.assertIn("ld", coding_rules["command_words"])
+        self.assertNotIn("gcc", embedded_rules["command_words"])
+        self.assertNotIn("ld", embedded_rules["command_words"])
+        self.assertIn("gcc", embedded_rules["scene_command_words"])
         self.assertIn("-E", embedded_rules["silent_on_success"]["with_any_flag"]["arm-none-eabi-gcc"])
         self.assertNotIn("arm-none-eabi-gcc", coding_rules["silent_on_success"]["with_any_flag"])
         self.assertIn("pinout", stages.load_profile("embedded"))

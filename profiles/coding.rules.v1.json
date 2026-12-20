@@ -12,6 +12,7 @@
     "gcc",
     "git",
     "grep",
+    "ld",
     "ls",
     "make",
     "mkdir",
