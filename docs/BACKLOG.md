@@ -20,9 +20,9 @@
 - **Future product mode — condensed “Ôn tập” (review) edition:** add a separate
   opt-in condensed review edition. The default faithful lesson with chapter
   summaries must not compress lab lessons.
-- **Deferred product features:** public GitHub input, automatic subject detection,
-  additional profiles beyond `coding`, large-lesson splitting, caching and
-  diagram verification refinements.
+- **Deferred product features:** public GitHub input, further subject profiles and
+  detection refinements beyond `coding`/`general`, large-lesson splitting, caching
+  and diagram verification refinements.
 
 ## Features to rebuild in the new UI/API
 
@@ -56,6 +56,13 @@
   that validation drops (observed on `04-maths-formulas` and `06-long-lab`
   across prompt-v16 and prompt-v18 runs). Judge prompt scene changes with
   repeated runs per lesson, not a single run.
+- **Prompt v19 rebuild was reverted after live evaluation:** the approved
+  14-command v19 pass (retries disabled, unchanged tree) had one validation
+  error (`06-long-lab` run 1 malformed closing delimiter `<<<BLOCKS>>>`,
+  `parse error: Extra data: line 2 column 1 (char 6771)`) and kept 06 summaries
+  1/2 runs vs 2/2 for v18, so the prompt failed the keep criterion and its text
+  was reverted to v18; scenes kept 3/14 runs in both passes. Any future prompt
+  rebuild needs a new repeated live evaluation before release.
 - **Related shell commands can split into separate terminal blocks:** a single
   source shell fence in `samples/eval/03-git-linux.md` was emitted as separate
   terminal blocks across runs. In prompt-v18 run 2, the same lesson emitted its

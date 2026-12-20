@@ -1,8 +1,8 @@
-# Scene vocabulary: core and coding profile
+# Scene vocabulary: core and profiles
 
 The viewer contract has a small subject-agnostic core. Profiles may extend it
 without changing the core; each added kind declares exactly one core parent.
-The versioned machine-readable parent map is [coding.scenes.v1.json](../profiles/coding.scenes.v1.json), validated by [scene-vocabulary.v1.schema.json](../contracts/scene-vocabulary.v1.schema.json).
+The versioned machine-readable parent map for coding is [coding.scenes.v1.json](../profiles/coding.scenes.v1.json), validated by [scene-vocabulary.v1.schema.json](../contracts/scene-vocabulary.v1.schema.json); the general profile map [general.scenes.v1.json](../profiles/general.scenes.v1.json) adds no kinds, so general lessons use core kinds only.
 
 ## Core vocabulary
 

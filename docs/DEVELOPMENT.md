@@ -164,8 +164,9 @@ for failed or cancelled runs. Unreported usage remains unknown.
 ## Limits and documentation
 
 The local loader uses Linux no-follow file access. Public-repository fetching,
-large-lesson splitting, caching, additional profiles, packaged native file
-picker integration and the new UI remain future work. Lessons exceeding the
+large-lesson splitting, caching, further subject profiles beyond
+`coding`/`general`, packaged native file picker integration and the new UI remain
+future work. Lessons exceeding the
 estimated context budget stop before generation. No UI or packaging is provided
 by this checkout; the API currently accepts typed local paths only in
 `--development` mode from source.
