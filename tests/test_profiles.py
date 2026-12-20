@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from backends import opencode
 from pipeline import run, stages
+from tests.hermetic import patch_fixture_models_cache
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / "tests" / "fixtures" / "profiles"
@@ -138,6 +139,9 @@ class ProfileSelection(unittest.TestCase):
 
 
 class SecondProfileEndToEnd(unittest.TestCase):
+    def setUp(self):
+        patch_fixture_models_cache(self)
+
     def run_lesson(self, document):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

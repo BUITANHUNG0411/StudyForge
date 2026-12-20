@@ -10,10 +10,12 @@ from unittest.mock import patch
 from PIL import Image
 
 from pipeline import inputs, run, schema
+from tests.hermetic import patch_fixture_models_cache
 
 
 class InputTests(unittest.TestCase):
     def setUp(self):
+        patch_fixture_models_cache(self)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)

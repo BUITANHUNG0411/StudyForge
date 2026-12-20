@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from backends import opencode
 from pipeline import headings, run, schema, stages
+from tests.hermetic import fixture_models_cache
 
 CODING_RULES = stages.load_profile_rules('coding')
 
@@ -70,7 +71,7 @@ class HeadingRestoration(unittest.TestCase):
             lesson.write_text('# Doc\n## Parent\n### Child\nsource text\n')
             doc = {'blocks': [self.block('Child', 3)]}
             raw = '<<<BLOCKS' + json.dumps(doc) + 'BLOCKS>>>'
-            with patch.object(opencode, 'run', return_value={'text': raw, 'session_id': 'fake'}), contextlib.redirect_stdout(io.StringIO()):
+            with fixture_models_cache(), patch.object(opencode, 'run', return_value={'text': raw, 'session_id': 'fake'}), contextlib.redirect_stdout(io.StringIO()):
                 first = run.main(lesson, output_root=root / 'out')
                 second = run.main(lesson, output_root=root / 'out')
             with patch.object(opencode, 'run', side_effect=AssertionError('no provider')), contextlib.redirect_stdout(io.StringIO()):

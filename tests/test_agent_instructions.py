@@ -8,6 +8,7 @@ from unittest import mock
 
 from backends import opencode
 from pipeline import doctor, run, stages
+from tests.hermetic import fixture_models_cache
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -72,7 +73,7 @@ class AgentInstructions(unittest.TestCase):
             captured["env"] = kwargs.get("env")
             return process
 
-        with mock.patch.object(opencode.subprocess, "Popen", side_effect=fake_popen):
+        with fixture_models_cache(), mock.patch.object(opencode.subprocess, "Popen", side_effect=fake_popen):
             opencode.run("prompt", model="provider/model", timeout=5, log=lambda _m: None)
         self.assertEqual(captured["env"].get("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT"), "1")
         self.assertEqual(captured["env"].get("OPENCODE_DISABLE_CLAUDE_CODE"), "1")

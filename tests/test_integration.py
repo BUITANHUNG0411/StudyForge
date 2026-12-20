@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from backends import opencode
 from pipeline import doctor, run
+from tests.hermetic import patch_fixture_models_cache
 
 
 class DoctorTests(unittest.TestCase):
@@ -21,21 +22,28 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
     def test_missing_executables_cli(self):
-        with tempfile.TemporaryDirectory() as empty:
+        with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as home:
             result = subprocess.run([sys.executable, "-m", "pipeline.doctor"],
-                                    env={**os.environ, "PATH": empty}, capture_output=True, text=True)
+                                    env={**os.environ, "PATH": empty, "HOME": home,
+                                         "XDG_CONFIG_HOME": home, "XDG_CACHE_HOME": home},
+                                    capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
         self.assertIn("[MISSING] opencode", result.stdout)
         self.assertNotIn("Traceback", result.stderr)
 
     def test_timeout_and_missing_login(self):
-        with patch.object(opencode, "logged_in", return_value=False):
-            rows = {row.label: row for row in doctor.checks()}
-        self.assertFalse(rows["OpenCode login"].ok)
-        with patch.object(opencode, "logged_in", side_effect=subprocess.TimeoutExpired("opencode", 1)):
-            rows = {row.label: row for row in doctor.checks()}
-        self.assertEqual(rows["OpenCode login"].detail, "check timed out")
-        self.assertFalse(rows["OpenCode login"].ok)
+        with patch.object(opencode.shutil, "which", return_value="/fake/opencode"), \
+                patch.object(opencode, "_version", return_value=("9.8.7", None)), \
+                patch.object(opencode, "_EXECUTABLE", None):
+            with patch.object(opencode, "logged_in", return_value=False):
+                rows = {row.label: row for row in doctor.checks()}
+            self.assertFalse(rows["OpenCode login"].ok)
+            self.assertEqual(rows["OpenCode login"].detail, "run `opencode auth login`")
+            with patch.object(opencode, "logged_in",
+                              side_effect=subprocess.TimeoutExpired("opencode", 1)):
+                rows = {row.label: row for row in doctor.checks()}
+            self.assertEqual(rows["OpenCode login"].detail, "check timed out")
+            self.assertFalse(rows["OpenCode login"].ok)
 
     def test_cli_exit_codes(self):
         for ok in (False, True):
@@ -46,6 +54,7 @@ class DoctorTests(unittest.TestCase):
 
 class PipelineTests(unittest.TestCase):
     def setUp(self):
+        patch_fixture_models_cache(self)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)

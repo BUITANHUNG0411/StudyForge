@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pipeline import inputs, run, stages
+from tests.hermetic import patch_fixture_models_cache
 
 ROOT = Path(__file__).resolve().parents[1]
 V7 = ROOT / "tests" / "fixtures" / "c_to_elf_v7_live"
@@ -40,6 +41,9 @@ def finalized(events):
 
 
 class FixtureStepEvents(unittest.TestCase):
+    def setUp(self):
+        patch_fixture_models_cache(self)
+
     def run_fixture(self, fixture, md_name):
         events = []
         out_root = tempfile.TemporaryDirectory()
@@ -125,6 +129,7 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertTrue(generate["request_sent"])
         self.assertTrue(generate["tokens_reported"])
         self.assertEqual(generate["tokens"], fixture_summary["tokens"])
+        self.assertEqual(summary["context_window"], fixture_summary["context_window"])
 
         validate = by_step["validate"]
         self.assertEqual(validate["block_count"], 16)
@@ -157,6 +162,7 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(by_step["prompt"]["chars"], len(master))
         self.assertEqual(by_step["prompt"]["prompt_version"], "18")
         self.assertEqual(by_step["generate"]["tokens"], fixture_summary["tokens"])
+        self.assertEqual(summary["context_window"], fixture_summary["context_window"])
 
         validate = by_step["validate"]
         self.assertEqual(validate["block_count"], 302)

@@ -14,6 +14,7 @@ import backends
 from backends import opencode
 from backends.base import Adapter, CONTEXT_FLOOR
 from pipeline import run
+from tests.hermetic import fixture_models_cache
 
 
 class InterfaceConformance(unittest.TestCase):
@@ -33,7 +34,7 @@ class InterfaceConformance(unittest.TestCase):
                           "part": {"type": "text", "text": "ok"}})
         process.communicate.return_value = (raw, "")
         cancel = threading.Event()
-        with mock.patch.object(opencode.subprocess, "Popen", return_value=process):
+        with fixture_models_cache(), mock.patch.object(opencode.subprocess, "Popen", return_value=process):
             result = opencode.run("prompt", {"lesson.md": "source"}, cancel,
                                   model="provider/model", timeout=5)
         self.assertEqual(result["text"], "ok")

@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pipeline import inputs, run, schema, stages
+from tests.hermetic import patch_fixture_models_cache
 
 CODING_RULES = stages.load_profile_rules("coding")
 
@@ -27,6 +28,9 @@ def snapshot(directory):
 
 
 class SourceMetadataTests(unittest.TestCase):
+    def setUp(self):
+        patch_fixture_models_cache(self)
+
     def test_file_and_folder_meta_record_source_path_and_hashes(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(run.stages, "stage1", return_value=("p", {"session_id": "a", "context_window": 1000})), \

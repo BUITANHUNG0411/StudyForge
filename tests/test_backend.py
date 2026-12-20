@@ -7,6 +7,7 @@ from unittest import mock
 
 from backends import opencode
 from pipeline import cancellation
+from tests.hermetic import fixture_models_cache
 
 
 class ProviderCleanup(unittest.TestCase):
@@ -86,9 +87,7 @@ class TextExtraction(unittest.TestCase):
 
     def test_replays_the_captured_live_response(self):
         from pathlib import Path
-        captured = Path("out/vi-gpio/20261217-193922-3sm7wgly/attempt0.raw.txt")
-        if not captured.is_file():
-            self.skipTest("captured live response not present")
+        captured = Path(__file__).resolve().parent / "fixtures" / "vi_gpio_captured_output.raw.txt"
         from pipeline import schema
         text = opencode._extract_text(captured.read_text(encoding="utf-8"))
         blocks = schema.parse_blocks(text)  # must now parse cleanly
@@ -103,7 +102,7 @@ class TextExtraction(unittest.TestCase):
         def fake_popen(cmd, **kw):
             captured['cmd'] = cmd
             return process
-        with mock.patch.object(opencode.subprocess, 'Popen', side_effect=fake_popen):
+        with fixture_models_cache(), mock.patch.object(opencode.subprocess, 'Popen', side_effect=fake_popen):
             result = opencode.run('p', model='opencode-go/deepseek-v4.1-flash', timeout=5)
         self.assertIn('opencode-go/deepseek-v4.1-flash', captured['cmd'])
         self.assertIn('--title', captured['cmd'])
