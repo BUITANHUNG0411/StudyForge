@@ -27,9 +27,8 @@
 ## Features to rebuild in the new UI/API
 
 - Bounded multi-lesson job queue (`max_parallel_generate`), enqueue while jobs run, skip duplicates with a notice, cancel one job or all.
-- Run history scanned from `out/` (recent, library, reading).
 - Re-check a failed run from the saved response without an AI request, including the source-changed guard. The backend `revalidate()` remains available; rebuild its UI/API entry point.
-- Safe deletion of one run or a whole lesson to the system Trash, with the path guard.
+- Safe deletion of a whole lesson to the system Trash, with the path guard (single-run deletion is now the guarded in-app hard delete; trash remains for whole-lesson deletion).
 - Quality panel: count of AI-generated sections, heading/outline match, “needs attention” versus “info” classification, jump to the next AI section; rebuild from `blocks.json`.
 - A new diagram/scene format will come with the web viewer contract; current text-described diagrams use captioned reference placeholders.
 - Adapters for more CLIs (Claude Code, Codex, others) once each can run a tool-free, shell-free generation session.
@@ -97,25 +96,9 @@
   near-copy filter still trims an occasional summary bullet (observed in a
   `06-long-lab` prompt-v16 rerun and `04-maths-formulas` prompt-v18 run 1).
 - **Proper maths rendering needs a source maths syntax first:** the reader currently renders formulas only as inline code spans (short spans stay on one line; long spans wrap at spaces/operators). Fractions, radicals, matrices, display equations and semantic math markup need a maths syntax in the source Markdown (for example LaTeX or MathML) and a bundled local renderer before the viewer can typeset them; plain text will not be guessed into math.
-- **Viewer memory use needs watching:** the throwaway Tauri/WebKitGTK spike
-  measured about 430 MiB peak RSS for the app process tree on the reference
-  machine (`spikes/webkitgtk/REPORT.md`); the installed AppImage sample measured
-  about 631 MiB peak RSS including the bundled Python sidecar. Set and check a
-  real viewer memory budget before release.
-- **Scene viewer polish — vi-gpio:** the `chân 17` → `đèn` relation takes a long
-  detour through the lower plane, and some relation labels sit noticeably away
-  from their own edges (for example “chân lên mức cao” and “đèn sáng”).
-- **Scene viewer polish — 06-long-lab:** the “warm cup” container tile shows an
-  inner double outline, and a relation arrow runs along the plane edge.
 - **Scene viewer language mixing:** scene cards mix UI-language controls
   (Scene/Steps/Previous/Next) with lesson-language captions and AI markers.
-- **Scene relation-label `change` actions:** `stateAtStep` updates changed
-  relation labels, but placement/labels are computed from the original relation
-  definition, so labels added by a later `change` action are not shown and
-  longer changed labels keep their old collision box.
-- **Very long node labels:** labels near `[scene].max_label_length = 160` wrap
-  past the fixed tile height and can collide with other tiles or labels.
-- **Product-screen memory and first-render not yet re-measured under budgets:**
-  the installed AppImage smoke records single cold-start (~1.44 s median over 3
-  launches) and peak RSS (~628 MiB) samples, but the product viewer still lacks
-  repeatable first-render and memory budget checks on the reference machine.
+- **Viewer memory and first-render budgets:** Task 4 measured the installed
+  AppImage on the long `BAI_04_STARTUP` output with a recorded response and
+  virtualized reader/lazy scenes; results and budgets are recorded in
+  `docs/DEVELOPMENT.md`. Re-measure after large reader/scene changes.

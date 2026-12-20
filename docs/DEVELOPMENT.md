@@ -65,8 +65,9 @@ Endpoints (all data requests, including `/health`, require the viewer bearer tok
 - `GET /adapters` — registry detection status and models per adapter, with the configured `[backend]` adapter and model listed first so the viewer's default selection matches `config.toml`
 - `POST /runs` — body `{"schema_version": 1, "path": "...", "adapter": "...", "model": "..."}` for one Markdown lesson file (folders are rejected); validates the explicit adapter/model selection before queuing
 - `POST /shell/lesson-path` — shell-only body `{"schema_version": 1, "path": "..."}`; validates one Markdown file and registers its canonical path for later `/runs` requests
-- `GET /runs`, `GET /runs/<run_id>` — recent runs in creation order
+- `GET /runs`, `GET /runs/<run_id>` — recent runs in creation order, merging this session's runs with persisted run directories scanned from `--output-root` (deterministic `run-<sha256>` ids; terminal statuses only; sanitized warnings/errors; malformed or symlinked dirs skipped)
 - `POST /runs/<run_id>/cancel` — cancels a queued run or requests cancellation of the active run
+- `DELETE /runs/<run_id>` — permanently deletes one terminal run directory strictly inside `--output-root` (rejects active runs with `409 run_active`; path/symlink/artifact guards; returns `run_delete_response`)
 - `GET /runs/<run_id>/events` — SSE stream with stable kinds `queued`, `started`, `stage`, `master_prompt`, `review_round`, `step`, `warning`, `done`, `error`, `cancelled`; each `data:` JSON has `schema_version`, `run_id`, `seq`, `kind`, `timestamp` and sanitized measured payload fields
 - `GET /runs/<run_id>/result` — the validated `blocks.json` document and warnings
 - `GET /runs/<run_id>/assets/<asset_path>` — an embedded diagram asset from the run's staged `assets/` directory (path-checked, image types only, authenticated, `nosniff` and sandboxed CSP)
@@ -111,6 +112,7 @@ cd ui && npm run build:sidecar                     # frozen sidecar -> src-tauri
 cd ui && npx tauri build                          # rpm + AppImage in src-tauri/target/release/bundle/
 .venv/bin/python packaging/verify_installed.py    # run AppImage via WebDriver + native picker + fake CLI
 .venv/bin/python packaging/verify_live.py         # live AppImage/native-picker run of three lessons (approval needed; writes docs/screenshots/live/)
+.venv/bin/python packaging/measure_long_lesson.py --response tests/fixtures/startup_live_v18/attempt0.raw.txt  # installed long-lesson first render/RSS
 ```
 
 - **Layout:** `ui/src/tokens.ts` holds the single design-token source (light and
@@ -145,19 +147,35 @@ cd ui && npx tauri build                          # rpm + AppImage in src-tauri/
   API port and viewer token through the `api_context` command. The picker and
   drag-and-drop register the selected Markdown path with `/shell/lesson-path`
   before the viewer can use it; the viewer never exposes typed local paths in
-  Tauri mode. The sidecar and its process group are stopped on exit and via a
+  Tauri mode. The shell saves the last picked/dropped path in
+  `recent-lesson.json` under the app data directory and revalidates and
+  re-registers only that shell-saved path for the zero-argument
+  `recent_lesson` command used by "Open recent lesson" (browser development
+  keeps the fallback last typed path in `localStorage`). The sidecar and its process group are stopped on exit and via a
   Linux parent-death signal. External `http(s)` links open through the
   `open_external_url` command (`tauri-plugin-opener`); the strict CSP allows
   `blob:` images for authenticated diagram assets.
+- **Everyday use:** the run-history screen reads `GET /runs` (merged live and
+  persisted runs), opens validated results in the reader and deletes a terminal
+  run only after inline confirmation via `DELETE /runs/<id>` (guards in
+  `api/runs.py`); the run screen remembers the chosen CLI/model in
+  `localStorage` (`studyforge.selection.v1`) with validation against the
+  detected adapters/models, offers "Open recent lesson" through the shell
+  command or browser development fallback, and has an explicit "Re-run this
+  lesson" action that keeps the registered lesson/adapter/model. The reader
+  virtualizes long block lists and lazy-loads offscreen scenes; measurements
+  and budgets are recorded below.
 - **Screenshots:** `docs/screenshots/run-screen/` holds every run-screen state
   (`idle`, `no-adapters`, `running`, `done`, `error`, `cancelled`),
   `docs/screenshots/reader/` holds the three recorded sample lessons
   (`vi-gpio`, `04-maths-formulas`, `06-long-lab`),
   `docs/screenshots/scenes/` holds every step of their three scenes
-  (`light|dark-<lesson>-step-N.png`, 20 images), all captured from the Vite dev
-  server with the fake recorded API; `docs/screenshots/installed/` holds six
-  screenshots captured from the built AppImage (no-CLI first run, picked lesson,
-  completed run, reader and scene steps).
+  (`light|dark-<lesson>-step-N.png`, 20 images), `docs/screenshots/history/`
+  holds the history screen and delete confirmation in both themes, all
+  captured from the Vite dev server with the fake recorded API;
+  `docs/screenshots/installed/` holds six screenshots captured from the built
+  AppImage (no-CLI first run, picked lesson, completed run, reader and scene
+  steps).
 
 ### Packaging and installers
 

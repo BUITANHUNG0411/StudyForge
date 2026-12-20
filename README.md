@@ -7,11 +7,16 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 - Chọn hoặc kéo thả một tệp Markdown.
 - Chọn CLI AI đã cài đặt, đăng nhập trên máy bạn và chọn mô hình của CLI đó; ứng dụng mặc định chọn CLI và mô hình đã cấu hình sẵn, và có ô lọc theo tên khi danh sách mô hình lớn.
 - Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian), hủy giữa chừng và xem lỗi đầu tiên rõ ràng; cảnh báo và lý do chọn hồ sơ môn học hiển thị bằng ngôn ngữ giao diện.
-- Xem trạng thái hoàn tất với số khối và số cảnh đã tạo, mở bài học vừa xong hoặc mở lại một lần chạy trước trong phiên làm việc đã có kết quả hợp lệ.
+- Xem trạng thái hoàn tất với số khối và số cảnh đã tạo, mở bài học vừa xong, chạy lại đúng bài học đó, hoặc mở lịch sử các lần chạy đã lưu để xem lại kết quả và xóa từng lần chạy sau khi xác nhận (chỉ xóa trong thư mục dữ liệu của ứng dụng).
+- Mở nhanh bài học gần đây đã chọn qua hộp thoại hoặc kéo thả; ứng dụng nhớ CLI và mô hình bạn chọn gần nhất cho lần sau.
 - Đọc bài học với mục lục theo tiêu đề và làm nổi mục đang xem, hiển thị đủ loại khối (lý thuyết, ghi chú/tóm tắt, mã có tô sáng cú pháp cục bộ, terminal, bảng, hình minh họa nhúng), trình xem cảnh isometric từng bước (nút Trước/Tiếp, phím mũi tên, chú thích từng bước và văn bản thay thế), liên kết an toàn và đánh dấu nội dung do AI tạo theo ngôn ngữ của bài học.
 - Dùng giao diện sáng/tối; ngôn ngữ giao diện theo hệ thống (tiếng Việt mặc định); font Noto Sans được đóng gói để hiển thị tiếng Việt đúng.
 
-Ảnh chụp màn hình chạy (sáng và tối) nằm trong `docs/screenshots/run-screen/`; ảnh chụp màn hình đọc và từng bước của ba bài mẫu (sáng và tối) nằm trong `docs/screenshots/reader/` và `docs/screenshots/scenes/`; ảnh chụp ứng dụng đã đóng gói (AppImage) nằm trong `docs/screenshots/installed/`.
+Ảnh chụp màn hình chạy, lịch sử chạy và hộp xác nhận xóa (sáng và tối) nằm trong `docs/screenshots/run-screen/` và `docs/screenshots/history/`; ảnh chụp màn hình đọc và từng bước của ba bài mẫu (sáng và tối) nằm trong `docs/screenshots/reader/` và `docs/screenshots/scenes/`; ảnh chụp ứng dụng đã đóng gói (AppImage) nằm trong `docs/screenshots/installed/` và các lần chạy thật nằm trong `docs/screenshots/live/`.
+
+![Màn hình chạy](docs/screenshots/run-screen/light-idle.png)
+![Lịch sử chạy](docs/screenshots/history/light-history.png)
+![Trình đọc bài học](docs/screenshots/reader/light-vi-gpio.png)
 
 ## Cài đặt trên Fedora
 

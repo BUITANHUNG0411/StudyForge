@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlsplit
 
 import backends
 from api import contracts as api_contracts
-from api.runs import RunAssetNotFound, RunManager, RunNotReady, RunNotFound, TERMINAL_KINDS
+from api.runs import RunActive, RunAssetNotFound, RunDeleteRefused, RunManager, RunNotReady, RunNotFound, TERMINAL_KINDS
 
 ROOT = Path(__file__).resolve().parent.parent
 _RUN_PATH = re.compile(r"^/runs/(run-[0-9a-f]{8,32})$")
@@ -203,7 +203,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 
     def _send_json(self, status, obj, definition):
         api_contracts.validate(obj, definition)
@@ -333,7 +333,7 @@ class _Handler(BaseHTTPRequestHandler):
                 else:
                     self._send_error(405, "method_not_allowed", "method not allowed")
                 return
-            if method not in ("GET", "POST"):
+            if method not in ("GET", "POST", "DELETE"):
                 self._send_error(405, "method_not_allowed", "method not allowed")
                 return
             if method == "GET" and path == "/health":
@@ -364,6 +364,9 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send_json(200, {"schema_version": 1,
                                       "run": self.api.manager.get(match.group(1))}, "run_response")
                 return
+            if match and method == "DELETE":
+                self._send_json(200, self.api.manager.delete(match.group(1)), "run_delete_response")
+                return
             match = _RUN_ACTION.fullmatch(path)
             if match:
                 run_id, action = match.groups()
@@ -384,6 +387,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_error(404, "run_not_found", "unknown run")
         except RunNotReady:
             self._send_error(409, "run_not_ready", "run has no validated result")
+        except RunActive:
+            self._send_error(409, "run_active", "run is still active")
+        except RunDeleteRefused:
+            self._send_error(400, "delete_refused", "run directory cannot be deleted safely")
         except (BrokenPipeError, ConnectionResetError):
             return
         except Exception:

@@ -295,7 +295,7 @@ export async function startFakeApi(options = {}) {
       res.writeHead(204, {
         ...(allowOrigin ? { "Access-Control-Allow-Origin": allowOrigin, Vary: "Origin" } : {}),
         "Access-Control-Allow-Headers": "Authorization, Content-Type",
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
       });
       res.end();
       return;
@@ -380,6 +380,22 @@ export async function startFakeApi(options = {}) {
         ...(allowOrigin ? { "Access-Control-Allow-Origin": allowOrigin, Vary: "Origin" } : {}),
       });
       res.end(data);
+      return;
+    }
+    const deleteMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)$/);
+    if (deleteMatch && req.method === "DELETE") {
+      const run = runs.get(deleteMatch[1]);
+      if (!run) {
+        json(res, 404, { schema_version: 1, error: { code: "run_not_found", message: "unknown run" } }, allowOrigin);
+        return;
+      }
+      if (["queued", "running"].includes(run.status) && !run.terminal) {
+        json(res, 409, { schema_version: 1, error: { code: "run_active", message: "run is still active" } }, allowOrigin);
+        return;
+      }
+      requests.push({ method: "DELETE", path: url.pathname, body: null });
+      runs.delete(deleteMatch[1]);
+      json(res, 200, { schema_version: 1, run_id: deleteMatch[1], deleted: true }, allowOrigin);
       return;
     }
     const runMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)(?:\/(events|cancel|result))?$/);

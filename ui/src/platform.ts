@@ -66,6 +66,30 @@ export async function initialLesson(): Promise<string | null> {
   return typeof path === "string" && path.length > 0 ? path : null;
 }
 
+const RECENT_LESSON_KEY = "studyforge.recent-lesson.v1";
+
+export async function recentLesson(): Promise<string | null> {
+  if (isTauri()) {
+    const path = await invoke<string | null>("recent_lesson");
+    return typeof path === "string" && path.length > 0 ? path : null;
+  }
+  try {
+    const stored = globalThis.localStorage?.getItem(RECENT_LESSON_KEY);
+    return stored && stored.trim() ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberTypedLesson(path: string): void {
+  if (isTauri()) return;
+  try {
+    globalThis.localStorage?.setItem(RECENT_LESSON_KEY, path);
+  } catch {
+    // Browser development fallback only; ignore storage failures.
+  }
+}
+
 export async function openExternalUrl(url: string): Promise<void> {
   const target = String(url).trim();
   if (!/^https?:\/\//i.test(target) || /[\u0000-\u0020\u007f]/.test(target)) {

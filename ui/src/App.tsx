@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { RunScreen } from "./features/run-screen/RunScreen";
+import { HistoryScreen } from "./features/history/HistoryScreen";
 import { ReaderScreen } from "./reader/ReaderScreen";
 import type { ReaderData } from "./reader/model";
 import { Button } from "./components/ui/button";
@@ -9,7 +10,10 @@ import { applyTheme, initialTheme, type ThemeName } from "./tokens";
 import { currentLocale } from "./platform";
 import { strings } from "./strings";
 
-type View = { kind: "run" } | { kind: "reader"; data: ReaderData };
+type View =
+  | { kind: "run" }
+  | { kind: "history" }
+  | { kind: "reader"; data: ReaderData; returnTo: "run" | "history" };
 
 export default function App() {
   const [theme, setTheme] = useState<ThemeName>(() => initialTheme());
@@ -42,22 +46,54 @@ export default function App() {
               <p className="text-xs text-muted-foreground">{text.appSubtitle}</p>
             </div>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-            aria-label={theme === "light" ? text.themeDark : text.themeLight}
-            title={text.toggleTheme}
-            data-testid="toggle-theme"
-          >
-            {theme === "light" ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant={view.kind === "run" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setView({ kind: "run" })}
+              data-testid="nav-run"
+            >
+              {text.navRun}
+            </Button>
+            <Button
+              type="button"
+              variant={view.kind === "history" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setView({ kind: "history" })}
+              data-testid="nav-history"
+            >
+              {text.navHistory}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+              aria-label={theme === "light" ? text.themeDark : text.themeLight}
+              title={text.toggleTheme}
+              data-testid="toggle-theme"
+            >
+              {theme === "light" ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
+            </Button>
+          </div>
         </header>
         {view.kind === "run" ? (
-          <RunScreen onOpenResult={(data) => setView({ kind: "reader", data })} />
+          <RunScreen
+            onOpenResult={(data) => setView({ kind: "reader", data, returnTo: "run" })}
+            onOpenHistory={() => setView({ kind: "history" })}
+          />
+        ) : view.kind === "history" ? (
+          <HistoryScreen
+            onOpenResult={(data) => setView({ kind: "reader", data, returnTo: "history" })}
+            onBack={() => setView({ kind: "run" })}
+          />
         ) : (
-          <ReaderScreen data={view.data} onBack={() => setView({ kind: "run" })} />
+          <ReaderScreen
+            key={view.data.runId}
+            data={view.data}
+            onBack={() => setView({ kind: view.returnTo })}
+          />
         )}
       </div>
     </MotionConfig>

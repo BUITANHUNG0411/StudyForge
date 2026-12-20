@@ -345,6 +345,15 @@ export interface ApiRunsResponse {
 }
 /**
  * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
+ * via the `definition` "ApiRun_delete_response".
+ */
+export interface ApiRunDeleteResponse {
+  schema_version: 1;
+  run_id: string;
+  deleted: true;
+}
+/**
+ * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
  * via the `definition` "ApiRun_result".
  */
 export interface ApiRunResult {

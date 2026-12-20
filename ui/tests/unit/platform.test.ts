@@ -13,6 +13,8 @@ import {
   onLessonDropped,
   openExternalUrl,
   pickLesson,
+  recentLesson,
+  rememberTypedLesson,
   supportsTypedPath,
   systemLocale,
 } from "../../src/platform";
@@ -50,12 +52,24 @@ describe("platform module", () => {
   });
 
   it("uses injected browser config and browser development fallback", async () => {
+    const storage = new Map<string, string>();
+    Object.defineProperty(globalThis, "localStorage", {
+      value: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      },
+      configurable: true,
+    });
     setWindow({ __STUDYFORGE_API__: { url: "http://127.0.0.1:9999/", token: "dev-token" } });
     expect(isTauri()).toBe(false);
     expect(supportsTypedPath()).toBe(true);
     expect(await getApiConnection()).toEqual({ url: "http://127.0.0.1:9999", token: "dev-token" });
     expect(await pickLesson()).toBeNull();
     expect(await initialLesson()).toBeNull();
+    expect(await recentLesson()).toBeNull();
+    rememberTypedLesson("/tmp/recent.md");
+    expect(await recentLesson()).toBe("/tmp/recent.md");
+    Reflect.deleteProperty(globalThis, "localStorage");
     const unsubscribe = await onLessonDropped(() => undefined);
     expect(typeof unsubscribe).toBe("function");
     unsubscribe();
@@ -73,6 +87,7 @@ describe("platform module", () => {
       if (command === "api_context") return { url: "http://127.0.0.1:4321/", token: "tauri-token" };
       if (command === "pick_lesson") return "/lessons/picked.md";
       if (command === "initial_lesson") return "/lessons/initial.md";
+      if (command === "recent_lesson") return "/lessons/recent.md";
       throw new Error(`unexpected command ${command}`);
     });
     vi.mocked(listen).mockImplementation(async (eventName: string, handler: (...args: never[]) => void) => {
@@ -86,6 +101,8 @@ describe("platform module", () => {
     expect(await getApiConnection()).toEqual({ url: "http://127.0.0.1:4321", token: "tauri-token" });
     expect(await pickLesson()).toBe("/lessons/picked.md");
     expect(await initialLesson()).toBe("/lessons/initial.md");
+    expect(await recentLesson()).toBe("/lessons/recent.md");
+    rememberTypedLesson("/tmp/browser-only.md");
 
     const received: string[] = [];
     const off = await onLessonDropped((path) => received.push(path));
@@ -96,6 +113,7 @@ describe("platform module", () => {
     expect(invoke).toHaveBeenCalledWith("api_context", undefined);
     expect(invoke).toHaveBeenCalledWith("pick_lesson", undefined);
     expect(invoke).toHaveBeenCalledWith("initial_lesson", undefined);
+    expect(invoke).toHaveBeenCalledWith("recent_lesson", undefined);
     vi.mocked(invoke).mockResolvedValueOnce(undefined);
     await openExternalUrl("https://example.org/path");
     expect(invoke).toHaveBeenCalledWith("open_external_url", { url: "https://example.org/path" });

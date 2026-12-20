@@ -103,6 +103,39 @@ fn app_data_dir() -> Result<PathBuf, String> {
     Err("could not resolve the user data directory".to_string())
 }
 
+fn recent_lesson_file() -> Result<PathBuf, String> {
+    Ok(app_data_dir()?.join("recent-lesson.json"))
+}
+
+fn recent_lesson_payload(path: &Path) -> String {
+    serde_json::json!({"path": path.to_string_lossy()}).to_string()
+}
+
+fn parse_recent_lesson(raw: &str) -> Option<PathBuf> {
+    let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let path = value.get("path")?.as_str()?;
+    if path.trim().is_empty() {
+        return None;
+    }
+    Some(PathBuf::from(path))
+}
+
+fn remember_recent_lesson(path: &Path) -> Result<(), String> {
+    let data_dir = app_data_dir()?;
+    fs::create_dir_all(&data_dir)
+        .map_err(|error| format!("could not create user data directory: {error}"))?;
+    let file = recent_lesson_file()?;
+    let temporary = file.with_extension("json.tmp");
+    fs::write(&temporary, recent_lesson_payload(path))
+        .map_err(|error| format!("could not save recent lesson: {error}"))?;
+    fs::rename(&temporary, &file).map_err(|error| format!("could not save recent lesson: {error}"))?;
+    Ok(())
+}
+
+fn stored_recent_lesson() -> Option<PathBuf> {
+    parse_recent_lesson(&fs::read_to_string(recent_lesson_file().ok()?).ok()?)
+}
+
 fn bundled_sidecar_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe()
         .map_err(|error| format!("could not locate the application executable: {error}"))?;
@@ -359,6 +392,16 @@ async fn pick_lesson(
         .into_path()
         .map_err(|error| format!("selected path is not a local file: {error}"))?;
     let registered = register_shell_path(&state, &path)?;
+    let _ = remember_recent_lesson(Path::new(&registered));
+    Ok(Some(registered))
+}
+
+#[tauri::command]
+fn recent_lesson(state: State<'_, ShellState>) -> Result<Option<String>, String> {
+    let Some(path) = stored_recent_lesson() else {
+        return Ok(None);
+    };
+    let registered = register_shell_path(&state, &path)?;
     Ok(Some(registered))
 }
 
@@ -401,6 +444,7 @@ pub fn run() {
             api_context,
             pick_lesson,
             initial_lesson,
+            recent_lesson,
             open_external_url
         ])
         .setup(|app| {
@@ -425,6 +469,7 @@ pub fn run() {
                     .collect();
                 if markdown.len() == 1 {
                     if let Ok(registered) = register_shell_path(&state, markdown[0]) {
+                        let _ = remember_recent_lesson(Path::new(&registered));
                         if let Ok(mut guard) = state.initial_lesson.lock() {
                             *guard = Some(registered.clone());
                         }
@@ -450,6 +495,16 @@ mod tests {
     fn selects_exact_origin_for_dev_and_built_modes() {
         assert_eq!(super::viewer_origin(true), "http://127.0.0.1:5173");
         assert_eq!(super::viewer_origin(false), "tauri://localhost");
+    }
+
+    #[test]
+    fn recent_lesson_payload_round_trips_and_rejects_empty_paths() {
+        let path = std::path::Path::new("/lessons/example.md");
+        let payload = super::recent_lesson_payload(path);
+        assert_eq!(super::parse_recent_lesson(&payload), Some(path.to_path_buf()));
+        assert_eq!(super::parse_recent_lesson("{}"), None);
+        assert_eq!(super::parse_recent_lesson("{\"path\":\"\"}"), None);
+        assert_eq!(super::parse_recent_lesson("not json"), None);
     }
 
     #[test]

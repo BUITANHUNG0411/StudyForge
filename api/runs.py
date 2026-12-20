@@ -1,12 +1,17 @@
 """Background run queue and run state for the local API."""
 import contextlib
+import hashlib
 import io
 import json
+import os
 import queue
 import re
+import shutil
+import stat
 import threading
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from api import contracts as api_contracts
@@ -25,6 +30,10 @@ STEP_FIELDS = (
     "output_states", "message", "attempt",
 )
 TOKEN_KEYS = ("input", "output", "reasoning", "cache_read", "cache_write")
+_RUN_DIR_NAME = re.compile(r"^\d{8}-\d{6}-[A-Za-z0-9_]+$")
+_MAX_SUMMARY_BYTES = 5_000_000
+_MAX_META_BYTES = 2_000_000
+_MAX_BLOCKS_BYTES = 50_000_000
 
 
 class RunNotFound(KeyError):
@@ -36,6 +45,14 @@ class RunNotReady(RuntimeError):
 
 
 class RunAssetNotFound(RuntimeError):
+    pass
+
+
+class RunActive(RuntimeError):
+    pass
+
+
+class RunDeleteRefused(RuntimeError):
     pass
 
 
@@ -55,6 +72,7 @@ class _Run:
         self.warning_entries = []
         self.result_available = False
         self.blocks_path = None
+        self.output_dir = None
         self.cancel_event = threading.Event()
         self.events = []
         self.terminal = False
@@ -141,13 +159,211 @@ class RunManager:
             self._queue.put(run_id)
             return self._public(run)
 
+    def _safe_run_dir(self, path):
+        """Resolve a pipeline run directory strictly inside output_root without symlinks."""
+        try:
+            resolved = Path(path).resolve(strict=True)
+        except (OSError, RuntimeError):
+            return None
+        if not resolved.is_relative_to(self.output_root) or resolved == self.output_root:
+            return None
+        relative = resolved.relative_to(self.output_root)
+        if len(relative.parts) != 2 or not _RUN_DIR_NAME.match(relative.parts[1]):
+            return None
+        current = self.output_root
+        for part in relative.parts:
+            current = current / part
+            try:
+                info = current.lstat()
+            except OSError:
+                return None
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                return None
+        return resolved
+
+    def _safe_regular_file(self, path, *, max_bytes, parent):
+        try:
+            if path.is_symlink() or not path.is_file():
+                return None
+            resolved = path.resolve(strict=True)
+            if resolved.parent != parent and not resolved.is_relative_to(parent):
+                return None
+            if path.stat().st_size > max_bytes:
+                return None
+            return resolved
+        except (OSError, RuntimeError):
+            return None
+
+    def _sanitize_text(self, value, *, lesson_path=None, lesson="", output_dir=None, log_path=None):
+        text = redact(str(value))
+        pairs = [(str(self.output_root), "[runs]")]
+        if lesson_path:
+            pairs.append((str(lesson_path), lesson or "[lesson]"))
+        if output_dir:
+            pairs.append((str(output_dir), "[run]"))
+        if log_path:
+            pairs.append((str(log_path), "[log]"))
+        for old, new in sorted(pairs, key=lambda pair: len(pair[0]), reverse=True):
+            if old:
+                text = text.replace(old, new)
+        text = re.sub(r'(?<![A-Za-z0-9_:/])/(?!/)[^\n"\'<>()\[\]{}]+', "[path]", text)
+        text = re.sub(r'(?<![A-Za-z0-9_])[A-Za-z]:\\[^\n"\'<>()\[\]{}]+', "[path]", text)
+        return text
+
+    def _sanitize_entries_text(self, entries, *, lesson_path=None, lesson="", output_dir=None, log_path=None):
+        cleaned = []
+        for item in entries or []:
+            if not isinstance(item, dict) or not isinstance(item.get("code"), str):
+                continue
+            entry = {"code": item["code"]}
+            if isinstance(item.get("detail"), str):
+                entry["detail"] = self._sanitize_text(
+                    item["detail"], lesson_path=lesson_path, lesson=lesson,
+                    output_dir=output_dir, log_path=log_path)
+            cleaned.append(entry)
+        return cleaned
+
+    def _load_persisted(self, lesson_dir_name, run_name, run_dir):
+        summary_path = self._safe_regular_file(
+            run_dir / "summary.json", max_bytes=_MAX_SUMMARY_BYTES, parent=run_dir)
+        if summary_path is None:
+            return None
+        try:
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            return None
+        if not isinstance(summary, dict):
+            return None
+        status = {"done": "succeeded", "failed": "failed", "cancelled": "cancelled"}.get(summary.get("status"))
+        if status is None:
+            return None
+        lesson = ""
+        source_path = None
+        meta_path = self._safe_regular_file(run_dir / "meta.json", max_bytes=_MAX_META_BYTES, parent=run_dir)
+        if meta_path is not None:
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError):
+                meta = {}
+            if isinstance(meta, dict):
+                raw_lesson = meta.get("lesson")
+                if isinstance(raw_lesson, str) and raw_lesson.strip():
+                    lesson = Path(raw_lesson.strip()).name
+                raw_source = meta.get("source_path")
+                if isinstance(raw_source, str) and raw_source:
+                    source_path = raw_source
+        if not lesson:
+            lesson = lesson_dir_name
+        adapter = summary.get("adapter")
+        if not isinstance(adapter, str) or not adapter.strip():
+            adapter = "unknown"
+        model = summary.get("model") or summary.get("requested_model")
+        if not isinstance(model, str) or not model.strip():
+            model = "unknown"
+        warnings = [self._sanitize_text(
+            item, lesson_path=source_path, lesson=lesson, output_dir=run_dir,
+            log_path=run_dir / "logs" / "run.log")
+            for item in summary.get("warnings", []) if isinstance(item, str)]
+        raw_entries = summary.get("warning_entries")
+        if not isinstance(raw_entries, list):
+            raw_entries = notices.warning_entries(warnings)
+        entries = self._sanitize_entries_text(
+            raw_entries, lesson_path=source_path, lesson=lesson, output_dir=run_dir,
+            log_path=run_dir / "logs" / "run.log")
+        try:
+            stamp = datetime.strptime(run_name[:15], "%Y%m%d-%H%M%S").timestamp()
+        except ValueError:
+            stamp = summary_path.stat().st_mtime
+        error = summary.get("error")
+        error = self._sanitize_text(
+            error, lesson_path=source_path, lesson=lesson, output_dir=run_dir,
+            log_path=run_dir / "logs" / "run.log") if error else None
+        blocks_path = self._safe_regular_file(
+            run_dir / "blocks.json", max_bytes=_MAX_BLOCKS_BYTES, parent=run_dir)
+        result_available = status == "succeeded" and blocks_path is not None
+        relative = run_dir.relative_to(self.output_root).as_posix()
+        run_id = "run-" + hashlib.sha256(relative.encode("utf-8")).hexdigest()[:24]
+        return {
+            "run_id": run_id,
+            "lesson": lesson,
+            "status": status,
+            "adapter": adapter,
+            "model": model,
+            "created_at": round(stamp, 6),
+            "started_at": round(stamp, 6),
+            "ended_at": round(stamp, 6),
+            "error": error,
+            "warnings": warnings,
+            "warning_entries": entries,
+            "result_available": result_available,
+        }
+
+    def _scan_persisted(self):
+        entries = []
+        if not self.output_root.is_dir() or self.output_root.is_symlink():
+            return entries
+        try:
+            lesson_entries = sorted(os.scandir(self.output_root), key=lambda entry: entry.name)
+        except OSError:
+            return entries
+        for lesson_entry in lesson_entries:
+            if lesson_entry.is_symlink() or not lesson_entry.is_dir(follow_symlinks=False):
+                continue
+            try:
+                run_entries = sorted(os.scandir(lesson_entry.path), key=lambda entry: entry.name)
+            except OSError:
+                continue
+            for run_entry in run_entries:
+                if run_entry.is_symlink() or not run_entry.is_dir(follow_symlinks=False):
+                    continue
+                if not _RUN_DIR_NAME.match(run_entry.name):
+                    continue
+                run_dir = self._safe_run_dir(Path(run_entry.path))
+                if run_dir is None:
+                    continue
+                public = self._load_persisted(lesson_entry.name, run_entry.name, run_dir)
+                if public is not None:
+                    entries.append((public, run_dir))
+        entries.sort(key=lambda item: (item[0]["created_at"], item[0]["run_id"]))
+        return entries
+
+    def _persisted_entry(self, run_id):
+        for public, run_dir in self._scan_persisted():
+            if public["run_id"] == run_id:
+                return public, run_dir
+        return None
+
     def get(self, run_id):
         with self._lock:
-            return self._public(self._require(run_id))
+            run = self._runs.get(run_id)
+            if run is not None:
+                return self._public(run)
+        entry = self._persisted_entry(run_id)
+        if entry is None:
+            raise RunNotFound(run_id)
+        return entry[0]
 
     def runs(self):
         with self._lock:
-            return [self._public(run) for run in self._runs.values()]
+            in_memory = [self._public(run) for run in self._runs.values()]
+            known_dirs = {
+                run.output_dir for run in self._runs.values()
+                if isinstance(run.output_dir, Path)
+            }
+        persisted = [
+            public for public, run_dir in self._scan_persisted()
+            if run_dir not in known_dirs
+        ]
+        combined = in_memory + persisted
+        ids = set()
+        unique = []
+        for item in combined:
+            if item["run_id"] in ids:
+                continue
+            ids.add(item["run_id"])
+            unique.append(item)
+        unique.sort(key=lambda item: (item["created_at"], item["run_id"]))
+        return unique
 
     def cancel(self, run_id):
         with self._condition:
@@ -159,27 +375,90 @@ class RunManager:
                 self._finish(run, "cancelled", "cancelled", message="Run cancelled")
             return self._public(run)
 
+    def delete(self, run_id):
+        with self._condition:
+            run = self._runs.get(run_id)
+            if run is not None:
+                if not run.terminal:
+                    raise RunActive(run_id)
+                target = run.output_dir
+                if target is None and run.blocks_path is not None:
+                    target = Path(run.blocks_path).parent
+            else:
+                entry = self._persisted_entry(run_id)
+                if entry is None:
+                    raise RunNotFound(run_id)
+                _public, target = entry
+        if target is not None:
+            resolved = self._safe_run_dir(target)
+            if resolved is None:
+                raise RunDeleteRefused(run_id)
+            if not resolved.is_dir() or resolved.is_symlink():
+                raise RunDeleteRefused(run_id)
+            summary_path = self._safe_regular_file(
+                resolved / "summary.json", max_bytes=_MAX_SUMMARY_BYTES, parent=resolved)
+            if summary_path is None:
+                raise RunDeleteRefused(run_id)
+            try:
+                shutil.rmtree(resolved)
+            except OSError as exc:
+                raise RunDeleteRefused(run_id) from exc
+        with self._condition:
+            self._runs.pop(run_id, None)
+        return {"schema_version": 1, "run_id": run_id, "deleted": True}
+
     def result(self, run_id):
         with self._lock:
-            run = self._require(run_id)
-            if run.status != "succeeded" or not run.result_available or run.blocks_path is None:
-                raise RunNotReady(run_id)
-            path = Path(run.blocks_path).resolve()
-            if not path.is_file() or not path.is_relative_to(self.output_root):
-                raise RunNotReady(run_id)
-            warnings = list(run.warnings)
-            entries = [dict(entry) for entry in run.warning_entries]
-        document = json.loads(path.read_text(encoding="utf-8"))
+            run = self._runs.get(run_id)
+            if run is not None:
+                if run.status != "succeeded" or not run.result_available or run.blocks_path is None:
+                    raise RunNotReady(run_id)
+                path = Path(run.blocks_path).resolve()
+                if not path.is_file() or not path.is_relative_to(self.output_root):
+                    raise RunNotReady(run_id)
+                warnings = list(run.warnings)
+                entries = [dict(entry) for entry in run.warning_entries]
+                document = json.loads(path.read_text(encoding="utf-8"))
+                return {"schema_version": 1, "run_id": run_id, "blocks": document,
+                        "warnings": warnings, "warning_entries": entries}
+        entry = self._persisted_entry(run_id)
+        if entry is None:
+            raise RunNotFound(run_id)
+        public, run_dir = entry
+        if public["status"] != "succeeded" or not public["result_available"]:
+            raise RunNotReady(run_id)
+        blocks_path = self._safe_regular_file(
+            run_dir / "blocks.json", max_bytes=_MAX_BLOCKS_BYTES, parent=run_dir)
+        if blocks_path is None:
+            raise RunNotReady(run_id)
+        document = json.loads(blocks_path.read_text(encoding="utf-8"))
         return {"schema_version": 1, "run_id": run_id, "blocks": document,
-                "warnings": warnings, "warning_entries": entries}
+                "warnings": list(public["warnings"]),
+                "warning_entries": [dict(entry) for entry in public["warning_entries"]]}
 
     def asset(self, run_id, asset_path):
         with self._lock:
-            run = self._require(run_id)
-            if run.status != "succeeded" or not run.result_available or run.blocks_path is None:
+            run = self._runs.get(run_id)
+            if run is not None:
+                if run.status != "succeeded" or not run.result_available or run.blocks_path is None:
+                    raise RunNotReady(run_id)
+                run_dir = Path(run.blocks_path).resolve().parent
+            else:
+                run_dir = None
+        if run_dir is None:
+            entry = self._persisted_entry(run_id)
+            if entry is None:
+                raise RunNotFound(run_id)
+            public, persisted_dir = entry
+            if public["status"] != "succeeded" or not public["result_available"]:
                 raise RunNotReady(run_id)
-            run_dir = Path(run.blocks_path).resolve().parent
-        root = (run_dir / "assets").resolve()
+            run_dir = persisted_dir
+        assets_root = run_dir / "assets"
+        if assets_root.is_symlink() or not assets_root.is_dir():
+            raise RunAssetNotFound(run_id)
+        root = assets_root.resolve()
+        if not root.is_relative_to(run_dir):
+            raise RunAssetNotFound(run_id)
         if not isinstance(asset_path, str) or not asset_path or "\x00" in asset_path or "\\" in asset_path:
             raise RunAssetNotFound(run_id)
         relative = Path(asset_path)
@@ -248,31 +527,16 @@ class RunManager:
                 cancellation.install(None)
 
     def _sanitize(self, run, value, event=None):
-        text = redact(str(value))
-        pairs = [(str(self.output_root), "[runs]"),
-                 (str(run.lesson_path), run.lesson)]
-        if event:
-            if event.get("output_dir"):
-                pairs.append((str(event["output_dir"]), "[run]"))
-            if event.get("log_path"):
-                pairs.append((str(event["log_path"]), "[log]"))
-        for old, new in sorted(pairs, key=lambda pair: len(pair[0]), reverse=True):
-            if old:
-                text = text.replace(old, new)
-        text = re.sub(r'(?<![A-Za-z0-9_:/])/(?!/)[^\n"\'<>()\[\]{}]+', "[path]", text)
-        text = re.sub(r'(?<![A-Za-z0-9_])[A-Za-z]:\\[^\n"\'<>()\[\]{}]+', "[path]", text)
-        return text
+        return self._sanitize_text(
+            value, lesson_path=run.lesson_path, lesson=run.lesson,
+            output_dir=event.get("output_dir") if event else None,
+            log_path=event.get("log_path") if event else None)
 
     def _sanitize_entries(self, run, entries, event=None):
-        cleaned = []
-        for item in entries or []:
-            if not isinstance(item, dict) or not isinstance(item.get("code"), str):
-                continue
-            entry = {"code": item["code"]}
-            if isinstance(item.get("detail"), str):
-                entry["detail"] = self._sanitize(run, item["detail"], event)
-            cleaned.append(entry)
-        return cleaned
+        return self._sanitize_entries_text(
+            entries, lesson_path=run.lesson_path, lesson=run.lesson,
+            output_dir=event.get("output_dir") if event else None,
+            log_path=event.get("log_path") if event else None)
 
     def _step_payload(self, run, event):
         payload = {}
@@ -300,8 +564,19 @@ class RunManager:
         return payload
 
     def _execute(self, run):
+        def remember_output_dir(value):
+            if not value:
+                return
+            try:
+                candidate = Path(value).resolve()
+            except (OSError, RuntimeError):
+                return
+            if candidate.is_relative_to(self.output_root) and candidate != self.output_root:
+                run.output_dir = candidate
+
         def on_event(event):
             kind = event.get("kind")
+            remember_output_dir(event.get("output_dir"))
             if kind == "done":
                 summary = event.get("summary") if isinstance(event.get("summary"), dict) else {}
                 warnings = [self._sanitize(run, item, event) for item in summary.get("warnings", [])]
@@ -317,6 +592,7 @@ class RunManager:
                     run.warning_entries = entries
                     if bits is not None:
                         run.blocks_path = Path(bits)
+                        remember_output_dir(Path(bits).parent)
                     self._finish(run, "succeeded", "done")
                 return
             if kind == "error":

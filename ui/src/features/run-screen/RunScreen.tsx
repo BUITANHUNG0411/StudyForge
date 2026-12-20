@@ -31,11 +31,14 @@ import {
   isTauri,
   onLessonDropped,
   pickLesson,
+  recentLesson,
+  rememberTypedLesson,
   supportsTypedPath,
 } from "../../platform";
 import { strings, type UiStrings } from "../../strings";
 import { tokens } from "../../tokens";
 import { visibleModelOptions } from "./models";
+import { loadSelection, resolveSelection, saveSelection } from "./storage";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
@@ -90,11 +93,18 @@ function StepIcon({ status }: { status: string }) {
   return <CircleEllipsis className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
 }
 
-export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) => void }) {
+export function RunScreen({
+  onOpenResult,
+  onOpenHistory,
+}: {
+  onOpenResult?: (data: ReaderData) => void;
+  onOpenHistory?: () => void;
+}) {
   const locale = useMemo(() => currentLocale(), []);
   const text = strings[locale];
   const typedPathAvailable = useMemo(() => supportsTypedPath(), []);
   const [lessonPath, setLessonPath] = useState<string | null>(null);
+  const [recentLessonPath, setRecentLessonPath] = useState<string | null>(null);
   const [typedPath, setTypedPath] = useState("");
   const [adapters, setAdapters] = useState<ApiAdapter[]>([]);
   const [adaptersStatus, setAdaptersStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -131,9 +141,9 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
       setAdapters(rows);
       setAdaptersStatus("ready");
       const usable = availableAdapters(rows);
-      const firstAdapter = usable[0];
-      setAdapterName(firstAdapter?.adapter ?? "");
-      setModel(modelsFor(firstAdapter)[0] ?? "");
+      const selection = resolveSelection(usable, loadSelection());
+      setAdapterName(selection.adapter);
+      setModel(selection.model);
     } catch (error) {
       if (signal?.aborted) return;
       setAdaptersStatus("error");
@@ -174,6 +184,16 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
 
   useEffect(() => {
     let disposed = false;
+    void recentLesson().then((path) => {
+      if (!disposed && path) setRecentLessonPath(path);
+    }).catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
     let unsubscribe: (() => void) | undefined;
     if (isTauri()) {
       void initialLesson().then((path) => {
@@ -182,6 +202,7 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
       void onLessonDropped((path) => {
         if (disposed || running) return;
         setLessonPath(path);
+        setRecentLessonPath(path);
         setResult(null);
         setProgress(initialProgress());
         setActionError(null);
@@ -237,7 +258,14 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
     setAdapterName(value);
     setModelQuery("");
     const adapter = detected.find((item) => item.adapter === value);
-    setModel(modelsFor(adapter)[0] ?? "");
+    const nextModel = modelsFor(adapter)[0] ?? "";
+    setModel(nextModel);
+    saveSelection({ adapter: value, model: nextModel });
+  };
+
+  const chooseModel = (value: string) => {
+    setModel(value);
+    saveSelection({ adapter: adapterName, model: value });
   };
 
   const resetRun = () => {
@@ -257,6 +285,7 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
       const picked = await pickLesson();
       if (picked) {
         setLessonPath(picked);
+        setRecentLessonPath(picked);
         resetRun();
       }
     } catch (error) {
@@ -269,7 +298,26 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
     const trimmed = typedPath.trim();
     if (!trimmed) return;
     setLessonPath(trimmed);
+    setRecentLessonPath(trimmed);
+    rememberTypedLesson(trimmed);
     resetRun();
+  };
+
+  const openRecentLesson = async () => {
+    if (running) return;
+    setActionError(null);
+    try {
+      const path = await recentLesson();
+      if (path) {
+        setLessonPath(path);
+        setRecentLessonPath(path);
+        resetRun();
+      } else {
+        setRecentLessonPath(null);
+      }
+    } catch (error) {
+      setActionError(errorText(error));
+    }
   };
 
   const beginRun = async () => {
@@ -343,6 +391,18 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
   };
 
   const canStart = Boolean(lessonPath && selectedAdapter && model) && !running && !resultLoading;
+  const rerunButton = (
+    <Button
+      type="button"
+      variant="secondary"
+      onClick={() => void beginRun()}
+      disabled={!lessonPath || !selectedAdapter || !model || running}
+      data-testid="rerun-lesson"
+    >
+      <Play className="h-4 w-4" aria-hidden="true" />
+      {text.rerunLesson}
+    </Button>
+  );
   const profileText = progress.profile ? text.profileName(progress.profile) : text.profilePending;
   const profileReasonText = progress.profile && progress.profileReasonCode
     ? text.profileReason(progress.profileReasonCode)
@@ -394,6 +454,17 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
                 ) : (
                   <Button type="button" variant="secondary" disabled>
                     {text.chooseLesson}
+                  </Button>
+                )}
+                {recentLessonPath && !running && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void openRecentLesson()}
+                    data-testid="open-recent-lesson"
+                  >
+                    {text.openRecentLesson}: <span className="font-mono">{basename(recentLessonPath)}</span>
                   </Button>
                 )}
               </div>
@@ -516,7 +587,7 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
                       </div>
                     )}
                     {models.length > 0 ? (
-                      <Select value={model} onValueChange={setModel} disabled={running}>
+                      <Select value={model} onValueChange={chooseModel} disabled={running}>
                         <SelectTrigger id="model-select" data-testid="model-select">
                           <SelectValue />
                         </SelectTrigger>
@@ -706,6 +777,7 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
                       <BookOpen className="h-4 w-4" aria-hidden="true" />
                       {text.openLesson}
                     </Button>
+                    {rerunButton}
                     <Button
                       type="button"
                       variant="secondary"
@@ -744,7 +816,8 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
                   {progress.errorCause}
                 </p>
                 {profileBadge}
-                <div>
+                <div className="flex flex-wrap gap-3">
+                  {rerunButton}
                   <Button type="button" variant="secondary" onClick={resetRun} data-testid="run-another">
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     {text.runAnother}
@@ -770,7 +843,8 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 {profileBadge}
-                <div>
+                <div className="flex flex-wrap gap-3">
+                  {rerunButton}
                   <Button type="button" variant="secondary" onClick={resetRun} data-testid="run-another">
                     <RotateCcw className="h-4 w-4" aria-hidden="true" />
                     {text.runAnother}
@@ -783,8 +857,13 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
       </div>
 
       <Card data-testid="recent-runs">
-        <CardHeader>
+        <CardHeader className="flex-row items-start justify-between gap-3">
           <CardTitle>{text.recentRunsTitle}</CardTitle>
+          {onOpenHistory && (
+            <Button type="button" size="sm" variant="outline" onClick={onOpenHistory} data-testid="open-history">
+              {text.recentRunsViewAll}
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {pastRunsStatus === "loading" && (

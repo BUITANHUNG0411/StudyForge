@@ -12,6 +12,7 @@ const repoRoot = path.resolve(uiRoot, "..");
 const runScreenDir = path.join(repoRoot, "docs", "screenshots", "run-screen");
 const readerDir = path.join(repoRoot, "docs", "screenshots", "reader");
 const scenesDir = path.join(repoRoot, "docs", "screenshots", "scenes");
+const historyDir = path.join(repoRoot, "docs", "screenshots", "history");
 const appUrl = "http://127.0.0.1:5173";
 
 async function configure(page, api, locale = "vi-VN") {
@@ -158,6 +159,35 @@ async function captureSceneSteps(browser, lessonName, theme, api) {
   }
 }
 
+async function captureHistory(browser, theme, api) {
+  const context = await browser.newContext({
+    viewport: { width: 1180, height: 820 },
+    locale: "vi-VN",
+    colorScheme: theme,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  try {
+    api.runs.clear();
+    await configure(page, api);
+    await page.getByTestId("cli-select").waitFor();
+    await chooseLesson(page, "/tmp/vi-gpio.md");
+    await page.getByTestId("start-run").click();
+    await page.getByTestId("done-card").waitFor();
+    await page.getByTestId("nav-history").click();
+    await page.getByTestId("history-screen").waitFor();
+    await page.waitForTimeout(120);
+    await page.screenshot({ path: path.join(historyDir, `${theme}-history.png`), fullPage: true });
+    const firstDelete = page.locator('[data-testid^="history-delete-"]').first();
+    await firstDelete.click();
+    await page.locator('[data-testid^="history-confirm-"]').first().waitFor();
+    await page.waitForTimeout(80);
+    await page.screenshot({ path: path.join(historyDir, `${theme}-delete-confirm.png`), fullPage: true });
+  } finally {
+    await context.close();
+  }
+}
+
 const vite = await createServer({
   root: uiRoot,
   logLevel: "error",
@@ -171,6 +201,7 @@ try {
   await mkdir(runScreenDir, { recursive: true });
   await mkdir(readerDir, { recursive: true });
   await mkdir(scenesDir, { recursive: true });
+  await mkdir(historyDir, { recursive: true });
   for (const theme of ["light", "dark"]) {
     for (const state of ["idle", "no-adapters", "running", "done", "error", "cancelled"]) {
       await captureRunState(browser, state, theme, api, emptyApi);
@@ -183,6 +214,8 @@ try {
     for (const lesson of ["vi-gpio.md", "04-maths-formulas.md", "06-long-lab.md"]) {
       await captureSceneSteps(browser, lesson, theme, api);
     }
+    await captureHistory(browser, theme, api);
+    console.log(`Captured history ${theme}-history.png and ${theme}-delete-confirm.png`);
   }
 } finally {
   await browser.close();

@@ -5,6 +5,7 @@ import type {
   ApiEvent,
   ApiHealth,
   ApiRun,
+  ApiRunDeleteResponse,
   ApiRunRequest,
   ApiRunResponse,
   ApiRunResult,
@@ -71,6 +72,10 @@ export async function startRun(input: { path: string; adapter: string; model: st
     body: JSON.stringify(payload),
   });
   return body.run;
+}
+
+export async function deleteRun(runId: string): Promise<ApiRunDeleteResponse> {
+  return requestJson<ApiRunDeleteResponse>(`/runs/${encodeURIComponent(runId)}`, { method: "DELETE" });
 }
 
 export async function cancelRun(runId: string): Promise<ApiRun> {

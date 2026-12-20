@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiRequestError,
   cancelRun,
+  deleteRun,
   fetchAdapters,
   fetchAsset,
   fetchResult,
@@ -76,6 +77,25 @@ describe("API client", () => {
       adapter: "opencode",
       model: "provider/model",
     });
+  });
+
+  it("deletes a run with DELETE and validates the delete response", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(JSON.stringify({
+        schema_version: 1,
+        run_id: "run-0123456789abcdef",
+        deleted: true,
+      }), { status: 200 }),
+    );
+    expect(await deleteRun("run-0123456789abcdef")).toEqual({
+      schema_version: 1,
+      run_id: "run-0123456789abcdef",
+      deleted: true,
+    });
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe("http://127.0.0.1:9000/runs/run-0123456789abcdef");
+    expect(init?.method).toBe("DELETE");
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer secret-token");
   });
 
   it("surfaces API error contracts as ApiRequestError", async () => {

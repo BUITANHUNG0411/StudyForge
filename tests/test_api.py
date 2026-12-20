@@ -341,6 +341,178 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(len(files), 1)
         self.assertEqual(json.loads(files[0].read_text(encoding="utf-8")), result["blocks"])
 
+    def test_persisted_history_scan_result_assets_and_guarded_delete(self):
+        self.fake.response = fixture_response()
+        recorded_lesson = self.inputs / "recorded"
+        shutil.copytree(V8 / "lesson", recorded_lesson)
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(recorded_lesson / "lesson.md"),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        original_id = body["run"]["run_id"]
+        self.assertEqual(self.wait_run(original_id)["status"], "succeeded")
+        original_result = self.request("GET", f"/runs/{original_id}/result")[1]
+        original_dir = next(self.outputs.rglob("blocks.json")).parent
+
+        restart = ApiServer(token="test-token", input_roots=[self.inputs],
+                            development=True, output_root=self.outputs)
+        httpd = restart.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        port = httpd.server_address[1]
+
+        def call(method, path, body=None):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            headers = {"Authorization": "Bearer test-token"}
+            payload = None
+            if body is not None:
+                payload = json.dumps(body).encode("utf-8")
+                headers["Content-Type"] = "application/json"
+            conn.request(method, path, payload, headers)
+            response = conn.getresponse()
+            data = response.read()
+            status_code = response.status
+            conn.close()
+            return status_code, json.loads(data.decode("utf-8")) if data else None
+
+        try:
+            status, listed = call("GET", "/runs")
+            self.assertEqual(status, 200)
+            self.assert_contract(listed, "runs_response")
+            self.assertEqual(len(listed["runs"]), 1)
+            persisted = listed["runs"][0]
+            self.assertRegex(persisted["run_id"], r"^run-[0-9a-f]{24}$")
+            self.assertNotEqual(persisted["run_id"], original_id)
+            self.assertEqual(persisted["lesson"], "lesson.md")
+            self.assertEqual(persisted["status"], "succeeded")
+            self.assertTrue(persisted["result_available"])
+            self.assertNotIn(str(self.outputs), json.dumps(listed))
+            self.assertNotIn(str(self.root), json.dumps(listed))
+            status, one = call("GET", f"/runs/{persisted['run_id']}")
+            self.assertEqual(status, 200)
+            self.assert_contract(one, "run_response")
+            self.assertEqual(one["run"], persisted)
+            status, result = call("GET", f"/runs/{persisted['run_id']}/result")
+            self.assertEqual(status, 200)
+            self.assert_contract(result, "run_result")
+            self.assertEqual(result["blocks"], original_result["blocks"])
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("GET", f"/runs/{persisted['run_id']}/assets/assets/led-circuit.svg",
+                         headers={"Authorization": "Bearer test-token"})
+            response = conn.getresponse()
+            asset = response.read()
+            conn.close()
+            self.assertEqual(response.status, 200)
+            self.assertIn(b"<svg", asset)
+
+            status, deleted = call("DELETE", f"/runs/{persisted['run_id']}")
+            self.assertEqual(status, 200)
+            self.assert_contract(deleted, "run_delete_response")
+            self.assertEqual(deleted, {"schema_version": 1, "run_id": persisted["run_id"], "deleted": True})
+            self.assertFalse(original_dir.exists())
+            self.assertTrue(self.outputs.is_dir())
+            status, error = call("GET", f"/runs/{persisted['run_id']}")
+            self.assertEqual(status, 404)
+            self.assert_contract(error, "error")
+            status, error = call("GET", f"/runs/{persisted['run_id']}/result")
+            self.assertEqual(status, 404)
+            self.assert_contract(error, "error")
+            status, listed = call("GET", "/runs")
+            self.assertEqual(listed["runs"], [])
+            status, error = call("DELETE", f"/runs/{persisted['run_id']}")
+            self.assertEqual(status, 404)
+            self.assert_contract(error, "error")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            restart.manager.close()
+
+    def test_history_scan_skips_unsafe_entries_and_rejects_active_delete(self):
+        outside = self.root / "outside-run"
+        outside.mkdir()
+        (outside / "summary.json").write_text(json.dumps({"status": "done"}), encoding="utf-8")
+        (self.outputs / "lesson").mkdir(parents=True)
+        (self.outputs / "lesson" / "20260101-000000-linked").symlink_to(outside, target_is_directory=True)
+        good = self.outputs / "lesson" / "20260101-000001-bad"
+        good.mkdir(parents=True)
+        (good / "summary.json").write_text("{not json", encoding="utf-8")
+        symlink_blocks = self.outputs / "lesson" / "20260101-000002-blocks"
+        symlink_blocks.mkdir(parents=True)
+        (symlink_blocks / "summary.json").write_text(json.dumps({
+            "status": "done", "adapter": "fake", "model": "model-x",
+            "warnings": ["secret path /home/someone/file and " + str(self.outputs / "x")],
+            "error": "failed at " + str(self.outputs / "y"),
+        }), encoding="utf-8")
+        (symlink_blocks / "meta.json").write_text(json.dumps({"lesson": "lesson.md",
+                                                              "source_path": str(self.root / "lesson.md")}),
+                                                  encoding="utf-8")
+        (symlink_blocks / "blocks.json").symlink_to(outside / "summary.json")
+        status, listed, _ = self.request("GET", "/runs")
+        self.assertEqual(status, 200)
+        self.assert_contract(listed, "runs_response")
+        rows = [row for row in listed["runs"] if row["run_id"].startswith("run-")]
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["status"], "succeeded")
+        self.assertFalse(row["result_available"])
+        self.assertNotIn(str(self.outputs), json.dumps(row))
+        self.assertNotIn("/home/someone", json.dumps(row))
+        self.assertIn("[path]", json.dumps(row))
+        status, error, _ = self.request("GET", f"/runs/{row['run_id']}/result")
+        self.assertEqual(status, 409)
+        self.assert_contract(error, "error")
+        self.assertTrue(outside.is_dir())
+        # The symlinked lesson directory is not discoverable or deletable.
+        linked_id = "run-" + __import__("hashlib").sha256(
+            b"lesson/20260101-000000-linked").hexdigest()[:24]
+        status, error, _ = self.request("DELETE", f"/runs/{linked_id}")
+        self.assertEqual(status, 404)
+        self.assertTrue(outside.is_dir())
+        status, error, _ = self.request("DELETE", f"/runs/{row['run_id']}")
+        self.assertEqual(status, 200)
+        self.assert_contract(error, "run_delete_response")
+        self.assertFalse(symlink_blocks.exists())
+        self.assertTrue(outside.is_dir())
+
+        release = threading.Event()
+        started = threading.Event()
+        self.fake.release = release
+        self.fake.started = started
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        run_id = body["run"]["run_id"]
+        self.assertTrue(started.wait(5))
+        status, error, _ = self.request("DELETE", f"/runs/{run_id}")
+        self.assertEqual(status, 409)
+        self.assert_contract(error, "error")
+        self.assertEqual(error["error"]["code"], "run_active")
+        release.set()
+        self.assertEqual(self.wait_run(run_id)["status"], "succeeded")
+
+        cors = ApiServer(token="test-token", input_roots=[self.inputs],
+                         development=True, output_root=self.outputs,
+                         allowed_origin="http://127.0.0.1:5173")
+        cors_httpd = cors.make_server(port=0)
+        cors_thread = threading.Thread(target=cors_httpd.serve_forever, daemon=True)
+        cors_thread.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", cors_httpd.server_address[1], timeout=10)
+            conn.request("OPTIONS", f"/runs/{run_id}", headers={
+                "Origin": "http://127.0.0.1:5173",
+                "Access-Control-Request-Method": "DELETE",
+            })
+            response = conn.getresponse()
+            response.read()
+            conn.close()
+            self.assertEqual(response.status, 204)
+            self.assertIn("DELETE", response.getheader("Access-Control-Allow-Methods"))
+        finally:
+            cors_httpd.shutdown()
+            cors_httpd.server_close()
+            cors.manager.close()
+
     def test_cancel_mid_run_and_queue_one_at_a_time(self):
         release = threading.Event()
         started = threading.Event()
