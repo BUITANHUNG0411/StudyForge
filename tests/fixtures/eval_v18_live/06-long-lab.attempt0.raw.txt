@@ -1,0 +1,263 @@
+<<<BLOCKS
+{
+  "schema_version": 2,
+  "blocks": [
+    {
+      "id": "b_title",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Lab: Measuring How Temperature Affects Dissolving",
+      "level": 1
+    },
+    {
+      "id": "b_purpose_h",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Purpose and materials",
+      "level": 2
+    },
+    {
+      "id": "b_purpose",
+      "type": "theory",
+      "provenance": "source",
+      "text": "This lab compares how quickly a tablet dissolves in water at two temperatures. The goal is to practise careful timing, repeated measurements and a clear data table rather than to prove a general rule from a single trial. Collect two clear cups, a thermometer, a stopwatch, a marker and four identical tablets. Label one cup warm and the other cool. Keep the cups on the same flat surface so that handling does not change the result."
+    },
+    {
+      "id": "b_proc_h",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Procedure",
+      "level": 2
+    },
+    {
+      "id": "b_proc_summary",
+      "type": "note",
+      "provenance": "ai-generated",
+      "role": "summary",
+      "text": "- Prepare both cups with 200 mL of water and record each starting temperature before adding a tablet.\n- Time one tablet in the warm cup without stirring, then rinse the thermometer and repeat with the cool cup.\n- Run the pair of trials a second time and retain every value, including unusual readings.\n- Calculate an average for each temperature and use the averages to compare dissolving speed."
+    },
+    {
+      "id": "b_prep_h",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Preparing the water",
+      "level": 3
+    },
+    {
+      "id": "b_prep",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Pour 200 mL of room-temperature water into the cool cup. Pour 200 mL of warm water into the warm cup. Measure and record the starting temperature of each cup with the thermometer. Do not add the tablet yet. Keep the thermometer resting against the side of the cup so the reading stays stable while you prepare the timer."
+    },
+    {
+      "id": "b_trial_h",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Running the first trial",
+      "level": 3
+    },
+    {
+      "id": "b_trial",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Place one tablet in the warm cup and start the stopwatch at the same moment. Watch the cup without stirring. Stop the timer when the tablet is no longer visible and record the time in seconds. Repeat with the other cup after rinsing the thermometer. If a reading seems unusual, write it down first and repeat that condition later instead of changing the number."
+    },
+    {
+      "id": "b_compare_h",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Recording and comparing results",
+      "level": 3
+    },
+    {
+      "id": "b_compare",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Run the pair of trials a second time and calculate an average for each temperature. Keep every trial in the table, including any value that differs from the others. Compare the averages and note whether the warmer water dissolved the tablet faster, slower or at a similar speed. A single pair of trials is only an initial observation, so avoid claiming a universal relationship from a small sample."
+    },
+    {
+      "id": "b_results_h",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Results table",
+      "level": 2
+    },
+    {
+      "id": "b_results_table",
+      "type": "table",
+      "provenance": "source",
+      "header": ["Trial", "Warm water (s)", "Cool water (s)"],
+      "rows": [
+        ["1", "42", "78"],
+        ["2", "45", "81"],
+        ["Average", "43.5", "79.5"]
+      ]
+    },
+    {
+      "id": "b_analysis_h",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Analysis and safety",
+      "level": 2
+    },
+    {
+      "id": "b_analysis",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Use the table to describe the pattern and mention one source of error such as starting the timer late or reading the tablet's disappearance differently. Never taste the water or the tablets, and wipe any spilled water immediately so the work surface stays safe. Return the equipment to its tray when the trials are complete."
+    }
+  ],
+  "scenes": [
+    {
+      "schema_version": 2,
+      "id": "s_procedure",
+      "caption": "The procedure compares how quickly a tablet dissolves in warm water and cool water, then repeats the pair of trials.",
+      "block_ids": ["b_proc_h", "b_prep", "b_trial", "b_compare"],
+      "kind": "scene",
+      "entities": [
+        {
+          "id": "se_warm",
+          "kind": "container",
+          "label": "warm cup",
+          "provenance": "source"
+        },
+        {
+          "id": "se_cool",
+          "kind": "container",
+          "label": "cool cup",
+          "provenance": "source"
+        },
+        {
+          "id": "se_thermo",
+          "kind": "actor",
+          "label": "thermometer",
+          "provenance": "source"
+        },
+        {
+          "id": "se_stopwatch",
+          "kind": "actor",
+          "label": "stopwatch",
+          "provenance": "source"
+        },
+        {
+          "id": "se_tablet",
+          "kind": "item",
+          "label": "tablet",
+          "provenance": "source"
+        },
+        {
+          "id": "se_avg",
+          "kind": "data",
+          "label": "average",
+          "provenance": "source"
+        }
+      ],
+      "relations": [
+        {
+          "id": "sr_thermo_warm",
+          "kind": "uses",
+          "from": "se_thermo",
+          "to": "se_warm",
+          "label": "records starting temperature"
+        },
+        {
+          "id": "sr_thermo_cool",
+          "kind": "uses",
+          "from": "se_thermo",
+          "to": "se_cool",
+          "label": "records starting temperature"
+        },
+        {
+          "id": "sr_tablet_warm",
+          "kind": "flows_to",
+          "from": "se_tablet",
+          "to": "se_warm",
+          "label": "placed in"
+        },
+        {
+          "id": "sr_stopwatch_tablet",
+          "kind": "uses",
+          "from": "se_stopwatch",
+          "to": "se_tablet",
+          "label": "times dissolution"
+        },
+        {
+          "id": "sr_tablet_cool",
+          "kind": "flows_to",
+          "from": "se_tablet",
+          "to": "se_cool",
+          "label": "placed in"
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Label one cup warm and the other cool, and collect the thermometer, stopwatch and four identical tablets.",
+          "actions": [
+            {"action": "introduce", "target": "se_warm"},
+            {"action": "introduce", "target": "se_cool"},
+            {"action": "introduce", "target": "se_thermo"},
+            {"action": "introduce", "target": "se_stopwatch"},
+            {"action": "introduce", "target": "se_tablet"}
+          ]
+        },
+        {
+          "caption": "Pour 200 mL of room-temperature water into the cool cup and 200 mL of warm water into the warm cup, then record each starting temperature.",
+          "actions": [
+            {"action": "highlight", "target": "se_warm"},
+            {"action": "highlight", "target": "se_cool"},
+            {"action": "highlight", "target": "se_thermo"},
+            {"action": "introduce", "target": "sr_thermo_warm"},
+            {"action": "introduce", "target": "sr_thermo_cool"}
+          ]
+        },
+        {
+          "caption": "Place one tablet in the warm cup and start the stopwatch at the same moment.",
+          "actions": [
+            {"action": "highlight", "target": "se_tablet"},
+            {"action": "highlight", "target": "se_warm"},
+            {"action": "highlight", "target": "se_stopwatch"},
+            {"action": "introduce", "target": "sr_tablet_warm"},
+            {"action": "introduce", "target": "sr_stopwatch_tablet"}
+          ]
+        },
+        {
+          "caption": "Watch without stirring, stop the timer when the tablet is no longer visible and record the time in seconds.",
+          "actions": [
+            {"action": "highlight", "target": "se_stopwatch"},
+            {"action": "highlight", "target": "se_tablet"}
+          ]
+        },
+        {
+          "caption": "Rinse the thermometer and repeat with the cool cup.",
+          "actions": [
+            {"action": "highlight", "target": "se_thermo"},
+            {"action": "highlight", "target": "se_cool"},
+            {"action": "highlight", "target": "se_tablet"},
+            {"action": "highlight", "target": "se_stopwatch"},
+            {"action": "introduce", "target": "sr_tablet_cool"}
+          ]
+        },
+        {
+          "caption": "Run the pair of trials a second time.",
+          "actions": [
+            {"action": "highlight", "target": "se_warm"},
+            {"action": "highlight", "target": "se_cool"},
+            {"action": "highlight", "target": "se_tablet"},
+            {"action": "highlight", "target": "se_thermo"},
+            {"action": "highlight", "target": "se_stopwatch"}
+          ]
+        },
+        {
+          "caption": "Calculate an average for each temperature and compare whether the warmer water dissolved the tablet faster, slower or at a similar speed.",
+          "actions": [
+            {"action": "introduce", "target": "se_avg"},
+            {"action": "highlight", "target": "se_tablet"},
+            {"action": "highlight", "target": "se_warm"},
+            {"action": "highlight", "target": "se_cool"}
+          ]
+        }
+      ]
+    }
+  ]
+}
+BLOCKS>>>

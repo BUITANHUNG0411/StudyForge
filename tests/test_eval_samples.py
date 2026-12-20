@@ -38,20 +38,42 @@ class EvalSamples(unittest.TestCase):
         self.assertIn("expected-error", self.notes["03-git-linux.md"])
         self.assertIn("known_empty", self.notes["03-git-linux.md"])
         self.assertIn("scene optional", self.notes["03-git-linux.md"])
+        for name, line in self.notes.items():
+            self.assertRegex(line, r"profile: (coding|general);", name)
+
+    def test_expected_profile_per_lesson_matches_selector(self):
+        expected = {}
+        for name, line in self.notes.items():
+            expected[name] = line.split("profile: ", 1)[1].split(";", 1)[0]
+        self.assertEqual(expected, {
+            "01-pure-theory.md": "general",
+            "02-python-web.md": "coding",
+            "03-git-linux.md": "coding",
+            "04-maths-formulas.md": "general",
+            "05-very-short-note.md": "general",
+            "06-long-lab.md": "general",
+        })
+        for lesson in self.lessons:
+            with self.subTest(lesson=lesson.path.name):
+                self.assertEqual(stages.select_profile(lesson), expected[lesson.path.name])
 
     def test_each_eval_lesson_passes_master_prompt_leak_check(self):
         cfg = stages.effective_config({})
         cfg["backend"]["model"] = None
-        docs = {
-            "universal": run.section((ROOT / "profiles" / "universal.md").read_text(encoding="utf-8"),
-                                     "Universal content rules (all subjects)"),
-            "profile": stages.load_profile("coding"),
-            "scene_vocabulary": stages.load_scene_profile("coding"),
-        }
+        universal = run.section((ROOT / "profiles" / "universal.md").read_text(encoding="utf-8"),
+                                "Universal content rules (all subjects)")
         for lesson in self.lessons:
             with self.subTest(lesson=lesson.path.name):
+                profile_name = stages.select_profile(lesson)
+                docs = {
+                    "universal": universal,
+                    "profile": stages.load_profile(profile_name),
+                    "scene_vocabulary": stages.load_scene_profile(profile_name),
+                }
                 md_text = lesson.sources[lesson.path.name]
                 master, facts = stages.stage1(
                     md_text, lesson.path.parent, lesson.sources, cfg, docs, lambda *_: None)
                 self.assertEqual(facts["prompt_version"], stages.PROMPT_VERSION)
+                self.assertIn(f"profile:{profile_name}", facts["layers"])
+                self.assertIn(f"scene_vocabulary:{profile_name}", facts["layers"])
                 stages.leak_check(master, lesson.sources, cfg["flow"]["leak_ngram_words"])

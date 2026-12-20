@@ -36,7 +36,7 @@ Scenes turn part of a lesson into a step-by-step isometric (2.5D) structure the 
 
 - Scenes are optional additions placed next to the blocks they illustrate, referenced by block ID. The block list stays complete and readable on its own.
 - Limits (entities per scene, steps per scene, scenes per lesson, label length) live in `config.toml`. The validator enforces them; the viewer must handle the maximum smoothly.
-- An invalid scene is dropped with a logged warning and a captioned placeholder. It never fails the lesson.
+- An invalid scene is dropped with a logged warning and a captioned placeholder. It never fails the lesson. The single strict-schema exception is that before validation a missing constant discriminator field (`kind: "scene"`, and `schema_version` when unambiguous) is filled with an info warning; nothing else is repaired and any other error still drops the scene.
 
 ## Testing
 

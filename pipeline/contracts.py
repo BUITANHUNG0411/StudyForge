@@ -62,6 +62,29 @@ def errors(value: Any, name: str, definition: str | None = None) -> list[str]:
             for error in validator.iter_errors(value)]
 
 
+def normalize_scene_constants(scene: Any, index: int = 0) -> tuple[Any, list[str]]:
+    """Fill only missing constant discriminator fields; never repair scene meaning."""
+    if not isinstance(scene, dict):
+        return scene, []
+    normalized = dict(scene)
+    warnings = []
+    if "kind" not in normalized and ("entities" in normalized or "steps" in normalized):
+        normalized["kind"] = "scene"
+        warnings.append(f'scene[{index}] filled missing kind with "scene"')
+    if "schema_version" not in normalized:
+        kind = normalized.get("kind")
+        legacy = kind != "placeholder" and (
+            "provenance" in normalized
+            or any(isinstance(items, list) and any(
+                isinstance(item, dict) and "provenance" in item for item in items)
+                for items in (normalized.get("relations"), normalized.get("steps"))))
+        if (kind == "scene" and not legacy) or (
+                kind == "placeholder" and normalized.get("provenance") == "ai-generated"):
+            normalized["schema_version"] = 2
+            warnings.append(f"scene[{index}] filled missing schema_version with 2")
+    return normalized, warnings
+
+
 def upgrade_scene(scene: Any) -> Any:
     """Project a legacy v1 scene onto v2, ignoring relation/step/scene provenance."""
     if not isinstance(scene, dict) or type(scene.get('schema_version')) is not int or scene['schema_version'] != 1:

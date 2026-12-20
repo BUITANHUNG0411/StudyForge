@@ -19,7 +19,7 @@ TERMINAL_KINDS = frozenset({"done", "error", "cancelled"})
 STEP_FIELDS = (
     "step", "status", "started_at", "ended_at", "duration_s", "title",
     "heading_count", "image_count", "code_file_count", "prompt_version",
-    "chars", "layers", "phase", "request_sent", "tokens", "tokens_reported",
+    "chars", "layers", "profile", "profile_reason", "phase", "request_sent", "tokens", "tokens_reported",
     "block_count", "warnings", "summaries_kept", "summaries_dropped",
     "output_states", "message", "attempt",
 )

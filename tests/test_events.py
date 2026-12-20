@@ -109,6 +109,10 @@ class FixtureStepEvents(unittest.TestCase):
         self.assertEqual(prompt_event["chars"], len(master))
         self.assertEqual(prompt_event["layers"],
                          ["teaching", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding"])
+        self.assertEqual(prompt_event["profile"], "coding")
+        self.assertEqual(prompt_event["profile_reason"], "code fences")
+        self.assertEqual(summary["profile"], "coding")
+        self.assertEqual(summary["profile_reason"], "code fences")
 
         generating = [e for e in events if e.get("kind") == "step" and e.get("step") == "generate"]
         self.assertEqual(generating[0]["status"], "running")

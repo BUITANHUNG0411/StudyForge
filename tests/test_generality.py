@@ -55,3 +55,25 @@ class SubjectAgnosticPrompt(unittest.TestCase):
         self.assertNotIn("mkdir", universal_rules())
         self.assertNotIn("mkdir", stages.TEACHING_PREAMBLE)
         self.assertNotIn("mkdir", schema.SCHEMA_TEXT)
+
+    def test_general_profile_is_minimal_core_only_and_no_commands(self):
+        profile_file = (ROOT / "profiles" / "general.md").read_text(encoding="utf-8")
+        scene = stages.load_scene_profile("general")
+        rules = stages.load_profile_rules("general")
+        self.assertEqual(scene["profile"], "general")
+        self.assertEqual(scene["entity_kinds"], {})
+        self.assertEqual(scene["relation_kinds"], {})
+        self.assertEqual(rules["profile"], "general")
+        self.assertEqual(rules["command_words"], [])
+        self.assertEqual(rules["scene_command_words"], [])
+        self.assertEqual(rules["silent_on_success"], {"executables": [], "with_any_flag": {}})
+        self.assertLessEqual(len(profile_file.splitlines()), 4)
+        cfg = stages.effective_config({})
+        coding_master = stages.master_prompt(
+            universal_rules(), stages.load_profile("coding"), cfg,
+            stages.load_scene_profile("coding"))
+        general_master = stages.master_prompt(
+            universal_rules(), stages.load_profile("general"), cfg, scene)
+        self.assertIn("=== SUBJECT PROFILE: GENERAL ===", general_master)
+        self.assertNotIn("file:item", general_master)
+        self.assertLess(len(general_master), len(coding_master) - 1000)

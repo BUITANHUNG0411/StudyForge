@@ -130,7 +130,7 @@ valid surviving block references. Diagram placeholders use `kind: "reference"`.
 IDs use original occurrence positions and deterministic collision suffixes,
 independent of run directory or timestamps. Repeated runs and revalidation
 produce identical IDs. The raw artifact preserves rejected evidence; warnings
-do not echo rejected scene content. Scene schema failures log every schema error with its `scenes[index]` path (for example `'kind' is a required property at scenes[0]`), with rejected values and unexpected property keys scrubbed. Malformed JSON/envelopes remain fatal.
+do not echo rejected scene content. Scene schema failures log every schema error with its `scenes[index]` path, with rejected values and unexpected property keys scrubbed. Before schema validation, a missing constant discriminator field is filled with an info warning per fill (`kind: "scene"`, and `schema_version: 2` when not ambiguous legacy provenance); nothing else is repaired and any other error still drops the scene. Malformed JSON/envelopes remain fatal.
 
 ## Golden update for heading restoration
 
@@ -191,4 +191,4 @@ These mechanical checks establish traceability and consistent state transitions;
 they cannot prove that every inferred relationship is a faithful interpretation.
 Live teaching-quality review remains separate from offline contract acceptance.
 
-Scene core and profile vocabularies use the versioned contracts in `contracts/scene-vocabulary.v1.schema.json`; the coding profile parent map is `profiles/coding.scenes.v1.json`. See `docs/scene-vocabulary.md`.
+Scene core and profile vocabularies use the versioned contracts in `contracts/scene-vocabulary.v1.schema.json`; the coding profile parent map is `profiles/coding.scenes.v1.json` and the general profile map is `profiles/general.scenes.v1.json` (core kinds only). See `docs/scene-vocabulary.md`.

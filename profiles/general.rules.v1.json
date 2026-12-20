@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "profile": "general",
+  "command_words": [],
+  "scene_command_words": [],
+  "silent_on_success": {
+    "executables": [],
+    "with_any_flag": {}
+  }
+}

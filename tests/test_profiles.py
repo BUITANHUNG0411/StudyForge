@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -47,8 +48,46 @@ class ProfileSelection(unittest.TestCase):
         self.cfg = stages.effective_config({})
         self.cfg["backend"]["model"] = None
 
-    def test_selector_returns_coding_and_missing_profile_fails_clearly(self):
-        self.assertEqual(stages.select_profile(object()), "coding")
+    def test_selector_signals_general_and_coding_profiles(self):
+        def lesson(text, extra=None):
+            sources = {"lesson.md": text}
+            sources.update(extra or {})
+            return types.SimpleNamespace(path=Path("lesson.md"), sources=sources)
+
+        cases = [
+            (lesson("# Notes\n\nPlain prose with `x = 1`.\n"), "general",
+             "no code fences, shell commands or source files"),
+            (lesson("# Code\n\n```python\nx = 1\n```\n"), "coding", "code fences"),
+            (lesson("# Commands\n\nRun `ls -la` in the folder.\n"), "coding", "shell commands"),
+            (lesson("# Commands\n\n$ git status\n"), "coding", "shell commands"),
+            (lesson("# Code\n\nA program.\n", {"main.c": "int main(void){return 0;}\n"}),
+             "coding", "source files"),
+        ]
+        for item, expected, reason in cases:
+            with self.subTest(expected=expected, reason=reason):
+                self.assertEqual(stages.select_profile(item), expected)
+                self.assertEqual(stages.profile_reason(item), reason)
+        self.assertEqual(stages.select_profile(object()), "general")
+        self.assertEqual(stages.profile_reason(object()), "no code fences, shell commands or source files")
+        gpio, = __import__("pipeline.inputs", fromlist=["load"]).load(
+            ROOT / "samples" / "vi-gpio" / "lesson.md", self.cfg["input"])
+        self.assertEqual(stages.select_profile(gpio), "coding")
+        self.assertEqual(stages.profile_reason(gpio), "code fences")
+
+    def test_general_profile_loads_core_only_and_no_command_rules(self):
+        self.assertEqual(stages.load_profile("general"),
+                         (ROOT / "profiles" / "general.md").read_text(encoding="utf-8"))
+        scene = stages.load_scene_profile("general")
+        rules = stages.load_profile_rules("general")
+        self.assertEqual(scene["profile"], "general")
+        self.assertEqual(scene["entity_kinds"], {})
+        self.assertEqual(scene["relation_kinds"], {})
+        self.assertEqual(rules["profile"], "general")
+        self.assertEqual(rules["command_words"], [])
+        self.assertEqual(rules["scene_command_words"], [])
+        self.assertEqual(rules["silent_on_success"], {"executables": [], "with_any_flag": {}})
+
+    def test_selector_missing_profile_fails_clearly(self):
         with self.assertRaisesRegex(ValueError, "scene vocabulary profile is required"):
             stages.master_prompt("U", "P")
         with self.assertRaisesRegex(ValueError, "subject profile is required"):
@@ -129,6 +168,10 @@ class SecondProfileEndToEnd(unittest.TestCase):
         self.assertEqual(prompt_event["layers"],
                          ["teaching", "core_rules", "profile:science",
                           "contract", "scene_vocabulary:science"])
+        self.assertEqual(prompt_event["profile"], "science")
+        self.assertEqual(prompt_event["profile_reason"], "selected profile science")
+        self.assertEqual(summary["profile"], "science")
+        self.assertEqual(summary["profile_reason"], "selected profile science")
         master = (blocks_path.parent / "master_prompt.txt").read_text(encoding="utf-8")
         self.assertIn("=== SUBJECT PROFILE: SCIENCE ===", master)
         self.assertIn("keep equations and units verbatim", master)
@@ -146,6 +189,31 @@ class SecondProfileEndToEnd(unittest.TestCase):
         summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
         self.assertTrue(any("kind is not available to the selected profile" in warning
                             for warning in summary["warnings"]))
+
+    def test_general_lesson_run_records_profile_and_reason(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        lesson = root / "notes.md"
+        lesson.write_text("# Notes\n\nPlain prose only.\n", encoding="utf-8")
+        document = {"schema_version": 2, "blocks": [
+            {"id": "b", "type": "theory", "provenance": "source", "text": "Plain prose only."}]}
+        events = []
+        with patch.object(opencode, "run", return_value={
+                "text": response(document), "session_id": "general-stage2",
+                "context_window": 10000}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            blocks_path = run.main(lesson, events.append, output_root=root / "runs")
+        summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
+        prompt_event = {event["step"]: event for event in summary["events"]}["prompt"]
+        self.assertEqual(summary["profile"], "general")
+        self.assertEqual(summary["profile_reason"], "no code fences, shell commands or source files")
+        self.assertEqual(prompt_event["profile"], "general")
+        self.assertEqual(prompt_event["layers"][2], "profile:general")
+        self.assertEqual(prompt_event["layers"][4], "scene_vocabulary:general")
+        master = (blocks_path.parent / "master_prompt.txt").read_text(encoding="utf-8")
+        self.assertIn("=== SUBJECT PROFILE: GENERAL ===", master)
+        self.assertNotIn("file:item", master)
 
     def test_revalidation_uses_recorded_second_profile(self):
         blocks_path, _ = self.run_lesson(science_document())

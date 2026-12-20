@@ -86,6 +86,8 @@ def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) ->
     seen, out, warnings = set(), [], []
     drawable_count = 0
     for index, item in enumerate(items):
+        item, fill_warnings = contracts.normalize_scene_constants(item, index)
+        warnings.extend(fill_warnings)
         errors = contracts.scene_errors(item, index)
         normalized = contracts.upgrade_scene(item)
         if not errors:

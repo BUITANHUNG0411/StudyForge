@@ -23,13 +23,42 @@ def prompt_layers(profile_name, scene_profile):
             else layer for layer in PROMPT_LAYERS]
 
 
-def select_profile(lesson) -> str:
-    """Deterministically select the subject profile for one lesson.
+def _profile_choice(lesson):
+    """Exact deterministic signals: fenced code lines, inline code shell commands,
+    `$ ` prompt lines, or non-Markdown source files beside the lesson."""
+    path = getattr(lesson, "path", None)
+    sources = getattr(lesson, "sources", None)
+    if not isinstance(sources, dict):
+        return "general", "no code fences, shell commands or source files"
+    name = getattr(path, "name", None)
+    md_text = sources.get(name, "") if isinstance(name, str) else ""
+    md_text = md_text if isinstance(md_text, str) else ""
+    if re.search(r"^\s*(?:`{3,}|~{3,})", md_text, re.M):
+        return "coding", "code fences"
+    try:
+        command_words = {word.casefold() for word in load_profile_rules("coding")["command_words"]}
+    except (OSError, ValueError):
+        command_words = set()
+    for span in re.findall(r"`([^`\n]+)`", md_text):
+        parts = span.strip().split()
+        first = parts[0].lstrip("$").rstrip(";|&").casefold() if parts else ""
+        if first in command_words:
+            return "coding", "shell commands"
+    if re.search(r"^\s*\$\s+\S+", md_text, re.M):
+        return "coding", "shell commands"
+    if any(isinstance(key, str) and Path(key).suffix.lower() != ".md" for key in sources):
+        return "coding", "source files"
+    return "general", "no code fences, shell commands or source files"
 
-    Coding is the only shipped profile today; future subject detection replaces
-    this function without changing its callers.
-    """
-    return "coding"
+
+def select_profile(lesson) -> str:
+    """Deterministically select the subject profile for one lesson (no AI)."""
+    return _profile_choice(lesson)[0]
+
+
+def profile_reason(lesson, profile=None) -> str:
+    name, reason = _profile_choice(lesson)
+    return reason if profile in (None, name) else f"selected profile {profile}"
 
 
 def _profile_path(name, suffix):

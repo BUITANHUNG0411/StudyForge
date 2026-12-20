@@ -9,23 +9,30 @@ from pipeline import contracts, scenes, schema, stages
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "eval_v16_live"
+V18_FIXTURES = ROOT / "tests" / "fixtures" / "eval_v18_live"
 PROFILES = ROOT / "tests" / "fixtures" / "profiles"
 SCENE_SOURCE = (ROOT / "tests" / "fixtures" / "scenes" / "lesson.md").read_text(encoding="utf-8")
 CODING_RULES = stages.load_profile_rules("coding")
+GENERAL_RULES = stages.load_profile_rules("general")
 
 
 def recorded(name):
     return (FIXTURES / name).read_text(encoding="utf-8")
 
 
+def recorded_v18(name):
+    return (V18_FIXTURES / name).read_text(encoding="utf-8")
+
+
 class RecordedEvalRegressions(unittest.TestCase):
-    def validate_recorded(self, raw, lesson_name):
+    def validate_recorded(self, raw, lesson_name, profile_name="coding"):
         lesson_dir = ROOT / "samples" / "eval"
         md = (lesson_dir / lesson_name).read_text(encoding="utf-8")
         out = {}
         blocks, errors, warnings, facts = stages.validate_response(
-            raw, md, lesson_dir, {"lesson.md": md}, {}, document_out=out,
-            scene_profile=stages.load_scene_profile("coding"), profile_rules=CODING_RULES)
+            raw, md, lesson_dir, {lesson_name: md}, {}, document_out=out,
+            scene_profile=stages.load_scene_profile(profile_name),
+            profile_rules=stages.load_profile_rules(profile_name))
         self.assertEqual(errors, [])
         return out, warnings, blocks
 
@@ -42,8 +49,11 @@ class RecordedEvalRegressions(unittest.TestCase):
         raw = recorded("03-git-linux.attempt0.raw.txt")
         out, warnings, blocks = self.validate_recorded(raw, "03-git-linux.md")
         self.assertEqual(out["scenes"][0]["kind"], "placeholder")
-        self.assertTrue(any("'kind' is a required property at scenes[0]" in warning
+        self.assertIn('scene[0] filled missing kind with "scene"', warnings)
+        self.assertTrue(any("scene[0] dropped" in warning and
+                            "command-like caption must be verbatim from source" in warning
                             for warning in warnings))
+        self.assertFalse(any("'kind' is a required property" in warning for warning in warnings))
         cp = next(b for b in blocks if b.get("id") == "t-cp-missing")
         self.assertEqual(cp["output"], "cp: cannot stat 'missing.txt': No such file or directory")
         self.assertNotIn("output_state", cp)
@@ -54,8 +64,71 @@ class RecordedEvalRegressions(unittest.TestCase):
         broken = "<<<BLOCKS" + json.dumps(doc, ensure_ascii=False) + "BLOCKS>>>"
         _out, warnings, _blocks = self.validate_recorded(broken, "03-git-linux.md")
         warning = next(w for w in warnings if "scene[0] dropped" in w)
-        self.assertIn("'kind' is a required property at scenes[0]", warning)
+        self.assertNotIn("'kind' is a required property at scenes[0]", warning)
         self.assertIn("'caption' is a required property at scenes[0]", warning)
+
+    def test_recorded_v18_03_missing_kind_is_filled_but_other_errors_still_drop(self):
+        raw = recorded_v18("03-git-linux.attempt0.raw.txt")
+        doc = schema.parse_document(raw)
+        self.assertNotIn("kind", doc["scenes"][0])
+        out, warnings, _blocks = self.validate_recorded(raw, "03-git-linux.md", "coding")
+        self.assertEqual(out["scenes"][0]["kind"], "placeholder")
+        self.assertIn('scene[0] filled missing kind with "scene"', warnings)
+        drop = next(w for w in warnings if "scene[0] dropped" in w)
+        self.assertIn("kind is not available to the selected profile", drop)
+        self.assertNotIn("'kind' is a required property", drop)
+
+    def test_recorded_06_command_like_caption_validates_under_general_profile(self):
+        raw = recorded_v18("06-long-lab.attempt0.raw.txt")
+        out, warnings, _blocks = self.validate_recorded(raw, "06-long-lab.md", "general")
+        self.assertEqual(out["scenes"][0]["kind"], "scene")
+        self.assertEqual(out["scenes"][0]["id"], "s_procedure")
+        self.assertFalse(any("scene[0] dropped" in warning for warning in warnings))
+        out_coding, warnings_coding, _blocks = self.validate_recorded(raw, "06-long-lab.md", "coding")
+        self.assertEqual(out_coding["scenes"][0]["kind"], "placeholder")
+        self.assertTrue(any("command-like caption must be verbatim from source" in warning
+                            for warning in warnings_coding))
+
+    def test_constant_fields_filled_only_when_missing_and_nothing_else_repaired(self):
+        # Legacy v1 scene with explicit schema_version 1: filling kind still validates.
+        legacy_doc = schema.parse_document(recorded("04-maths-formulas.attempt0.raw.txt"))
+        legacy_doc["scenes"][0].pop("kind")
+        raw = "<<<BLOCKS" + json.dumps(legacy_doc, ensure_ascii=False) + "BLOCKS>>>"
+        out, warnings, _blocks = self.validate_recorded(raw, "04-maths-formulas.md")
+        self.assertEqual(out["scenes"][0]["kind"], "scene")
+        self.assertEqual(out["scenes"][0]["schema_version"], 2)
+        self.assertIn('scene[0] filled missing kind with "scene"', warnings)
+        # An otherwise valid v2 scene missing both constant fields is kept.
+        doc = schema.parse_document(recorded_v18("06-long-lab.attempt0.raw.txt"))
+        scene = doc["scenes"][0]
+        scene.pop("kind")
+        scene.pop("schema_version")
+        raw = "<<<BLOCKS" + json.dumps(doc, ensure_ascii=False) + "BLOCKS>>>"
+        out, warnings, _blocks = self.validate_recorded(raw, "06-long-lab.md", "general")
+        self.assertEqual(out["scenes"][0]["kind"], "scene")
+        self.assertEqual(out["scenes"][0]["schema_version"], 2)
+        self.assertIn('scene[0] filled missing kind with "scene"', warnings)
+        self.assertIn("scene[0] filled missing schema_version with 2", warnings)
+        # Legacy-provenance payload with no version is ambiguous and stays unfilled.
+        legacy = schema.parse_document(recorded("04-maths-formulas.attempt0.raw.txt"))
+        legacy["scenes"][0].pop("schema_version")
+        legacy["scenes"][0]["provenance"] = "ai-inferred"
+        raw_legacy = "<<<BLOCKS" + json.dumps(legacy, ensure_ascii=False) + "BLOCKS>>>"
+        out, warnings, _blocks = self.validate_recorded(raw_legacy, "04-maths-formulas.md")
+        self.assertEqual(out["scenes"][0]["kind"], "placeholder")
+        self.assertNotIn("scene[0] filled missing schema_version with 2", warnings)
+        self.assertTrue(any("'schema_version' is a required property at scenes[0]" in warning
+                            for warning in warnings))
+        # Missing caption is not repaired even when kind is filled.
+        broken = schema.parse_document(recorded("04-maths-formulas.attempt0.raw.txt"))
+        broken["scenes"][0].pop("kind")
+        broken["scenes"][0].pop("caption")
+        raw_broken = "<<<BLOCKS" + json.dumps(broken, ensure_ascii=False) + "BLOCKS>>>"
+        out, warnings, _blocks = self.validate_recorded(raw_broken, "04-maths-formulas.md")
+        self.assertEqual(out["scenes"][0]["kind"], "placeholder")
+        self.assertIn('scene[0] filled missing kind with "scene"', warnings)
+        self.assertTrue(any("'caption' is a required property at scenes[0]" in warning
+                            for warning in warnings))
 
     def test_schema_unknown_property_key_is_not_echoed_in_warning(self):
         doc = schema.parse_document(recorded("03-git-linux.attempt0.raw.txt"))
@@ -148,4 +221,6 @@ class CaptionAndContractRegressions(unittest.TestCase):
         self.assertTrue(all("provenance" not in relation for relation in example["relations"]))
         self.assertTrue(all("provenance" not in step for step in example["steps"]))
         self.assertEqual(contracts.scene_errors(example), [])
+        self.assertLessEqual({e["kind"] for e in example["entities"]}, contracts.CORE_ENTITY_KINDS)
+        self.assertLessEqual({r["kind"] for r in example["relations"]}, contracts.CORE_RELATION_KINDS)
         self.assertEqual(stages.PROMPT_VERSION, "18")

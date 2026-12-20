@@ -276,6 +276,8 @@ def _build_summary(state, status, stage):
         "cost_reported": usage["cost_reported"],
         "elapsed_s": round(time.monotonic() - state["started"], 3),
         "prompt_version": state.get("prompt_version", stages.PROMPT_VERSION),
+        "profile": state.get("profile"),
+        "profile_reason": state.get("profile_reason"),
         "warnings": list(state.get("warnings", [])),
         "validation_errors": list(state.get("validation_errors", [])),
         "error": state.get("error"),
@@ -302,7 +304,8 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
     state = {"started": time.monotonic(), "results": [], "warnings": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": None,
              "context_window": 0, "split": False,
-             "adapter": None, "requested_model": None, "error": None, "events": []}
+             "adapter": None, "requested_model": None, "error": None, "events": [],
+             "profile": None, "profile_reason": None}
 
     def emit(kind, **payload):
         if on_event is not None:
@@ -412,6 +415,9 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     for warning in warnings:
         log("WARNING: " + warning)
     profile_name = stages.select_profile(lesson)
+    profile_reason = stages.profile_reason(lesson, profile_name)
+    state["profile"] = profile_name
+    state["profile_reason"] = profile_reason
     scene_profile = stages.load_scene_profile(profile_name)
     profile_rules = stages.load_profile_rules(profile_name)
     docs = {"universal": universal_rules(),
@@ -432,7 +438,8 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps):
     steps.finish("prompt",
                  prompt_version=s1.get("prompt_version", stages.PROMPT_VERSION),
                  chars=len(master),
-                 layers=list(s1.get("layers", stages.prompt_layers(profile_name, scene_profile))))
+                 layers=list(s1.get("layers", stages.prompt_layers(profile_name, scene_profile))),
+                 profile=profile_name, profile_reason=profile_reason)
     change_stage("stage2")
     model = cfg.get("backend", {}).get("model")
     blocks, rounds, _last = stages.stage2_and_gate(
@@ -524,6 +531,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
              "split": False, "adapter": old_summary.get("adapter"),
             "requested_model": old_model,
              "error": None, "events": [],
+             "profile": None, "profile_reason": None,
              "revalidated_from": old_run.resolve().name,
              "prompt_version": original_prompt_version,
              "source_verified": source_verified}
@@ -573,11 +581,17 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 if scene_name is None:
                     log("WARNING: " + _SCENE_PROFILE_FALLBACK)
                     scene_name = "coding"
+                    profile_reason = "old run has no recorded scene profile; using coding"
+                else:
+                    profile_reason = "recorded in original prompt"
+                state["profile"] = scene_name
+                state["profile_reason"] = profile_reason
                 scene_profile = stages.load_scene_profile(scene_name)
                 profile_rules = stages.load_profile_rules(scene_name)
                 steps.start("prompt")
                 steps.finish("prompt", prompt_version=original_prompt_version,
-                             chars=master_chars, layers=list(layers))
+                             chars=master_chars, layers=list(layers),
+                             profile=scene_name, profile_reason=profile_reason)
                 steps.start("generate", reused=True, skipped=True)
                 steps.finish("generate", reused=True, skipped=True, request_sent=False,
                              tokens=None, tokens_reported=False)

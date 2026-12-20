@@ -1,0 +1,213 @@
+<<<BLOCKS
+{
+  "schema_version": 2,
+  "blocks": [
+    {
+      "id": "h-title",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Git and Linux Command Basics",
+      "level": 1
+    },
+    {
+      "id": "h2-1",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Starting a small repository",
+      "level": 2
+    },
+    {
+      "id": "p-1-1",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Git records changes inside a project directory. Create a working folder, initialize the repository and read its status:"
+    },
+    {
+      "id": "code-1-1",
+      "type": "code",
+      "provenance": "source",
+      "lang": "sh",
+      "source_file": "03-git-linux.md",
+      "text": "mkdir -p notes\ncd notes\ngit init\ngit status"
+    },
+    {
+      "id": "p-1-2",
+      "type": "theory",
+      "provenance": "source",
+      "text": "The `git status` command prints the current branch and the state of tracked and untracked files. File names shown by the command come from the directory where Git is running."
+    },
+    {
+      "id": "h2-2",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Copying a missing file",
+      "level": 2
+    },
+    {
+      "id": "p-2-1",
+      "type": "theory",
+      "provenance": "source",
+      "text": "The `cp` command copies a source file to a destination. If the source does not exist, the command reports an error. Run the following command to see the expected error message:"
+    },
+    {
+      "id": "code-2-1",
+      "type": "code",
+      "provenance": "source",
+      "lang": "sh",
+      "source_file": "03-git-linux.md",
+      "text": "cp missing.txt backup.txt"
+    },
+    {
+      "id": "p-2-2",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Expected output:"
+    },
+    {
+      "id": "code-2-2",
+      "type": "code",
+      "provenance": "source",
+      "lang": "text",
+      "source_file": "03-git-linux.md",
+      "text": "cp: cannot stat 'missing.txt': No such file or directory"
+    },
+    {
+      "id": "p-2-3",
+      "type": "theory",
+      "provenance": "source",
+      "text": "In that case the copy did not succeed, so no `backup.txt` file is created."
+    },
+    {
+      "id": "h2-3",
+      "type": "heading",
+      "provenance": "source",
+      "title": "Checking directory contents",
+      "level": 2
+    },
+    {
+      "id": "p-3-1",
+      "type": "theory",
+      "provenance": "source",
+      "text": "The `ls` command lists entries in a directory. Passing `-a` also shows hidden names beginning with a dot. The short command below uses a simple option without a pipeline:"
+    },
+    {
+      "id": "code-3-1",
+      "type": "code",
+      "provenance": "source",
+      "lang": "sh",
+      "source_file": "03-git-linux.md",
+      "text": "ls -a"
+    },
+    {
+      "id": "p-3-2",
+      "type": "theory",
+      "provenance": "source",
+      "text": "Read the output from the current directory before moving to another folder."
+    }
+  ],
+  "scenes": [
+    {
+      "schema_version": 2,
+      "id": "scene-start-repository",
+      "caption": "Create a working folder, initialize the repository and read its status.",
+      "block_ids": [
+        "h2-1",
+        "p-1-1",
+        "code-1-1",
+        "p-1-2"
+      ],
+      "entities": [
+        {
+          "id": "git",
+          "provenance": "source",
+          "kind": "tool:actor",
+          "label": "Git"
+        },
+        {
+          "id": "notes",
+          "provenance": "source",
+          "kind": "container",
+          "label": "notes"
+        },
+        {
+          "id": "repository",
+          "provenance": "source",
+          "kind": "container",
+          "label": "repository"
+        },
+        {
+          "id": "status",
+          "provenance": "source",
+          "kind": "data",
+          "label": "status"
+        }
+      ],
+      "relations": [
+        {
+          "id": "r-notes-repository",
+          "kind": "contains",
+          "from": "notes",
+          "to": "repository"
+        },
+        {
+          "id": "r-git-repository",
+          "kind": "produces",
+          "from": "git",
+          "to": "repository"
+        },
+        {
+          "id": "r-git-status",
+          "kind": "produces",
+          "from": "git",
+          "to": "status"
+        }
+      ],
+      "steps": [
+        {
+          "caption": "Create the working folder for the project.",
+          "actions": [
+            {
+              "action": "introduce",
+              "target": "git"
+            },
+            {
+              "action": "introduce",
+              "target": "notes"
+            }
+          ]
+        },
+        {
+          "caption": "Initialize the repository inside the working folder.",
+          "actions": [
+            {
+              "action": "introduce",
+              "target": "repository"
+            },
+            {
+              "action": "introduce",
+              "target": "r-notes-repository"
+            },
+            {
+              "action": "introduce",
+              "target": "r-git-repository"
+            }
+          ]
+        },
+        {
+          "caption": "Read the status of the repository.",
+          "actions": [
+            {
+              "action": "introduce",
+              "target": "status"
+            },
+            {
+              "action": "introduce",
+              "target": "r-git-status"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+BLOCKS>>>
