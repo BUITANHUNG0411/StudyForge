@@ -2,25 +2,27 @@
 
 ## Current state
 
-- Headless backend writes version 2 `blocks.json`; version 1 remains readable. Scene contract v2 and prompt v18 remain in place; backend full suite is 182 offline tests.
-- Scene validation now fills only missing constant discriminators (`kind: "scene"`, unambiguous `schema_version: 2`) with one info warning per fill before schema validation; nothing else is repaired and any other error still drops the scene (`docs/rules/scene.md`). Recorded v16/v18 03 scenes lacking kind keep that fill warning and still drop for their other errors.
-- Deterministic profile selection (`stages.select_profile`, no AI): `coding` for fenced code lines, inline shell commands matching coding `command_words`/`$ ` lines, or non-`.md` source files beside the lesson; otherwise `general` (`profiles/general.md`, core-only `general.scenes.v1.json`, no-command/no-silent `general.rules.v1.json`). `profile`/`profile_reason` are recorded in prompt step events and `summary.json`; expected profiles are in `samples/eval/NOTES.txt` and tested. Recorded v18 06 validates under general with its scene kept.
-- Prompt-v19 rebuild was implemented and live-evaluated with exactly 14 separate commands (six eval lessons ×2, vi-gpio ×2; retries disabled; prompt unchanged) but failed the keep criterion: 06 run1 malformed closing delimiter gave one validation error (`parse error: Extra data: line 2 column 1 (char 6771)`), 06 summaries kept 1/2 vs v18 2/2, scenes kept 3/14 equal. Part B prompt text was reverted to v18; coding master prompt is 11,332 chars byte-identical to recorded v18 (general layers 8,843 chars), `PROMPT_VERSION` 18; v19 failure evidence remains under `out/`.
-- Local API `api/` remains in place over `pipeline/`; agent instructions remain consolidated. OpenCode isolation risk for global `AGENTS.md`/config remains documented with doctor warning.
+- Headless backend writes v2 `blocks.json`; prompt v18 remains on main with scene contract v2, deterministic constant-field fills, general profile and deterministic profile selection; Python offline suite is 183 tests.
+- Prompt v19 is preserved on branch `prompt-v19-candidate` (`ca041c3` above main `8129b0c`): exact layered v19 prompts (coding 11,255 / general 8,698 chars) byte-match recorded run prompts, with 186 offline tests. Main stays v18; future v19 comparison needs same-session v18 vs candidate runs, at least 4 per lesson, judged by rates (BACKLOG).
+- Desktop UI exists in `ui/`: Vite 6 + React 19 + TypeScript strict + Tailwind v4 + shadcn/ui + Motion run screen in a Tauri v2 shell (`ui/src-tauri/`). Contract types are generated from contracts by `ui/scripts/generate-types.mjs`; tokens live in `ui/src/tokens.ts`; vi/en strings follow system locale (Vietnamese default); Noto fonts are bundled.
+- Shell launches the repo `.venv` Python API sidecar on a free port with random viewer/shell tokens, passes port/token only through `ui/src/platform.ts`, registers shell-picked/dropped paths via shell-only `POST /shell/lesson-path` (contracts updated; unregistered paths rejected outside `--development`), and stops the sidecar process group on close; dev mode uses `http://127.0.0.1:5173`, built apps `tauri://localhost`.
+- Run screen: picker/drop, detected CLI/model with empty-state messages, start, live SSE stage/step/elapsed/profile, cancel, first-cause error, done block/scene counts, light/dark themes, keyboard and reduced motion. 12 screenshots are in `docs/screenshots/run-screen/`. Lesson reader/scene viewer and packaging remain future work.
 
 ## Last verified commit and result
 
-- `e51f18b` — independent T2 review PASS: compileall `pipeline backends api`; focused 41 tests; full offline suite 182 tests; coding prompt 11,332 chars byte-identical to recorded v18; general master 8,843 chars; 14 v19 live evidence runs verified offline; no live requests during review. Approved live request count for the v19 trial was exactly 14.
-- Prior prompt-v18 verification at `116d257` (implementation `51a60b0`), local API `cf0d5ab`, agent-instruction `b61ca88` and adapter `80db4fb` tasks remain verified.
+- `77881ce` (implementation `8292100`) — independent T2 review PASS round 2 (round 1 FAIL on dev-mode CORS and stale verification fixed): compileall, Python 183 tests, cargo test 1, typecheck, Vitest 14, Playwright Chromium 5, Tauri debug build, Tauri smoke 1 via tauri-driver/WebKitWebDriver, dev/built origin runtime reproduction, sidecar stopped, no leftover processes, 12 screenshots; no live requests.
+- `ca041c3` — Task 1 candidate branch verified PASS in independent review: exact v19 prompt hashes match recorded runs, 186 tests offline; main v18 unchanged.
+- Prior verified tasks: prompt v18 `116d257` (`51a60b0`), scene/profile `e51f18b`, API `cf0d5ab`, agent instructions `b61ca88`, adapters `80db4fb`.
 
 ## Open blockers
 
-- No implementation blockers. Residual risks: prompt v19 live quality failed its keep criterion and was reverted (v18 live quality still rests on two runs per lesson; occasional scene drops/block-type variation and one malformed-delimiter observation logged in `docs/BACKLOG.md`); OpenCode global `AGENTS.md`/global config cannot be disabled with documented settings (doctor warns; `docs/adapters.md`); API typed local paths require source `--development` until packaged native picker integration. Product follow-ups: Fedora-compatible WebKit CI path, bundled Vietnamese-capable font, viewer memory budget, real-viewer layout/arrow/label polish.
+- No implementation blockers. Follow-ups: lesson reader/scene viewer, packaged installers and Python sidecar bundling, Fedora WebKit CI path, bundled viewer memory budget; prompt-v19 needs a new rate-based comparison with v18; general-profile lessons on v18 still receive coding-specific universal examples; OpenCode global config isolation and API typed dev paths remain documented risks. Tauri dev/tests need Node, Rust/Tauri CLI, WebKitGTK, tauri-driver/WebKitWebDriver.
 
 ## Decisions taken without the maintainer
 
-- Reverted the prompt-v19 rebuild to v18 per the task's explicit keep condition because validation errors did not stay at zero and 06 summary expectations held less often than v18; Part A (constant fills, general profile, deterministic selection) and its tests were kept. Undo by re-applying the v19 prompt rebuild only after a new approved repeated live evaluation.
+- Task 1: kept v19 only on `prompt-v19-candidate` (main v18); recorded future same-session ≥4 runs/lesson rate comparison in BACKLOG. Undo by deleting the branch or merging after a new evaluation.
+- Task 2: shell-only path handoff uses a separate shell token so the viewer cannot register arbitrary paths; browser dev fallback alone exposes typed paths; a source-only `STUDYFORGE_TEST_ADAPTER` hook (gated by `running_from_source`) loads the recorded adapter for the Tauri smoke test. Undo by removing the hook/endpoint/platform fallback.
 
 ## Next task
 
-- Build the React viewer in a Tauri shell using the accepted Tauri/SVG 2.5D direction, carrying over spike layout, routing, projection, shapes and tokens and rewriting them under product rules.
+- Build the lesson reader screen and isometric scene viewer in the Tauri shell, carrying over accepted SVG projection/layout/routing rules under product docs.
