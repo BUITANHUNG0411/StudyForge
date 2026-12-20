@@ -273,15 +273,23 @@ def select_lesson_in_native_dialog(path, timeout=15):
         time.sleep(0.1)
     if entry is None:
         raise AssertionError("file picker location entry not focused")
-    entry.queryEditableText().setTextContents(path)
-    text_action = entry.queryAction()
-    activate_names = [text_action.getName(i) for i in range(text_action.nActions)]
-    text_action.doAction(activate_names.index("activate"))
-    deadline = time.time() + 8
-    while time.time() < deadline:
-        if find_file_dialog() is None:
-            return
-        time.sleep(0.1)
+    for _ in range(3):
+        try:
+            entry.queryEditableText().setTextContents(path)
+        except Exception:
+            pass
+        time.sleep(0.35)
+        try:
+            text_action = entry.queryAction()
+            activate_names = [text_action.getName(i) for i in range(text_action.nActions)]
+            text_action.doAction(activate_names.index("activate"))
+        except Exception:
+            pass
+        deadline = time.time() + 4
+        while time.time() < deadline:
+            if find_file_dialog() is None:
+                return
+            time.sleep(0.1)
     raise AssertionError("native file dialog did not close after choosing the lesson")
 
 
@@ -466,7 +474,8 @@ def main():
                 raise AssertionError(f"unexpected output document: {results['written_blocks']} blocks {results['written_scenes']} scenes")
         finally:
             sampler.stop.set()
-            sampler.join(timeout=2)
+            if sampler.is_alive():
+                sampler.join(timeout=2)
             driver.close()
             if not wait_no_processes(flow_dir / "data", timeout=10):
                 leftover = processes_for_marker(flow_dir / "data")
