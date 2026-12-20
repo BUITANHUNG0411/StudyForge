@@ -103,7 +103,7 @@ npm ci
 npm run generate:types      # contracts/api.v1, blocks.v2, scene.v2 -> src/generated/contracts.ts
 npm run typecheck
 npm test                    # Vitest unit tests + Playwright Chromium e2e vs Vite dev + fake API
-npm run screenshots         # refresh run-screen, reader and scene-step screenshots (light/dark)
+npm run screenshots         # refresh run-screen, reader, scene-step and history screenshots (light/dark)
 npx tauri build --debug --no-bundle
 npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, real API, fake adapter
 npm run measure:tauri -- /tmp/scene-tauri.json   # frame pacing while stepping a scene in the debug app
@@ -446,9 +446,11 @@ build, three scenes stepped end to end) reported median 17 ms, p95 17–18 ms,
 viewer's frame pacing is at least as smooth on the same machine. In the
 product measurement the idle 30-frame rAF median sampled 10 ms (100 Hz), so a
 1.5×idle threshold misclassified steady 16–18 ms frames; comparison therefore
-uses the spike's 25.5 ms (1.5×17 ms) threshold. Memory and first-render time
-were not re-measured for the product screen; the spike's ~453 MiB peak RSS and
-104 ms first render remain the reference figures to watch before release.
+uses the 25.5 ms (1.5×17 ms) threshold. Reader memory and first-render time
+were re-measured on the installed AppImage in Task 4 (see "Reader memory and
+first render" above): before/after numbers and budgets live there and in
+`tokens.ui.budgets`; the spike's ~453 MiB peak RSS and 104 ms first render are
+historical reference figures.
 
 - [AGENTS.md](../AGENTS.md): single coding-agent entry point (product invariants, commands, layout, rule map).
 - [profiles/universal.md](../profiles/universal.md): runtime universal content rules parsed into the master prompt.
