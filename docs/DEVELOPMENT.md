@@ -110,9 +110,10 @@ npm run test:tauri          # Tauri debug app via tauri-driver/WebKitWebDriver, 
 - **Types:** `scripts/generate-types.mjs` generates
   `ui/src/generated/contracts.ts` from the versioned contracts; do not hand-edit
   contract types. Re-run `npm run generate:types` after contract changes.
-- **Shell:** `ui/src-tauri/` launches `.venv/bin/python -m api --port 0
-  --allowed-origin tauri://localhost` in its own process group with a random
-  `STUDYFORGE_SHELL_TOKEN`. Only the platform module receives the API port and
+- **Shell:** `ui/src-tauri/` launches `.venv/bin/python -m api --port 0` in its
+  own process group with a random `STUDYFORGE_SHELL_TOKEN` and the exact viewer
+  origin for the mode: `http://127.0.0.1:5173` under `tauri dev` (matching
+  `devUrl`) and `tauri://localhost` in built apps. Only the platform module receives the API port and
   viewer token through the `api_context` command. The picker and drag-and-drop
   register the selected Markdown path with `/shell/lesson-path` before the
   viewer can use it; the viewer never exposes typed local paths in Tauri mode.

@@ -21,8 +21,9 @@ scene/relation/step provenance ignored. See [the vocabulary mapping](scene-vocab
 Visual degradation now runs before final document validation. Invalid diagrams
 and scenes become captioned placeholders with logged warnings, including visual
 security failures. Input/process security failures remain fatal. Source-aware scene checks run through the same gate;
-there is no viewer or TypeScript consumer yet. Future types must be generated
-from these schemas. Prompt v18 describes the versioned envelope and compact core-plus-profile scene vocabulary.
+the run screen's TypeScript contract types are generated from these schemas by
+`ui/scripts/generate-types.mjs`; the lesson/scene reader is future work. Prompt
+v18 describes the versioned envelope and compact core-plus-profile scene vocabulary.
 
 ## Block
 
@@ -179,7 +180,7 @@ or executed from scene fields. SVG-only text is not a textual source.
 Only entity labels/values carry provenance: copied from source they can be
 `source`, otherwise `ai-inferred` or `ai-generated` with the marker. Relations,
 steps and the scene as a whole are always treated as `ai-inferred` and marked
-by future viewers. There is no viewer in this change.
+by viewers; the run screen exists, while the scene reader is future work.
 
 Limits come exclusively from `[scene]` in `config.toml`: entities, relations,
 steps, actions, scenes per lesson, label/value/caption lengths. Excess scenes

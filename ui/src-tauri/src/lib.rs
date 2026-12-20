@@ -63,6 +63,17 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+const DEV_VIEWER_ORIGIN: &str = "http://127.0.0.1:5173";
+const BUILT_VIEWER_ORIGIN: &str = "tauri://localhost";
+
+fn viewer_origin(development: bool) -> &'static str {
+    if development {
+        DEV_VIEWER_ORIGIN
+    } else {
+        BUILT_VIEWER_ORIGIN
+    }
+}
+
 fn random_token() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     std::fs::File::open("/dev/urandom")
@@ -91,7 +102,7 @@ fn start_sidecar(root: &Path) -> Result<(Sidecar, ApiContext, String), String> {
         .arg("--port")
         .arg("0")
         .arg("--allowed-origin")
-        .arg("tauri://localhost")
+        .arg(viewer_origin(tauri::is_dev()))
         .current_dir(root)
         .env("STUDYFORGE_SHELL_TOKEN", &shell_token)
         .stdin(Stdio::null())
@@ -352,4 +363,13 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn selects_exact_origin_for_dev_and_built_modes() {
+        assert_eq!(super::viewer_origin(true), "http://127.0.0.1:5173");
+        assert_eq!(super::viewer_origin(false), "tauri://localhost");
+    }
 }
