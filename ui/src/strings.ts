@@ -23,6 +23,8 @@ export interface UiStrings {
   adapterSection: string;
   cliLabel: string;
   modelLabel: string;
+  modelSearchPlaceholder: string;
+  modelSearchHint: (shown: number, total: number) => string;
   loadingAdapters: string;
   noAdapters: string;
   noModels: string;
@@ -166,6 +168,8 @@ const vi: UiStrings = {
   adapterSection: "2. Chọn CLI và mô hình",
   cliLabel: "CLI được phát hiện",
   modelLabel: "Mô hình",
+  modelSearchPlaceholder: "Lọc mô hình theo tên…",
+  modelSearchHint: (shown: number, total: number) => `Hiển thị ${shown}/${total} mô hình; nhập để lọc`,
   loadingAdapters: "Đang kiểm tra CLI trên máy…",
   noAdapters: "Không tìm thấy CLI AI nào đã cài đặt và đăng nhập. Hãy cài đặt và đăng nhập một CLI được hỗ trợ rồi thử lại.",
   noModels: "CLI đã chọn không có danh sách mô hình khả dụng. Hãy kiểm tra cấu hình CLI rồi thử lại.",
@@ -285,6 +289,8 @@ const en: UiStrings = {
   adapterSection: "2. Choose CLI and model",
   cliLabel: "Detected CLI",
   modelLabel: "Model",
+  modelSearchPlaceholder: "Filter models by name…",
+  modelSearchHint: (shown: number, total: number) => `Showing ${shown}/${total} models; type to filter`,
   loadingAdapters: "Checking installed CLIs…",
   noAdapters: "No installed and logged-in AI CLI was found. Install and sign in to a supported CLI, then try again.",
   noModels: "The selected CLI reported no available models. Check the CLI configuration and try again.",

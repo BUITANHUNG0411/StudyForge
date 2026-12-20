@@ -224,6 +224,17 @@ class ApiTest(unittest.TestCase):
             "logged_in": True, "models": ["model-x"], "error": None,
         }])
 
+    def test_adapters_endpoint_puts_configured_defaults_first(self):
+        with mock.patch.object(self.fake, "list_models", return_value=["alpha", "configured", "zeta"]), \
+                mock.patch.object(ApiServer, "_config", return_value={
+                    "backend": {"adapter": "fake", "model": "configured"},
+                    "api": {"max_body_bytes": 1_000_000},
+                }):
+            status, body, _ = self.request("GET", "/adapters")
+        self.assertEqual(status, 200)
+        self.assert_contract(body, "adapters")
+        self.assertEqual(body["adapters"][0]["models"], ["configured", "alpha", "zeta"])
+
     def test_start_events_result_and_real_blocks_json(self):
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),

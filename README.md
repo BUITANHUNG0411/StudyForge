@@ -5,7 +5,7 @@ StudyForge là ứng dụng desktop cục bộ giúp biến bài học (Markdown
 Ứng dụng mới nằm trong `ui/` (React + TypeScript + Tailwind + shadcn/ui + Motion chạy trong vỏ Tauri v2) và dùng bộ máy Python trong kho mã này. Ứng dụng hiện có thể:
 
 - Chọn hoặc kéo thả một tệp Markdown.
-- Chọn CLI AI đã cài đặt, đăng nhập trên máy bạn và chọn mô hình của CLI đó.
+- Chọn CLI AI đã cài đặt, đăng nhập trên máy bạn và chọn mô hình của CLI đó; ứng dụng mặc định chọn CLI và mô hình đã cấu hình sẵn, và có ô lọc theo tên khi danh sách mô hình lớn.
 - Bắt đầu, theo dõi tiến trình trực tiếp (giai đoạn, từng bước, thời gian), hủy giữa chừng và xem lỗi đầu tiên rõ ràng; cảnh báo và lý do chọn hồ sơ môn học hiển thị bằng ngôn ngữ giao diện.
 - Xem trạng thái hoàn tất với số khối và số cảnh đã tạo, mở bài học vừa xong hoặc mở lại một lần chạy trước trong phiên làm việc đã có kết quả hợp lệ.
 - Đọc bài học với mục lục theo tiêu đề và làm nổi mục đang xem, hiển thị đủ loại khối (lý thuyết, ghi chú/tóm tắt, mã có tô sáng cú pháp cục bộ, terminal, bảng, hình minh họa nhúng), trình xem cảnh isometric từng bước (nút Trước/Tiếp, phím mũi tên, chú thích từng bước và văn bản thay thế), liên kết an toàn và đánh dấu nội dung do AI tạo theo ngôn ngữ của bài học.

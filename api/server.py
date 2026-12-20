@@ -131,6 +131,9 @@ class ApiServer:
         return {"schema_version": 1, "path": str(resolved)}
 
     def _adapters(self):
+        configured = self._config().get("backend", {})
+        default_adapter = configured.get("adapter")
+        default_model = configured.get("model")
         rows = []
         for status in backends.detect_adapters():
             name = status["adapter"]
@@ -138,6 +141,9 @@ class ApiServer:
             models = module.list_models()
             if isinstance(models, list):
                 models = [item for item in models if isinstance(item, str) and item]
+                if name == default_adapter and default_model in models:
+                    models.remove(default_model)
+                    models.insert(0, default_model)
             else:
                 models = None
             rows.append({
@@ -148,6 +154,7 @@ class ApiServer:
                 "models": models,
                 "error": status.get("error"),
             })
+        rows.sort(key=lambda row: row["adapter"] != default_adapter)
         return {"schema_version": 1, "adapters": rows}
 
     def start_run(self, payload):

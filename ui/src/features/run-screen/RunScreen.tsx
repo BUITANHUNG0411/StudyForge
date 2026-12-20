@@ -33,8 +33,9 @@ import {
   pickLesson,
   supportsTypedPath,
 } from "../../platform";
-import { strings } from "../../strings";
+import { strings, type UiStrings } from "../../strings";
 import { tokens } from "../../tokens";
+import { visibleModelOptions } from "./models";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
@@ -54,6 +55,23 @@ function basename(filePath: string): string {
 
 function formatElapsed(seconds: number): string {
   return `${seconds.toFixed(1)} s`;
+}
+
+function ElapsedBadge({ progress, text }: { progress: RunProgress; text: UiStrings }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (progress.phase !== "running") {
+      setNow(Date.now());
+      return;
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(timer);
+  }, [progress.phase]);
+  return (
+    <Badge variant="primary" data-testid="elapsed">
+      {text.elapsedLabel}: {formatElapsed(elapsedSeconds(progress, now))}
+    </Badge>
+  );
 }
 
 function availableAdapters(adapters: ApiAdapter[]): ApiAdapter[] {
@@ -83,12 +101,12 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
   const [adaptersError, setAdaptersError] = useState<string | null>(null);
   const [adapterName, setAdapterName] = useState("");
   const [model, setModel] = useState("");
+  const [modelQuery, setModelQuery] = useState("");
   const [progress, setProgress] = useState<RunProgress>(initialProgress);
   const [result, setResult] = useState<ApiRunResult | null>(null);
   const [resultLoading, setResultLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
   const [pastRuns, setPastRuns] = useState<ApiRun[]>([]);
   const [pastRunsStatus, setPastRunsStatus] = useState<"loading" | "ready" | "error">("loading");
   const streamAbort = useRef<AbortController | null>(null);
@@ -99,6 +117,10 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
     [detected, adapterName],
   );
   const models = useMemo(() => modelsFor(selectedAdapter), [selectedAdapter]);
+  const filteredModels = useMemo(
+    () => visibleModelOptions(models, modelQuery, model),
+    [models, modelQuery, model],
+  );
   const running = progress.phase === "running";
 
   const loadAdapters = useCallback(async (signal?: AbortSignal) => {
@@ -175,15 +197,6 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
   }, [running]);
 
   useEffect(() => {
-    if (progress.phase !== "running") {
-      setNow(Date.now());
-      return;
-    }
-    const timer = window.setInterval(() => setNow(Date.now()), 100);
-    return () => window.clearInterval(timer);
-  }, [progress.phase]);
-
-  useEffect(() => {
     if (progress.phase !== "done" || !progress.runId || result) return;
     const controller = new AbortController();
     let active = true;
@@ -222,6 +235,7 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
 
   const chooseAdapter = (value: string) => {
     setAdapterName(value);
+    setModelQuery("");
     const adapter = detected.find((item) => item.adapter === value);
     setModel(modelsFor(adapter)[0] ?? "");
   };
@@ -485,13 +499,29 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
                     <label htmlFor="model-select" className="text-sm font-semibold">
                       {text.modelLabel}
                     </label>
+                    {models.length > tokens.ui.modelOptionLimit && (
+                      <div className="flex flex-col gap-1">
+                        <input
+                          className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                          value={modelQuery}
+                          onChange={(event) => setModelQuery(event.target.value)}
+                          placeholder={text.modelSearchPlaceholder}
+                          disabled={running}
+                          aria-label={text.modelSearchPlaceholder}
+                          data-testid="model-filter"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          {text.modelSearchHint(filteredModels.length, models.length)}
+                        </p>
+                      </div>
+                    )}
                     {models.length > 0 ? (
                       <Select value={model} onValueChange={setModel} disabled={running}>
                         <SelectTrigger id="model-select" data-testid="model-select">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {models.map((name) => (
+                          {filteredModels.map((name) => (
                             <SelectItem key={name} value={name}>
                               {name}
                             </SelectItem>
@@ -572,9 +602,7 @@ export function RunScreen({ onOpenResult }: { onOpenResult?: (data: ReaderData) 
                       {text.stageLabel}: {progress.stage ? text.stageNames[progress.stage] ?? progress.stage : text.queued}
                     </CardDescription>
                   </div>
-                  <Badge variant="primary" data-testid="elapsed">
-                    {text.elapsedLabel}: {formatElapsed(elapsedSeconds(progress, now))}
-                  </Badge>
+                  <ElapsedBadge progress={progress} text={text} />
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
                   {profileBadge}

@@ -37,6 +37,9 @@ const sceneKinds = {
 } satisfies Record<ThemeName, Record<string, SceneKindColors>>;
 
 export const tokens = {
+  ui: {
+    modelOptionLimit: 200,
+  },
   fonts: {
     sans: "'StudyForge Sans', 'Noto Sans', 'DejaVu Sans', sans-serif",
     mono: "'StudyForge Mono', 'Noto Sans Mono', 'DejaVu Sans Mono', monospace",

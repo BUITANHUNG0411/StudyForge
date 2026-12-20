@@ -34,6 +34,24 @@
 - A new diagram/scene format will come with the web viewer contract; current text-described diagrams use captioned reference placeholders.
 - Adapters for more CLIs (Claude Code, Codex, others) once each can run a tool-free, shell-free generation session.
 
+## Live run observations (Task 1, installed AppImage, prompt v18)
+
+- **BAI_04_STARTUP:** live run completed (188 blocks, 12 summaries kept with 3
+  trims); only 1 of 7 emitted scenes was kept. Scene drops: command-like
+  captions not verbatim from source (indices 0, 5, 6), duplicate declared IDs
+  with relation endpoints not active before introduction / target already
+  active (1, 2, 3), caption tokens absent from source `firmware.elf`,
+  `firmware.map`, `firmware.bin` (6); one block language check skipped
+  (`b046`). Content/prompt quality, not an app bug.
+- **BAI_02_C_TO_ELF:** live run failed validation with `code is not verbatim`
+  (`c_startup_ldr`) and `block titles/levels do not match any source heading`.
+  All four scenes were dropped partly because the model wrote paired profile
+  kinds such as `tool:actor` as entity `kind` values instead of `tool`; the
+  prompt contract's `profile_entity.kind=file:item|...` notation can be
+  misread as literal kind values.
+- **vi-gpio:** live run completed (15 blocks, no sums); its scene was dropped
+  with `caption is not plain text` (model used Markdown/markup in the caption).
+
 ## Doc consistency
 
 - Do not run further broad documentation contradiction sweeps. Record any other

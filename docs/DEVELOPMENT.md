@@ -62,7 +62,7 @@ running from source) to load a recorded-response adapter instead of real CLIs.
 Endpoints (all data requests, including `/health`, require the viewer bearer token; only exact-origin browser preflight `OPTIONS` is exempt; `/shell/lesson-path` requires only the shell bearer token):
 
 - `GET /health`
-- `GET /adapters` — registry detection status and models per adapter
+- `GET /adapters` — registry detection status and models per adapter, with the configured `[backend]` adapter and model listed first so the viewer's default selection matches `config.toml`
 - `POST /runs` — body `{"schema_version": 1, "path": "...", "adapter": "...", "model": "..."}` for one Markdown lesson file (folders are rejected); validates the explicit adapter/model selection before queuing
 - `POST /shell/lesson-path` — shell-only body `{"schema_version": 1, "path": "..."}`; validates one Markdown file and registers its canonical path for later `/runs` requests
 - `GET /runs`, `GET /runs/<run_id>` — recent runs in creation order
@@ -110,6 +110,7 @@ cd ui && npm run build:sidecar                     # frozen sidecar -> src-tauri
 .venv/bin/python packaging/smoke_sidecar.py ui/src-tauri/binaries/studyforge-api-x86_64-unknown-linux-gnu
 cd ui && npx tauri build                          # rpm + AppImage in src-tauri/target/release/bundle/
 .venv/bin/python packaging/verify_installed.py    # run AppImage via WebDriver + native picker + fake CLI
+.venv/bin/python packaging/verify_live.py         # live AppImage/native-picker run of three lessons (approval needed; writes docs/screenshots/live/)
 ```
 
 - **Layout:** `ui/src/tokens.ts` holds the single design-token source (light and
