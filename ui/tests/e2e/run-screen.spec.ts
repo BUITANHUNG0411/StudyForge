@@ -158,6 +158,7 @@ test("explains a missing adapter and missing model clearly", async ({ page }) =>
       version: "2.5.1",
       logged_in: true,
       models: null,
+      signed_in_providers: null,
       error: null,
     }],
   });

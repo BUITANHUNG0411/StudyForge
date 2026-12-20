@@ -276,23 +276,29 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
         progress_shots = 0
         progress_snapshots = []
         terminal = False
+        last_poll_error = None
         while time.monotonic() - started < timeout:
-            state = driver.execute("""
-              const progress = document.querySelector('[data-testid="progress-card"]');
-              const terminalNode = document.querySelector('[data-testid="done-card"],'
-                + ' [data-testid="error-card"], [data-testid="cancelled-card"]');
-              const generate = document.querySelector('[data-testid="step-generate"]');
-              return {
-                terminal: Boolean(terminalNode),
-                progressCard: Boolean(progress),
-                generateStatus: generate ? generate.getAttribute('data-status') : null,
-                generateElapsed: document.querySelector('[data-testid="step-elapsed-generate"]')?.textContent ?? null,
-                progressText: document.querySelector('[data-testid="step-progress-generate"]')?.textContent ?? null,
-                elapsed: document.querySelector('[data-testid="elapsed"]')?.textContent ?? null,
-                profile: document.querySelector('[data-testid="profile-badge"]')?.textContent ?? '',
-                stage: progress?.querySelector('[role="status"]')?.textContent ?? '',
-              };
-            """)
+            try:
+                state = driver.execute("""
+                  const progress = document.querySelector('[data-testid="progress-card"]');
+                  const terminalNode = document.querySelector('[data-testid="done-card"],'
+                    + ' [data-testid="error-card"], [data-testid="cancelled-card"]');
+                  const generate = document.querySelector('[data-testid="step-generate"]');
+                  return {
+                    terminal: Boolean(terminalNode),
+                    progressCard: Boolean(progress),
+                    generateStatus: generate ? generate.getAttribute('data-status') : null,
+                    generateElapsed: document.querySelector('[data-testid="step-elapsed-generate"]')?.textContent ?? null,
+                    progressText: document.querySelector('[data-testid="step-progress-generate"]')?.textContent ?? null,
+                    elapsed: document.querySelector('[data-testid="elapsed"]')?.textContent ?? null,
+                    profile: document.querySelector('[data-testid="profile-badge"]')?.textContent ?? '',
+                    stage: progress?.querySelector('[role="status"]')?.textContent ?? '',
+                  };
+                """)
+            except Exception as exc:
+                last_poll_error = repr(exc)
+                time.sleep(0.25)
+                continue
             now = time.monotonic()
             if (state.get("progressCard") and state.get("generateStatus") == "running"
                     and now >= next_progress_shot and progress_shots < 5):
@@ -314,7 +320,9 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
             time.sleep(0.25)
         result["progress_snapshots"] = progress_snapshots
         if not terminal:
-            raise AssertionError(f"timed out waiting for terminal result after {timeout}s")
+            raise AssertionError(
+                f"timed out waiting for terminal result after {timeout}s (last poll error: {last_poll_error})"
+            )
         result["wall_seconds"] = round(time.monotonic() - started, 3)
         if driver.execute("return Boolean(document.querySelector('[data-testid=\"error-card\"]'));"):
             result["outcome"] = "error"
