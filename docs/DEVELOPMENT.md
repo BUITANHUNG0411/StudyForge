@@ -169,7 +169,8 @@ compiler on the build host, and adds no runtime dependency. The build script
 `ui/scripts/build-sidecar.mjs` bundles `api/`, `pipeline/`, `backends/`,
 `config.toml`, `contracts/` and `profiles/` into
 `ui/src-tauri/binaries/studyforge-api-<host-triple>` (~35.2 MiB). Set
-`STUDYFORGE_PYTHON` to use a non-`.venv` interpreter (CI does this).
+`STUDYFORGE_PYTHON` to a non-`.venv` interpreter path or command name on
+PATH (CI sets it to its setup-python interpreter).
 `packaging/sidecar_entry.py` is the frozen entry point. In a frozen sidecar the
 resource root is the PyInstaller bundle; the default run output goes to the
 user data directory unless `--output-root` or `STUDYFORGE_OUTPUT_ROOT` is set;
@@ -200,9 +201,9 @@ Measured on the reference ThinkPad X13 Gen 6 (Fedora 45, x86_64, 2026-12-20):
   1435.9, 1441.4, 1475.6 ms (median 1441.4 ms; earlier passes measured
   1269–1443 ms). This includes WebDriver launch overhead and the AppImage
   runtime mount/extract.
-- Peak RSS during the full installed flow (picker → fake CLI run → reader →
-  scene steps), sampled every 100 ms over the app process tree plus sidecar:
-  **627.7 MiB** (main `studyforge` 229.6, AppImage runtime 19.7, WebKit web
+- Peak RSS during the installed flow (sampling starts after the native picker
+  closes, covering the fake CLI run → reader → scene steps), sampled every
+  100 ms over the app process tree plus sidecar: **627.7 MiB** (main `studyforge` 229.6, AppImage runtime 19.7, WebKit web
   process 270.0, network process 57.4, frozen sidecar parent+worker 2.5+45.0,
   bwrap sandbox helpers 3.6). The sidecar is ~47 MiB; most memory is WebKitGTK.
 - AppImage verification (`packaging/verify_installed.py`): the built AppImage

@@ -62,9 +62,10 @@ AI call:
 
 Selection is deterministic and rule-based, not a classifier. Adding another
 subject means adding its three files and a deterministic selection signal in
-`pipeline/stages.py` (and a test in `tests/test_profiles.py`), or selecting it
-explicitly; there is no hidden model call. Keep the order and reasons stable so
-recorded runs and tests remain reproducible.
+`pipeline/stages.py` (and a test in `tests/test_profiles.py`); the product
+pipeline currently selects only `coding` and `general` and has no user-facing
+profile override, and there is no hidden model call. Keep the order and reasons
+stable so recorded runs and tests remain reproducible.
 
 ## Eval lessons and expected outcomes
 

@@ -8,7 +8,32 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uiRoot = path.resolve(here, "..");
 const repoRoot = path.resolve(uiRoot, "..");
-const python = process.env.STUDYFORGE_PYTHON || path.join(repoRoot, ".venv", "bin", "python");
+function resolvePython() {
+  const configured = process.env.STUDYFORGE_PYTHON;
+  if (!configured) {
+    const venv = path.join(repoRoot, ".venv", "bin", "python");
+    if (!existsSync(venv)) throw new Error(`missing Python environment ${venv}; create .venv first`);
+    return venv;
+  }
+  if (configured.includes("/") || configured.includes("\\")) {
+    const candidates = path.isAbsolute(configured)
+      ? [configured]
+      : [path.resolve(configured), path.resolve(repoRoot, configured)];
+    const candidate = candidates.find((value) => existsSync(value));
+    if (!candidate) throw new Error(`missing Python interpreter ${configured}`);
+    return candidate;
+  }
+  try {
+    const lookup = process.platform === "win32" ? "where" : "which";
+    const found = execFileSync(lookup, [configured], { encoding: "utf8" }).trim().split(/\r?\n/)[0];
+    if (found && existsSync(found)) return found;
+  } catch {
+    // Fall through to the clear error below.
+  }
+  throw new Error(`Python interpreter not found on PATH: ${configured}`);
+}
+
+const python = resolvePython();
 const entry = path.join(repoRoot, "packaging", "sidecar_entry.py");
 const workPath = path.join(uiRoot, "src-tauri", "target", "sidecar-build");
 const distPath = path.join(workPath, "dist");
