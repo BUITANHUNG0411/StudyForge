@@ -144,7 +144,7 @@ It preserves terminal output states, filters invalid summaries, restores
 whitespace-only code drift from the source, appends missing source references
 and records advisory warnings. Contracts in `contracts/` derive structural validation;
 scene checks enforce source-exact values, references, entity provenance and lifecycle. Input loading retains unsafe-SVG rejection.
-Prompt v18 keeps the v17 scene contract semantics and consolidates the prompt into four layers (framing, universal rules, coding profile, output contract) with each behavior rule stated once; scene v2 carries provenance on entities only, and legacy v1 scenes are accepted with other provenance fields ignored.
+Prompt v19 keeps the v17 scene contract semantics and orders layers as preamble (role, priority order, untrusted data), universal rules, subject profile, output contract and final self-check with each behavior rule stated once; scene v2 carries provenance on entities only, legacy v1 scenes are accepted with other provenance fields ignored, and missing constant scene discriminator fields receive an info warning fill before validation.
 Saved legacy diagrams normalize to reference placeholders with warnings through
 the shared validation gate; raw schema validation accepts only current kinds.
 

@@ -105,10 +105,11 @@ class FixtureStepEvents(unittest.TestCase):
 
         prompt_event = by_step["prompt"]
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
-        self.assertEqual(prompt_event["prompt_version"], "18")
+        self.assertEqual(prompt_event["prompt_version"], "19")
         self.assertEqual(prompt_event["chars"], len(master))
         self.assertEqual(prompt_event["layers"],
-                         ["teaching", "core_rules", "profile:coding", "contract", "scene_vocabulary:coding"])
+                         ["teaching", "core_rules", "profile:coding", "contract",
+                          "scene_vocabulary:coding", "self_check"])
         self.assertEqual(prompt_event["profile"], "coding")
         self.assertEqual(prompt_event["profile_reason"], "code fences")
         self.assertEqual(summary["profile"], "coding")
@@ -155,7 +156,7 @@ class FixtureStepEvents(unittest.TestCase):
 
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
         self.assertEqual(by_step["prompt"]["chars"], len(master))
-        self.assertEqual(by_step["prompt"]["prompt_version"], "18")
+        self.assertEqual(by_step["prompt"]["prompt_version"], "19")
         self.assertEqual(by_step["generate"]["tokens"], fixture_summary["tokens"])
 
         validate = by_step["validate"]

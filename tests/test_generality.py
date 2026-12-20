@@ -3,12 +3,18 @@ import re
 import unittest
 from pathlib import Path
 
-from pipeline import schema, stages
+from pipeline import contracts, schema, stages
 
 ROOT = Path(__file__).resolve().parents[1]
 SUBJECT_TERMS = (
     "mkdir", "cp", "gcc", "arm-none-eabi-gcc", "ld", "objcopy", "objdump",
     "readelf", "nm", "gdb", "openocd", "linker", "firmware", "STM32", "GPIO",
+    "register", "hex",
+)
+SUBJECT_PHRASES = (
+    "boot sequence", "compile/link chain", "compile/link", "register setup",
+    "copy/clear loop", "register values", "illustrative terminal output",
+    "terminal output",
 )
 
 
@@ -21,20 +27,33 @@ def universal_rules():
     return match.group(1).strip()
 
 
+def subject_agnostic_layers():
+    cfg = stages.effective_config({})
+    general_scene = contracts.scene_prompt(cfg["scene"], stages.load_scene_profile("general"))
+    return {
+        "teaching_preamble": stages.TEACHING_PREAMBLE,
+        "universal_rules": universal_rules(),
+        "output_contract": schema.SCHEMA_TEXT,
+        "general_scene_vocabulary": general_scene,
+        "general_profile": stages.load_profile("general"),
+    }
+
+
 class SubjectAgnosticPrompt(unittest.TestCase):
     def test_subject_agnostic_layers_contain_no_subject_specific_terms(self):
-        layers = {
-            "teaching_preamble": stages.TEACHING_PREAMBLE,
-            "universal_rules": universal_rules(),
-            "output_contract": schema.SCHEMA_TEXT,
-        }
-        for layer, text in layers.items():
+        for layer, text in subject_agnostic_layers().items():
             for term in SUBJECT_TERMS:
                 with self.subTest(layer=layer, term=term):
                     self.assertIsNone(
                         re.search(r"(?i)(?<![A-Za-z0-9_-])" + re.escape(term) +
                                   r"(?![A-Za-z0-9_-])", text),
                         f"{term!r} appears in subject-agnostic layer {layer}",)
+
+    def test_subject_agnostic_layers_have_no_coding_examples(self):
+        for layer, text in subject_agnostic_layers().items():
+            for phrase in SUBJECT_PHRASES:
+                with self.subTest(layer=layer, phrase=phrase):
+                    self.assertNotIn(phrase, text.lower())
 
     def test_subject_agnostic_layers_have_no_language_specific_lead_in(self):
         layers = {
@@ -52,11 +71,20 @@ class SubjectAgnosticPrompt(unittest.TestCase):
         coding = stages.load_profile("coding")
         self.assertIn("mkdir", coding)
         self.assertIn("objcopy", coding)
+        self.assertIn("boot sequence", coding)
+        self.assertIn("compile/link chain", coding)
+        self.assertIn("register setup", coding)
+        self.assertIn("copy/clear loop", coding)
+        self.assertIn("hex values, registers", coding)
+        for phrase in SUBJECT_PHRASES:
+            self.assertNotIn(phrase, universal_rules())
+            self.assertNotIn(phrase, stages.TEACHING_PREAMBLE)
+            self.assertNotIn(phrase, schema.SCHEMA_TEXT)
         self.assertNotIn("mkdir", universal_rules())
         self.assertNotIn("mkdir", stages.TEACHING_PREAMBLE)
         self.assertNotIn("mkdir", schema.SCHEMA_TEXT)
 
-    def test_general_profile_is_minimal_core_only_and_no_commands(self):
+    def test_general_profile_is_minimal_core_only_with_no_commands(self):
         profile_file = (ROOT / "profiles" / "general.md").read_text(encoding="utf-8")
         scene = stages.load_scene_profile("general")
         rules = stages.load_profile_rules("general")
@@ -75,5 +103,9 @@ class SubjectAgnosticPrompt(unittest.TestCase):
         general_master = stages.master_prompt(
             universal_rules(), stages.load_profile("general"), cfg, scene)
         self.assertIn("=== SUBJECT PROFILE: GENERAL ===", general_master)
+        self.assertIn("Use only the core kinds; this profile adds none.", general_master)
+        self.assertNotIn("profile_entity.kind", general_master)
         self.assertNotIn("file:item", general_master)
+        self.assertNotIn("boot sequence", general_master)
+        self.assertNotIn("register setup", general_master)
         self.assertLess(len(general_master), len(coding_master) - 1000)

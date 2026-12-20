@@ -221,6 +221,11 @@ class CaptionAndContractRegressions(unittest.TestCase):
         self.assertTrue(all("provenance" not in relation for relation in example["relations"]))
         self.assertTrue(all("provenance" not in step for step in example["steps"]))
         self.assertEqual(contracts.scene_errors(example), [])
+        self.assertEqual(len(example["steps"]), 2)
+        self.assertEqual([a["action"] for a in example["steps"][0]["actions"]],
+                         ["introduce", "introduce"])
+        self.assertEqual(example["steps"][1]["actions"],
+                         [{"action": "introduce", "target": "r"}])
         self.assertLessEqual({e["kind"] for e in example["entities"]}, contracts.CORE_ENTITY_KINDS)
         self.assertLessEqual({r["kind"] for r in example["relations"]}, contracts.CORE_RELATION_KINDS)
-        self.assertEqual(stages.PROMPT_VERSION, "18")
+        self.assertEqual(stages.PROMPT_VERSION, "19")

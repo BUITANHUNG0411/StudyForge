@@ -167,7 +167,7 @@ class SecondProfileEndToEnd(unittest.TestCase):
         prompt_event = {event["step"]: event for event in summary["events"]}["prompt"]
         self.assertEqual(prompt_event["layers"],
                          ["teaching", "core_rules", "profile:science",
-                          "contract", "scene_vocabulary:science"])
+                          "contract", "scene_vocabulary:science", "self_check"])
         self.assertEqual(prompt_event["profile"], "science")
         self.assertEqual(prompt_event["profile_reason"], "selected profile science")
         self.assertEqual(summary["profile"], "science")

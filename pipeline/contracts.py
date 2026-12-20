@@ -234,7 +234,7 @@ Field meanings:
 - code: "lang" language label, "source_file" lesson filename, "text" verbatim source text.
 - terminal: "shell" label, "input" command, "output" result string; output_state is only for empty output.
 - table: "header" list of strings; "rows" list of lists of literal strings (never use pipes or .map() to split rows). Example:
-  {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
+  {"id":"t1","type":"table","provenance":"source","header":["Name","Meaning"],"rows":[["alpha","first item"],["beta","second item"]]}
 - diagram: "kind" is "embedded" (requires existing lesson-relative "asset_path") or "reference" (caption only, no asset_path)."""
 
 
@@ -244,8 +244,9 @@ SCENE_EXAMPLE = (
     '{"id":"a","kind":"container","label":"main","provenance":"source"},'
     '{"id":"b","kind":"container","label":"feature","provenance":"source"}],'
     '"relations":[{"id":"r","kind":"flows_to","from":"b","to":"a"}],'
-    '"steps":[{"caption":"Feature merges into main.","actions":['
-    '{"action":"introduce","target":"a"},{"action":"introduce","target":"b"},'
+    '"steps":[{"caption":"Feature is created.","actions":['
+    '{"action":"introduce","target":"a"},{"action":"introduce","target":"b"}]},'
+    '{"caption":"Feature merges into main.","actions":['
     '{"action":"introduce","target":"r"}]}]}'
 )
 
@@ -275,13 +276,21 @@ def scene_prompt(limits: dict, profile: dict) -> str:
     rows.extend((
         'core_entity.kind=' + '|'.join(sorted(CORE_ENTITY_KINDS)),
         'core_relation.kind=' + '|'.join(sorted(CORE_RELATION_KINDS)),
-        'profile_entity.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(entity_profile.items())),
-        'profile_relation.kind=' + '|'.join(f'{kind}:{parent}' for kind, parent in sorted(relation_profile.items())),
     ))
+    if entity_profile:
+        rows.append('profile_entity.kind=' + '|'.join(
+            f'{kind}:{parent}' for kind, parent in sorted(entity_profile.items())))
+    if relation_profile:
+        rows.append('profile_relation.kind=' + '|'.join(
+            f'{kind}:{parent}' for kind, parent in sorted(relation_profile.items())))
+    if entity_profile or relation_profile:
+        vocab_rule = ("Use only core kinds and the selected profile's kinds; "
+                      "each profile kind maps to one core parent shown after ':'.")
+    else:
+        vocab_rule = "Use only the core kinds; this profile adds none."
     return """Scenes (optional fields use ?; emit literal JSON values):
-""" + '\n'.join(rows) + """
-Use only core kinds and the selected profile's kinds; each profile kind maps to one core parent shown after ':'.
-Field meanings: IDs unique; block_ids reference illustrated blocks; steps are ordered and introduce endpoints before relations; highlight/change/remove require active targets and incident relations are removed before entities; only change accepts label/value and relations have no value. Only entities carry provenance; scenes, relations and steps have no provenance field and are treated as ai-inferred with the AI marker.
+""" + '\n'.join(rows) + "\n" + vocab_rule + """
+Field meanings: IDs unique; block_ids reference illustrated blocks; steps are ordered; introduce endpoints before relations; highlight/change/remove require active targets; remove incident relations before entities; only change accepts label/value and relations have no value. Only entities carry provenance; scenes, relations and steps have no provenance field and are treated as ai-inferred with the AI marker.
 Example (core kinds):
 """ + SCENE_EXAMPLE + """
 Limits: """ + ', '.join(f'{key}={value}' for key, value in limits.items())

@@ -30,13 +30,14 @@ class ReplayCToElf(unittest.TestCase):
         self.assertEqual(err, f"parse error: {ctx.exception}")
 
     def test_prompt_contract_requires_literal_json_and_example(self):
-        self.assertEqual(stages.PROMPT_VERSION, "18")
+        self.assertEqual(stages.PROMPT_VERSION, "19")
         text = schema.SCHEMA_TEXT
         for phrase in ("strict, literal JSON", ".map()", "JavaScript expressions",
                        "trailing comma", "functions", "comments", "literal strings"):
             self.assertIn(phrase, text)
-        example = '{"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}'
+        example = '{"id":"t1","type":"table","provenance":"source","header":["Name","Meaning"],"rows":[["alpha","first item"],["beta","second item"]]}'
         self.assertIn(example, text)
+        self.assertNotIn("Thanh ghi", text)
         self.assertEqual(schema.parse_blocks("<<<BLOCKS\n" + '{"blocks":[' + example + ']}\nBLOCKS>>>')[0]["id"], "t1")
 
     def test_recovered_artifact_passes_validators_and_writes_blocks(self):
