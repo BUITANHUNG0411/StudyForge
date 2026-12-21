@@ -441,7 +441,8 @@ class RunManager:
                 source_path = Path(meta["source_path"])
                 adapter, model = public["adapter"], public["model"]
                 mode = public["mode"]
-                parallel_parts = None
+                raw_parallel = meta.get("parallel_parts")
+                parallel_parts = raw_parallel if raw_parallel in (1, 2) else None
         if target is None:
             raise RunRetryUnavailable(run_id)
         resolved = self._safe_run_dir(target)
@@ -477,8 +478,12 @@ class RunManager:
                 raise RunModeUnavailable(run_id) from None
             if not isinstance(meta, dict) or not isinstance(meta.get("source_path"), str):
                 raise RunModeUnavailable(run_id)
+            # Runs persisted before parallel_parts was recorded fall back to the
+            # config default; only an explicit recorded 1|2 choice is reused.
+            raw_parallel = meta.get("parallel_parts")
             return {"source_path": Path(meta["source_path"]), "adapter": public["adapter"],
-                    "model": public["model"], "parallel_parts": None}
+                    "model": public["model"],
+                    "parallel_parts": raw_parallel if raw_parallel in (1, 2) else None}
 
     def cancel(self, run_id):
         with self._condition:

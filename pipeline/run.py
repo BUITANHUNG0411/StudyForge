@@ -422,6 +422,8 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
                     lesson, = inputs.load(md, cfg["input"], exclude=output_root)
                 meta = {"mode": "folder" if batch else "file", "lessons": batch or [md.name],
                         "lesson": name or md.name, "run_mode": mode}
+                if max_parallel is not None:
+                    meta["parallel_parts"] = max_parallel
                 meta.update(_source_meta_fields(
                     lesson.path, lesson, folder_input=bool(batch),
                     source_root=source_root if batch else None,

@@ -1035,6 +1035,63 @@ class ApiTest(unittest.TestCase):
             "schema_version": 1, "mode": "summary"})
         self.assertEqual(status, 404)
 
+    def test_persisted_run_reuses_recorded_parallel_parts_for_other_mode(self):
+        # The parallel choice is part of the run record (AGENTS.md): after an app
+        # restart, generate-other must reuse the recorded 1|2, not the config default.
+        self.fake.response = make_response(simple_raw)
+        seen = {}
+        real_main = pipeline_run.main
+
+        def capture(*args, **kwargs):
+            seen.update(kwargs)
+            return real_main(*args, **kwargs)
+
+        with mock.patch("api.runs.pipeline_run.main", side_effect=capture):
+            status, body, _ = self.request("POST", "/runs", body={
+                "schema_version": 1, "path": str(self.lesson),
+                "adapter": "fake", "model": "model-x", "mode": "full", "parallel_parts": 1})
+            self.assertEqual(status, 202)
+            run_id = body["run"]["run_id"]
+            self.assertEqual(self.wait_run(run_id)["status"], "succeeded")
+            self.assertEqual(seen["max_parallel"], 1)
+            run_dir = next(self.outputs.rglob("blocks.json")).parent
+            meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["parallel_parts"], 1)
+
+        restart = ApiServer(token="test-token", input_roots=[self.inputs],
+                            development=True, output_root=self.outputs)
+        httpd = restart.make_server(port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        port = httpd.server_address[1]
+
+        def call(method, path, payload=None):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            headers = {"Authorization": "Bearer test-token"}
+            if payload is not None:
+                headers["Content-Type"] = "application/json"
+            conn.request(method, path, json.dumps(payload).encode() if payload else None, headers)
+            response = conn.getresponse()
+            data = response.read()
+            status_code = response.status
+            conn.close()
+            return status_code, json.loads(data.decode("utf-8")) if data else None
+
+        try:
+            status, listed = call("GET", "/runs")
+            self.assertEqual(status, 200)
+            persisted_id = listed["runs"][0]["run_id"]
+            with mock.patch("api.runs.pipeline_run.main", side_effect=capture):
+                self.fake.response = make_response(simple_raw)
+                status, body = call("POST", f"/runs/{persisted_id}/generate-other",
+                                    {"schema_version": 1, "mode": "summary"})
+                self.assertEqual(status, 202)
+                self.assertEqual(seen["mode"], "summary")
+                self.assertEqual(seen["max_parallel"], 1)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
     def test_summary_failed_retry_preserves_summary_mode(self):
         summary_raw = (
             '<<<BLOCKS\n{"schema_version":2,"blocks":['
