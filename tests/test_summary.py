@@ -291,6 +291,35 @@ class SummaryValidator(unittest.TestCase):
              "title": "Use clang", "text": "Run `clang` on this source."},
         ], sources, profile_rules=rules), [])
 
+    def test_summary_keeps_leading_dot_tokens_and_does_not_slice_diacritics(self):
+        # Regression from live BAI_02_C_TO_ELF: `.isr_vector` copied verbatim from the source was
+        # rejected because the leading dot was stripped before searching, and Vietnamese slash
+        # phrases were sliced at diacritics into fake tokens (m/bi, u/c, /ph, vector/m).
+        rules = stages.load_profile_rules("embedded")
+        sources = {
+            "lesson.md": (
+                "Bảng section:\n\n| `.isr_vector` | Giữ bảng vector |\n\n"
+                "```ld\n    .isr_vector :\n        KEEP(*(.isr_vector))\n```\n"
+            ),
+            "stm32.ld": "SECTIONS { .isr_vector { KEEP(*(.isr_vector)) } }\n",
+        }
+        self.assertEqual(schema.summary_technical_tokens(".isr_vector"), {".isr_vector"})
+        self.assertEqual(schema.summary_technical_tokens("vào/ra hàm/biến Ký hiệu/cột"), set())
+        self.assertIn("FLASH/RAM", schema.summary_technical_tokens("map FLASH/RAM"))
+        self.assertEqual(schema.summary_token_errors([
+            {"id": "mem", "type": "table", "provenance": "ai-generated",
+             "header": ["Section"], "rows": [[".isr_vector"]]},
+            {"id": "nat", "type": "theory", "provenance": "ai-generated",
+             "text": "Nạp vector vào/ra và đọc giá trị/offset của hàm/biến, mã/phần đầu tiên."},
+        ], sources, profile_rules=rules), [])
+        # Invented tokens are still rejected under the same rules, including the live OPT case.
+        joined = "\n".join(schema.summary_token_errors([
+            {"id": "t", "type": "theory", "provenance": "ai-generated",
+             "text": "Kiểm tra lại OPT và đọc .made_up trước khi chạy."},
+        ], sources, profile_rules=rules))
+        self.assertIn("OPT", joined)
+        self.assertIn(".made_up", joined)
+
     def test_summary_does_not_require_or_restore_source_headings_or_trim_near_copy(self):
         document = golden_document()
         # A near-copy of a source sentence is allowed in summary wording, and the

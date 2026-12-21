@@ -853,14 +853,19 @@ def summary_technical_tokens(text, command_words=()):
     for line in prose.splitlines():
         lines.append(re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line))
     prose = "\n".join(lines)
-    for raw in re.findall(r"[A-Za-z0-9_./$#:+,\-]+", prose):
-        token = raw.strip(".,:;()[]{}\"'“”‘’")
+    for raw in re.findall(r"[\w./$#:+,\-]+", prose, re.UNICODE):
+        # Leading source-boundary chars stay (the dot in `.isr_vector`): stripping them made
+        # verbatim source tokens unfindable because sources always carry the prefix.
+        token = raw.lstrip("()[]{}\"'“”‘’").rstrip(".,:;()[]{}\"'“”‘’")
         if not token or token in {"-", "+"}:
             continue
         if token.casefold() in commands:
             tokens.add(token)
             continue
-        if (any(ch.isdigit() for ch in token) or any(ch in "._/$#:" for ch in token)
+        # Unicode word runs keep diacritics inside one token, so a natural slash phrase such as
+        # "vào/ra" is not technical; only all-ASCII slash compounds are treated as paths.
+        if (any(ch.isdigit() for ch in token) or any(ch in "._$#:" for ch in token)
+                or ("/" in token and token.isascii())
                 or re.match(r"^-[A-Za-z]", token)
                 or (re.search(r"[a-z][A-Z]|[A-Z][A-Z]", token)
                     and token.upper() not in _PROSE_ACRONYMS)):
