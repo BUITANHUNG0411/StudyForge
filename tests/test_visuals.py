@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from backends import opencode
-from pipeline import contracts, run, stages
+from pipeline import contracts, run, schema, scenes, stages
 from tests.hermetic import fixture_models_cache
 
 CODING_RULES = stages.load_profile_rules('coding')
@@ -114,4 +114,29 @@ class VisualFailures(unittest.TestCase):
         out, errors, warnings = check('ai-inferred', 'Alpha gamma.')
         self.assertEqual(errors, [])
         self.assertEqual(out['blocks'][-1]['caption'], 'Alpha gamma.')
+        self.assertFalse(any('source diagram caption' in w for w in warnings))
+
+    def test_exact_source_sentence_ignores_markup_on_both_sides(self):
+        # Regression from the source-fidelity property hunt: a caption quoting a
+        # source line VERBATIM kept its backticks on the target side while the
+        # source side was markup-stripped, so the exact match could never hold.
+        marked = 'Chạy lệnh `gcc -c main.c` để tạo object file.\n'
+        sources = {'lesson.md': marked}
+        self.assertTrue(schema.exact_source_sentence(marked, sources))
+        self.assertTrue(schema.exact_source_sentence(
+            'Chạy lệnh gcc -c main.c để tạo object file.', sources))
+        # Restating or combining prose still does not count as an exact quote.
+        self.assertFalse(schema.exact_source_sentence(
+            'Sơ đồ: chạy lệnh gcc để tạo object file.', sources))
+        out = {}
+        doc = self.document()
+        doc['blocks'] = [
+            {'id': 'b', 'type': 'theory', 'text': marked, 'provenance': 'source'},
+            {'id': 'd', 'type': 'diagram', 'kind': 'reference', 'provenance': 'source',
+             'caption': marked}]
+        doc['scenes'] = []
+        _, errors, warnings, _ = stages.validate_response(
+            response(doc), marked, '.', sources, {}, document_out=out,
+            scene_profile=stages.load_scene_profile('coding'), profile_rules=CODING_RULES)
+        self.assertEqual(errors, [])
         self.assertFalse(any('source diagram caption' in w for w in warnings))

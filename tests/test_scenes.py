@@ -179,6 +179,39 @@ class SceneValidation(unittest.TestCase):
         self.assertTrue(scenes.appears('0x04', ('0x04, then',)))
         self.assertTrue(scenes.appears('Đèn', (scenes.normalized('Đe\u0300n'),)))
 
+    def test_grouped_numbers_are_one_token_and_verbatim_quotes_pass(self):
+        # Regression from the token-family hunt: 436,000 / 1,5 sliced into 436 and
+        # 000 / 1 and 5, so a caption quoting the source number was rejected.
+        source = 'Đồng hồ chạy 436,000 chu kỳ trong 1,5 giây và ghi 2.500 kết quả.\n'
+        sources = (scenes.normalized(source),)
+        self.assertEqual(scenes.missing_technical_tokens(source, sources), [])
+        self.assertEqual(
+            scenes.caption_errors('Đồng hồ chạy 436,000 chu kỳ trong 1,5 giây.', sources), [])
+        # An invented grouped number is still rejected, and plain numbers keep
+        # their boundaries (a bare 436 must not match inside 436,000).
+        self.assertEqual(scenes.missing_technical_tokens('kết quả 999,999 mới', sources),
+                         ['999,999'])
+        self.assertFalse(scenes.appears('436', ('436,000',)))
+
+    def test_trailing_colon_and_dot_tokens_from_source_pass(self):
+        # Regression from the source-fidelity property hunt: extraction trims a
+        # trailing .,: (gdb addresses "80000ec:", ld comments "STM32F103C8:",
+        # ranges "17–23:"), which made the verbatim source token unfindable.
+        source = ('```text\n080000ec <main>:\n 80000ec: b580       push {r7, lr}\n'
+                  ' 80000ee: af00       add  r7, sp, #0\n```\n'
+                  '/* STM32F103C8: Flash 64 KiB. */\nDòng lệ tương ứng nằm quanh dòng 17–23:\n')
+        sources = (scenes.normalized(source),)
+        self.assertEqual(scenes.missing_technical_tokens(source, sources), [])
+        for value in ('80000ec', 'STM32F103C8', '23'):
+            with self.subTest(value=value):
+                self.assertTrue(scenes.appears(value, sources))
+        # The trimmed-punctuation tolerance must not punch number boundaries.
+        self.assertFalse(scenes.appears('436', ('436,000',)))
+        self.assertFalse(scenes.appears('000', ('436,000',)))
+        # An invented address-looking token is still rejected.
+        self.assertEqual(scenes.missing_technical_tokens('nhảy tới 80000ff', sources),
+                         ['80000ff'])
+
     def test_core_only_nonembedded_topics_and_profile_parent_validation(self):
         core_scene = copy.deepcopy(self.scene)
         core_scene['entities'] = [dict(e, kind='item') for e in core_scene['entities']]

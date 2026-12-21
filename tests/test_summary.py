@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from backends import opencode
 from pipeline import inputs, run, schema, stages
 from tests.hermetic import patch_fixture_models_cache
 
@@ -320,6 +321,30 @@ class SummaryValidator(unittest.TestCase):
         self.assertIn("OPT", joined)
         self.assertIn(".made_up", joined)
 
+    def test_summary_accepts_tokens_the_source_shows_with_trailing_punctuation(self):
+        # Regression from the source-fidelity property hunt: gdb addresses and ld
+        # comments appear in the source as "80000ec:" / "STM32F103C8:"; trimming
+        # the punctuation made the verbatim token unfindable by its boundaries.
+        rules = stages.load_profile_rules("embedded")
+        sources = {
+            "lesson.md": (
+                "```text\n080000ec <main>:\n 80000ec: b580       push {r7, lr}\n```\n"
+                "/* STM32F103C8: Flash 64 KiB. */\nDòng tương ứng nằm quanh dòng 17–23:\n"
+            ),
+        }
+        self.assertEqual(schema.summary_token_errors([
+            {"id": "t", "type": "theory", "provenance": "ai-generated",
+             "text": "Quan sát 80000ec của STM32F103C8 trong dòng 17–23."},
+        ], sources, profile_rules=rules), [])
+        joined = "\n".join(schema.summary_token_errors([
+            {"id": "t", "type": "theory", "provenance": "ai-generated",
+             "text": "Nhảy tới 80000ff của STM32F103Z."},
+        ], sources, profile_rules=rules))
+        self.assertIn("80000ff", joined)
+        self.assertIn("STM32F103Z", joined)
+        # Number-grouping boundaries are untouched.
+        self.assertFalse(schema._summary_appears("436", ["tạo 436,000 chu kỳ"]))
+
     def test_summary_does_not_require_or_restore_source_headings_or_trim_near_copy(self):
         document = golden_document()
         # A near-copy of a source sentence is allowed in summary wording, and the
@@ -521,6 +546,35 @@ class SummaryPipeline(unittest.TestCase):
         self.assertEqual(len(document["blocks"]), 1)
         self.assertEqual(document["blocks"][0]["type"], "note")
         self.assertEqual(document["blocks"][0]["provenance"], "ai-generated")
+
+    def test_summary_oversized_lesson_stops_at_context_budget_before_generation(self):
+        # The pre-generation budget stop had no test: an oversized lesson must
+        # fail before any provider request is made (no chaining, no retry).
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        tiny = Path(temp.name) / "models.json"
+        tiny.write_text(json.dumps(
+            {"opencode-go": {"models": {"deepseek-v4.1-flash": {"limit": {"context": 200}}}}}),
+            encoding="utf-8")
+        lesson = Path(temp.name) / "lesson.md"
+        lesson.write_text("# Bài\n\n" + " ".join(f"từ{i}" for i in range(200)) + "\n",
+                          encoding="utf-8")
+        calls = []
+
+        def answer(prompt, **kwargs):
+            calls.append(prompt)
+            return {"text": wrap(golden_document()), "session_id": "x",
+                    "context_window": 200, "model": "m"}
+
+        with patch("pipeline.stages.backend.run", side_effect=answer), \
+                patch.object(opencode, "_MODELS_CACHE", tiny), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(RuntimeError) as raised:
+                run.main(lesson, lambda *_: None, output_root=Path(temp.name),
+                         mode="summary")
+        self.assertIn("exceeds context budget", str(raised.exception))
+        self.assertIn("window 200", str(raised.exception))
+        self.assertEqual(calls, [])
 
     def test_summary_revalidation_reuses_saved_response_with_zero_requests(self):
         path, summary, events, calls = self.run_summary(STARTUP_LESSON, [wrap(golden_document())])

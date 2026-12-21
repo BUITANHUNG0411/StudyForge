@@ -6,7 +6,9 @@ from pipeline import contracts, schema, visuals
 
 # A complete token includes signs/paths/flags and decimal/hex values. Boundaries
 # prevent accepting r1 inside r10 or 0x04 inside 0x0400. No expression is evaluated.
-TOKEN = re.compile(r'[\w./$#:+-]+', re.UNICODE)
+# A comma between digits belongs to one number token (436,000 / 1,5) so a verbatim
+# source number stays findable; elsewhere a comma still splits runs.
+TOKEN = re.compile(r'(?:(?<=\d),(?=\d)|[\w./$#:+-])+', re.UNICODE)
 
 
 def _command_words(profile_rules):
@@ -31,7 +33,9 @@ def appears(value: str, sources: tuple[str, ...]) -> bool:
     if re.match(r'^[+-]?\d', value):
         left += r'(?<!\d,)'
     right = r'(?![\w/$#:+-]|\.[\w]|,\d)' if re.match(r'[\w./$#:+-]', value[-1]) else ''
-    return any(re.search(left + re.escape(value) + right, source) for source in sources)
+    # Extraction trims a trailing .,: from a token (label comments, gdb addresses
+    # like "80000ec:"), so the search must accept that punctuation back.
+    return any(re.search(left + re.escape(value) + r'[.,:]?' + right, source) for source in sources)
 
 
 def _is_technical_token(token: str, command_words=()) -> bool:

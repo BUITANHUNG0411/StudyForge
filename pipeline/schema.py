@@ -80,7 +80,9 @@ def exact_source_sentence(text, source_texts):
     Markdown markup removed; combining or restating prose does not count."""
     if not isinstance(text, str):
         return False
-    target = re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip()
+    # Compare with the same markup-stripping applied to the source side below;
+    # a verbatim quote of a source line keeps its inline markup and must match.
+    target = _plain_for_match(text)
     if not target:
         return False
     sources = source_texts.values() if isinstance(source_texts, dict) else source_texts or ()
@@ -823,7 +825,9 @@ def _summary_appears(value, sources):
     if re.match(r"^[+-]?\d", value):
         left += r"(?<!\d,)"
     right = r"(?![\w/$#:+-]|\.[\w]|,\d)" if re.match(r"[\w./$#:+-]", value[-1]) else ""
-    return any(re.search(left + re.escape(value) + right, source) for source in sources)
+    # Extraction trims a trailing .,:; from a token (gdb addresses "80000ec:",
+    # label comments "STM32F103C8:"), so the search must accept it back.
+    return any(re.search(left + re.escape(value) + r"[.,:;]?" + right, source) for source in sources)
 
 
 # Common prose acronyms are not technical tokens unless they appear inside code spans;
