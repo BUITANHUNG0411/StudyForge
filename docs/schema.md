@@ -199,8 +199,10 @@ provenance `source`; a caption that restates or combines source prose is
 `ai-inferred`; new wording requires `ai-generated`.
 A caption is command-like only when it contains a command word from the selected profile's command list; standalone punctuation such as a minus sign in a maths expression `b² - 4ac` is never a flag. Command-like captions must match in full. Technical tokens cannot match a prefix of a different register,
 filename, decimal or hex value. Plain-text checks reject markup even if it
-appears in the lesson. Source filenames are matched only as data, never opened
-or executed from scene fields. SVG-only text is not a textual source.
+appears in the lesson; source-grounded double-underscore technical identifiers
+are accepted in code context while Markdown emphasis stays rejected. Source
+filenames are matched only as data, never opened or executed from scene fields.
+SVG-only text is not a textual source.
 
 Only entity labels/values carry provenance: copied from source they can be
 `source`, otherwise `ai-inferred` or `ai-generated` with the marker. Relations,

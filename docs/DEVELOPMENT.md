@@ -339,7 +339,7 @@ these reader numbers.
 The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
 recorded-response replay, validation, agent instructions, notices, the local
-API, Summary mode (golden reference, validator, one-request pipeline/retry/placeholder/revalidation and API mode switching/retry), packaged default output/source gate and the source-fidelity property tests over every sample lesson; the full suite contains 250 tests
+API, Summary mode (golden reference, validator, one-request pipeline/retry/placeholder/revalidation and API mode switching/retry), packaged default output/source gate and the source-fidelity property tests over every sample lesson; the full suite contains 255 tests
 and is hermetic: tests that run the pipeline point OpenCode's models cache at
 `tests/fixtures/opencode_models.json` (or patch the adapter) and the doctor
 test controls executable detection, so no installed CLI or developer cache is
@@ -466,7 +466,7 @@ heading order, language fidelity, verbatim code and terminal-input integrity.
 It preserves terminal output states, filters invalid summaries, restores
 whitespace-only code drift from the source, appends missing source references
 and records advisory warnings. Contracts in `contracts/` derive structural validation;
-scene checks enforce source-exact values, references, entity provenance and lifecycle. Input loading retains unsafe-SVG rejection.
+scene checks enforce source-exact values, references, entity provenance and lifecycle; plain-text checks accept source-grounded double-underscore technical identifiers (with inner separators/digits or literal fenced/inline/indented/non-Markdown code context) while rejecting Markdown/HTML markup including emphasis present in raw lesson prose. Input loading retains unsafe-SVG rejection.
 Prompt v20 keeps the v18 four-layer consolidation and v17 scene contract semantics (scene v2 carries provenance on entities only; legacy v1 scenes are accepted with other provenance fields ignored) and fixes the scene vocabulary contract to list profile kinds as bare `kind` values with separate viewer-only `kind -> parent` metadata, so models write only the kind name instead of copying a `kind:parent` pair.
 Saved legacy diagrams normalize to reference placeholders with warnings through
 the shared validation gate; raw schema validation accepts only current kinds.

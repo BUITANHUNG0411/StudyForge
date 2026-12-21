@@ -72,9 +72,16 @@ on the final attempt: `blocks.json` is 1 `ai-generated` note block (50 words =
 empty, no embedded images, no horizontal overflow.
 
 Root cause recorded in `docs/BACKLOG.md`: `pipeline/visuals.py` `MARKUP`
-treats any `__` substring as Markdown bold, so verbatim C/linker symbols with
-double underscores are rejected as markup. This task does not change the
-validator, prompt, contracts, architecture or UI.
+treated any `__` substring as Markdown bold, so verbatim C/linker symbols with
+double underscores were rejected as markup. This acceptance task did not
+change the validator, prompt, contracts, architecture or UI.
+
+**Fix follow-up (2026-12-22):** commits `348415a` and `2b43e8f` fixed the
+plain-text check to accept source-grounded double-underscore identifiers while
+keeping Markdown emphasis rejected. Offline replay of both saved raw attempts
+now yields 0 errors, 32 blocks, 2,271 words, 2 source images and 2 scenes kept
+(1 scene placeholder remains for the unchanged command-like caption policy);
+no new live provider run was made (zero-request budget).
 
 ## Evidence screenshots
 

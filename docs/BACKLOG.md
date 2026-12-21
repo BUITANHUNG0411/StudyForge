@@ -2,21 +2,12 @@
 
 ## Backend follow-ups
 
-- **BAI_02_C_TO_ELF Summary acceptance findings (2026-12-22):** the installed
-  0.4.0 live run (prompt v21, 2/2 approved requests, one validation retry)
-  ended `done_with_errors` with a 1-block placeholder even though both raw
-  responses had 32 valid summary blocks (2,271 words, 18.5% of source, 2
-  embedded source images, 0 block-level errors). All three scenes were dropped
-  in each attempt, so the Summary required-scene gate rejected the part.
-  (high) `pipeline/visuals.py` `MARKUP` treats any `__` substring as Markdown
-  bold, so verbatim C/linker symbols with double underscores (`__data_start__`,
-  `__data_end__`, `__data_load__`, `__bss_start__`, `__bss_end__`) in entity
-  labels/values and relation labels fail `label absent from source or contains
-  markup` or `relation label markup/control characters rejected`; 0-based
-  `scene[1]` and `scene[2]` were dropped solely for this. Align `plain_text`
-  with identifier-internal underscores or Markdown emphasis boundaries and add
-  a `__data_start__` scene regression test; this changes the shared gate, so it
-  needs approval and is not done in this task.
+- **BAI_02_C_TO_ELF Summary acceptance follow-ups (2026-12-22):** the high
+  `visuals.plain_text` double-underscore false positive that dropped linker
+  symbols such as `__data_start__` is fixed (commits `348415a`, `2b43e8f`);
+  both saved prompt-v21 responses now replay with 0 errors, 32 blocks, 2,271
+  words, 2 images and 2 scenes kept / 1 command-like scene placeholder. Two
+  low-severity observations remain:
   (low) the command-word trigger rejects ordinary prose step captions that
   name a tool as a noun (e.g. "Linker và `objcopy` tạo ELF rồi BIN."); and
   when a Summary part fails the required-scene gate, the per-scene
@@ -24,8 +15,12 @@
   (only the joined error string is kept in `part-01.json`/`run.log`), and the
   placeholder's first cause truncates that string at 200 chars mid-phrase
   (`label absent from`), hiding later reasons from the UI unless the saved raw
-  response is replayed offline. Evidence:
-  `docs/screenshots/live-0.4.0-c-to-elf/README.md`.
+  response is replayed offline.
+  Residual plain-text heuristic: source-grounded double-underscore tokens
+  with an inner `_` or digit are accepted outside code context, and
+  4-space-indented Markdown prose continuation can count as code context;
+  both are deliberate low-risk tradeoffs (scene fields render as plain text).
+  Evidence: `docs/screenshots/live-0.4.0-c-to-elf/README.md`.
 - **Token-family hunt leftovers (2026-12-21):** the fixed Summary/scene token
   checks now accept a lesson's own text (property tests over every sample
   lesson), including Vietnamese diacritics, leading dots (`.isr_vector`),
