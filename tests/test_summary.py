@@ -192,6 +192,9 @@ class GoldenSummary(unittest.TestCase):
         master = stages.master_prompt_summary(
             run.summary_rules(), stages.load_summary_profile("embedded"), cfg,
             stages.load_scene_profile("embedded"))
+        self.assertNotIn('"type":"table","provenance":"source"', master)
+        self.assertIn('"type":"table","provenance":"ai-generated"', master)
+        self.assertIn('"type":"table","provenance":"source"', stages.schema.SCHEMA_TEXT)
         for phrase in ("big picture in 2–4 sentences", "ordered steps", "grouped by theme",
                        "quick-reference tables", "common mistakes",
                        "self-check questions with short answers",
@@ -256,6 +259,32 @@ class SummaryValidator(unittest.TestCase):
                                "text": "Some copied text."})
         _, errors3, _, _ = self.validate(doc3)
         self.assertTrue(any("summary mode theory wording must use ai-generated" in e for e in errors3))
+
+    def test_summary_scans_visible_titles_commands_and_ignores_prose_acronyms(self):
+        rules = stages.load_profile_rules("coding")
+        lesson_md = "# Note\nUse `clang` and register `0x12` in the build.\n"
+        sources = {"lesson.md": lesson_md}
+        errors = schema.summary_token_errors([
+            {"id": "h", "type": "heading", "provenance": "ai-generated", "title": "Tóm tắt", "level": 1},
+            {"id": "t", "type": "theory", "provenance": "ai-generated",
+             "title": "Register 0xDEADBEEF", "text": "This is a TL;DR overview. OK, FAQ later."},
+            {"id": "t2", "type": "theory", "provenance": "ai-generated",
+             "text": "Then run make to finish."},
+            {"id": "tab", "type": "table", "provenance": "ai-generated",
+             "header": ["Command", "Use"], "rows": [["clang", "compiles"], ["99", "magic"]]},
+        ], sources, profile_rules=rules)
+        joined = "\n".join(errors)
+        self.assertIn("0xDEADBEEF", joined)
+        self.assertIn("make", joined)
+        self.assertIn("99", joined)
+        self.assertNotIn("TL", joined)
+        self.assertNotIn("DR", joined)
+        self.assertNotIn("FAQ", joined)
+        # A command present in the source is accepted.
+        self.assertEqual(schema.summary_token_errors([
+            {"id": "t", "type": "theory", "provenance": "ai-generated",
+             "title": "Use clang", "text": "Run `clang` on this source."},
+        ], sources, profile_rules=rules), [])
 
     def test_summary_does_not_require_or_restore_source_headings_or_trim_near_copy(self):
         document = golden_document()
@@ -342,7 +371,8 @@ class SummaryValidator(unittest.TestCase):
             {"id": "h", "type": "heading", "provenance": "ai-generated", "title": "Tóm tắt", "level": 1},
             {"id": "t", "type": "theory", "provenance": "source", "text": "Reset"}]}
         blocks, errors, _, _ = self.validate(document, mode="full")
-        self.assertTrue(any("heading provenance must be 'source'" in e for e in errors))
+        self.assertTrue(errors)
+        self.assertTrue(any("provenance" in e or "heading" in e for e in errors))
 
 
 class SummaryPipeline(unittest.TestCase):
@@ -403,6 +433,35 @@ class SummaryPipeline(unittest.TestCase):
         self.assertEqual(document["blocks"][0]["type"], "heading")
         self.assertEqual(document["scenes"][0]["id"], "s1")
         self.assertTrue((path.parent / "master_prompt.txt").is_file())
+
+    def test_summary_placeholder_cause_with_invented_token_still_completes_with_errors(self):
+        bad = wrap({"schema_version": 2, "blocks": [
+            {"id": "t", "type": "theory", "provenance": "ai-generated",
+             "text": "Thêm `R99` vào đây."}]})
+        path, summary, events, calls = self.run_summary(STARTUP_LESSON, [bad])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(summary["status"], "done_with_errors")
+        self.assertEqual(summary["mode"], "summary")
+        self.assertEqual(len(summary["failed_parts"]), 1)
+        self.assertIn("R99", summary["failed_parts"][0]["cause"])
+        document = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(document["blocks"][0]["type"], "note")
+
+    def test_summary_failed_placeholder_on_english_general_lesson_completes_with_errors(self):
+        with tempfile.TemporaryDirectory() as raw:
+            lesson = Path(raw) / "notes.md"
+            lesson.write_text("# Lesson\nSource text.\n", encoding="utf-8")
+            reply = {"text": "<<<BLOCKS\n{not json}\nBLOCKS>>>", "session_id": "s",
+                     "context_window": 100000}
+            events = []
+            with patch("pipeline.stages.backend.run", return_value=reply), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                path = run.main(lesson, events.append, output_root=Path(raw) / "out", mode="summary")
+            summary = json.loads((path.parent / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["status"], "done_with_errors")
+            document = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(document["blocks"][0]["type"], "note")
+            self.assertIn("Section not generated", document["blocks"][0]["text"])
 
     def test_summary_retries_once_with_scene_errors_then_succeeds(self):
         missing_scene = wrap(golden_document(with_scene=False))

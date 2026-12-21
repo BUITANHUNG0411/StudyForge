@@ -239,7 +239,8 @@ def block_prompt(mode: str = "full") -> str:
         if mode == "summary" else
         '- title: exact source heading title for the first block of a section, or a short non-source title for a supplementary block; level: source Markdown heading depth (#=1, ##=2, ...).'
     )
-    return """Return ONE strict, literal JSON object between the delimiters <<<BLOCKS and BLOCKS>>> and nothing else outside them:
+    table_example_provenance = "ai-generated" if mode == "summary" else "source"
+    prompt = """Return ONE strict, literal JSON object between the delimiters <<<BLOCKS and BLOCKS>>> and nothing else outside them:
 <<<BLOCKS
 {"schema_version": 2, "blocks": [ ... ], "scenes": [ ... ]}
 BLOCKS>>>
@@ -254,8 +255,9 @@ Field meanings:
 - code: "lang" language label, "source_file" lesson filename, "text" verbatim source text.
 - terminal: "shell" label, "input" command, "output" result string; output_state is only for empty output.
 - table: "header" list of strings; "rows" list of lists of literal strings (never use pipes or .map() to split rows). Example:
-  {"id":"t1","type":"table","provenance":"source","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
+  {"id":"t1","type":"table","provenance":"{{TABLE_PROV}}","header":["Cách viết","Cách hiểu"],"rows":[["r2, r3","Thanh ghi"],["[r3]","Bộ nhớ"]]}
 - diagram: "kind" is "embedded" (requires existing lesson-relative "asset_path") or "reference" (caption only, no asset_path)."""
+    return prompt.replace("{{TABLE_PROV}}", table_example_provenance)
 
 
 SCENE_EXAMPLE = (

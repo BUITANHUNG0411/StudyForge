@@ -333,7 +333,7 @@ these reader numbers.
 The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
 recorded-response replay, validation, agent instructions, notices, the local
-API, Summary mode (golden reference, validator, one-request pipeline/retry/revalidation and API mode switching) and packaged default output/source gate; the full suite contains 236 tests
+API, Summary mode (golden reference, validator, one-request pipeline/retry/placeholder/revalidation and API mode switching/retry) and packaged default output/source gate; the full suite contains 240 tests
 and is hermetic: tests that run the pipeline point OpenCode's models cache at
 `tests/fixtures/opencode_models.json` (or patch the adapter) and the doctor
 test controls executable detection, so no installed CLI or developer cache is
@@ -349,14 +349,15 @@ state/keyboard stepping, one-marker/no-internal-ID rendering, inline-code line
 breaking, reader virtualization estimates, signed-in-provider model filtering,
 the “Show all models” toggle and warning state, live progress reduction and
 remembered selection/language/mode/parallel storage, AI summary-heading markers,
-part progress/completed-with-errors/retry-from-reader), 21 Playwright Chromium e2e tests
+part progress/completed-with-errors/retry-from-reader), 22 Playwright Chromium e2e tests
 against the Vite dev server and fake recorded-response API (run screen live
-progress and signed-in model picker, Summary default/mode/parallel persistence,
-language setting persistence, reader/scene viewer over the recorded vi-gpio,
-04-maths-formulas and 06-long-lab lessons, summary reader mode/generate-other,
-history mode badges, synthetic long-lesson virtualization and off-screen
-scene/image unloading/reload, run history/open/guarded delete without
-internal run IDs, remembered selection and re-run), three cargo unit tests and
+progress and signed-in model picker, Summary default/mode/parallel persistence
+and completed-run mode badge, language setting persistence, reader/scene viewer
+over the recorded vi-gpio, 04-maths-formulas and 06-long-lab lessons, summary
+reader mode/generate-other, history mode badges, synthetic long-lesson
+virtualization, off-screen scene/image unloading/reload and in-flight fetch
+abort without blob-URL leaks, run history/open/guarded delete without internal
+run IDs, remembered selection and re-run), three cargo unit tests and
 one Tauri smoke test
 (`npm run test:tauri`) that launches
 the debug app through `tauri-driver`/`WebKitWebDriver`, runs a
@@ -374,7 +375,7 @@ native picker as recorded above.
 `.github/workflows/ci.yml` (read-only token, no secrets, no publishing or
 releases, no live provider requests) runs three jobs: Python tests on 3.11 and
 the latest stable Python (`3.x`); UI generated-types freshness, typecheck,
-production build, 58 Vitest tests and 21 Playwright Chromium tests; and a Linux
+production build, 58 Vitest tests and 22 Playwright Chromium tests; and a Linux
 installer build (Ubuntu 22.04, Rust, Python 3.12, PyInstaller, WebKitGTK dev
 packages, rpm/patchelf/FUSE) that smoke-tests the frozen sidecar and uploads the
 `.rpm` and `.AppImage` as workflow artifacts. **WebKitGTK and Tauri smoke tests

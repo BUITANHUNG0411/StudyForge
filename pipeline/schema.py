@@ -826,12 +826,20 @@ def _summary_appears(value, sources):
     return any(re.search(left + re.escape(value) + right, source) for source in sources)
 
 
-def summary_technical_tokens(text):
-    """Technical tokens in summary prose: code spans, numbers, hex, paths, symbols, identifiers."""
+# Common prose acronyms are not technical tokens unless they appear inside code spans.
+_PROSE_ACRONYMS = {
+    "OK", "OKAY", "FAQ", "FAQS", "TL", "DR", "ASAP", "DIY", "FYI", "IMO", "IMHO",
+    "LOL", "AFAIK", "BTW", "VS", "ETC", "EG", "IE", "PDF",
+}
+
+
+def summary_technical_tokens(text, command_words=()):
+    """Technical tokens in summary prose: code spans, numbers, hex, paths, symbols, identifiers, commands."""
     text = unicodedata.normalize("NFC", str(text))
+    commands = {word.casefold() for word in command_words if isinstance(word, str) and word}
     tokens = set()
     for span in re.findall(r"`([^`\n]+)`", text):
-        for raw in re.findall(r"[\w./$#:+-]+", span, re.UNICODE):
+        for raw in re.findall(r"[\w./$#:+,\-]+", span, re.UNICODE):
             token = raw.rstrip(".,:;")
             if any(ch.isascii() and ch.isalnum() for ch in token):
                 tokens.add(token)
@@ -844,42 +852,58 @@ def summary_technical_tokens(text):
     for line in prose.splitlines():
         lines.append(re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line))
     prose = "\n".join(lines)
-    for raw in re.findall(r"[A-Za-z0-9_./$#:+\-]+", prose):
+    for raw in re.findall(r"[A-Za-z0-9_./$#:+,\-]+", prose):
         token = raw.strip(".,:;()[]{}\"'“”‘’")
         if not token or token in {"-", "+"}:
             continue
+        if token.casefold() in commands:
+            tokens.add(token)
+            continue
         if (any(ch.isdigit() for ch in token) or any(ch in "._/$#:" for ch in token)
                 or re.match(r"^-[A-Za-z]", token)
-                or re.search(r"[a-z][A-Z]|[A-Z][A-Z]", token)):
+                or (re.search(r"[a-z][A-Z]|[A-Z][A-Z]", token)
+                    and token.upper() not in _PROSE_ACRONYMS)):
             tokens.add(token)
     return tokens
 
 
-def summary_token_errors(blocks, source_texts):
+def _command_words(profile_rules):
+    words = set()
+    if isinstance(profile_rules, dict):
+        for key in ("command_words", "scene_command_words"):
+            values = profile_rules.get(key, [])
+            if isinstance(values, list):
+                words.update(value for value in values if isinstance(value, str) and value)
+    return words
+
+
+def summary_token_errors(blocks, source_texts, *, skip_ids=(), profile_rules=None):
     sources = [unicodedata.normalize("NFC", str(value)) for value in (source_texts or {}).values()
                if isinstance(value, str)]
+    skip = set(skip_ids or ())
+    commands = _command_words(profile_rules)
     errors = []
     for index, block in enumerate(blocks or []):
         if not isinstance(block, dict) or block.get("type") not in ("heading", "theory", "note", "table"):
             continue
+        if block.get("id") in skip:
+            continue
         texts = []
-        if block.get("type") == "heading":
-            if isinstance(block.get("title"), str):
-                texts.append(block["title"])
-        elif block.get("type") in ("theory", "note"):
+        if isinstance(block.get("title"), str):
+            texts.append(block["title"])
+        if block.get("type") in ("theory", "note"):
             if isinstance(block.get("text"), str):
                 texts.append(block["text"])
         elif block.get("type") == "table":
-            for key in ("header",):
-                if isinstance(block.get(key), list):
-                    texts.extend(cell for cell in block[key] if isinstance(cell, str))
+            if isinstance(block.get("header"), list):
+                texts.extend(cell for cell in block["header"] if isinstance(cell, str))
             if isinstance(block.get("rows"), list):
                 for row in block["rows"]:
                     if isinstance(row, list):
                         texts.extend(cell for cell in row if isinstance(cell, str))
         missing = []
         for text in texts:
-            for token in sorted(summary_technical_tokens(text)):
+            for token in sorted(summary_technical_tokens(text, commands)):
                 if token not in missing and not _summary_appears(token, sources):
                     missing.append(token)
         if missing:
@@ -914,7 +938,7 @@ def validate(blocks, lesson_dir, source_texts, warnings=None, *, profile_rules=N
         t = b.get("type")
         if not isinstance(t, str) or t not in TYPES: errs.append(f"{w}: invalid type {t!r}"); continue
         if not isinstance(b.get("provenance"), str) or b.get("provenance") not in PROVENANCE: errs.append(f"{w}: invalid provenance {b.get('provenance')!r}")
-        structural = contracts.block_errors(b)
+        structural = contracts.block_errors(b, 2 if mode == "summary" else 1)
         if structural:
             errs.extend(f"{w}: {error}" for error in structural)
             continue

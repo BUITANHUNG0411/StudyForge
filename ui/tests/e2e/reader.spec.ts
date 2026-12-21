@@ -354,6 +354,70 @@ test("unloads off-screen scenes and diagram blobs and reloads them on return", a
   }
 });
 
+test("aborts an in-flight diagram fetch when scrolled off-screen without leaking blob URLs", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await page.addInitScript(() => {
+      let created = 0;
+      let revoked = 0;
+      const create = URL.createObjectURL.bind(URL);
+      const revoke = URL.revokeObjectURL.bind(URL);
+      URL.createObjectURL = (blob: Blob | MediaSource) => {
+        created += 1;
+        return create(blob);
+      };
+      URL.revokeObjectURL = (url: string) => {
+        revoked += 1;
+        return revoke(url);
+      };
+      (window as unknown as { __assetTracker: () => { created: number; revoked: number } })
+        .__assetTracker = () => ({ created, revoked });
+    });
+    let delayed = false;
+    await page.route("**/runs/*/assets/assets/led-circuit.svg", async (route) => {
+      if (!delayed) {
+        delayed = true;
+        await new Promise((resolve) => setTimeout(resolve, 900));
+      }
+      try {
+        await route.continue();
+      } catch {
+        // The reader aborted the in-flight fetch after scrolling away.
+      }
+    });
+    await configurePage(page, api);
+    const lessonPath = "/tmp/unload.md";
+    await page.getByTestId("lesson-path-input").fill(lessonPath);
+    await page.getByTestId("use-path").click();
+    await expect(page.getByTestId("selected-lesson")).toContainText("unload.md");
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId("open-lesson").click();
+    await expect(page.getByTestId("reader-content")).toBeVisible();
+    const content = page.getByTestId("reader-content");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(content.getByTestId("scene-viewer")).toHaveCount(0);
+    await expect(content.getByTestId("diagram-loading")).toHaveCount(1);
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() =>
+      (window as unknown as { __assetTracker: () => { created: number; revoked: number } }).__assetTracker()
+    )).toEqual({ created: 0, revoked: 0 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(content.getByTestId("embedded-diagram")).toHaveCount(1);
+    await page.waitForFunction(() => {
+      const image = document.querySelector('[data-testid="embedded-diagram"]');
+      return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
+    });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(content.getByTestId("embedded-diagram")).toHaveCount(0);
+    expect(await page.evaluate(() =>
+      (window as unknown as { __assetTracker: () => { created: number; revoked: number } }).__assetTracker()
+    )).toEqual({ created: 1, revoked: 1 });
+  } finally {
+    await api.close();
+  }
+});
+
 test("opens a past successful run from GET /runs", async ({ page }) => {
   const api = await startFakeApi();
   try {

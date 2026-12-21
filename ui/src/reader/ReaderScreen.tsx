@@ -123,22 +123,25 @@ export function ReaderScreen({
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const [assetErrors, setAssetErrors] = useState<Record<string, boolean>>({});
   const [linkError, setLinkError] = useState<string | null>(null);
-  const assetControllers = useRef<Set<AbortController>>(new Set());
+  const assetControllers = useRef<Map<string, AbortController>>(new Map());
   const assetObjectUrls = useRef<string[]>([]);
+  const assetUrlsRef = useRef<Record<string, string>>({});
   const requestedAssets = useRef<Set<string>>(new Set());
   const assetsActive = useRef(true);
 
   useEffect(() => {
     assetsActive.current = true;
+    assetUrlsRef.current = {};
     setAssetUrls({});
     setAssetErrors({});
     return () => {
       assetsActive.current = false;
       requestedAssets.current.clear();
-      for (const controller of assetControllers.current) controller.abort();
+      for (const controller of assetControllers.current.values()) controller.abort();
       assetControllers.current.clear();
       for (const url of assetObjectUrls.current) URL.revokeObjectURL(url);
       assetObjectUrls.current = [];
+      assetUrlsRef.current = {};
       setAssetUrls({});
       setAssetErrors({});
     };
@@ -149,18 +152,22 @@ export function ReaderScreen({
       if (!assetsActive.current || requestedAssets.current.has(assetPath)) return;
       requestedAssets.current.add(assetPath);
       const controller = new AbortController();
-      assetControllers.current.add(controller);
+      assetControllers.current.set(assetPath, controller);
       fetchAsset(data.runId, assetPath, controller.signal)
         .then((blob) => {
-          assetControllers.current.delete(controller);
-          if (!assetsActive.current) return;
+          if (assetControllers.current.get(assetPath) !== controller) return;
+          assetControllers.current.delete(assetPath);
+          if (!assetsActive.current || !requestedAssets.current.has(assetPath)) return;
           const url = URL.createObjectURL(blob);
           assetObjectUrls.current.push(url);
-          setAssetUrls((previous) => ({ ...previous, [assetPath]: url }));
+          assetUrlsRef.current = { ...assetUrlsRef.current, [assetPath]: url };
+          setAssetUrls(assetUrlsRef.current);
         })
         .catch(() => {
-          assetControllers.current.delete(controller);
-          if (!assetsActive.current || controller.signal.aborted) return;
+          if (assetControllers.current.get(assetPath) !== controller) return;
+          assetControllers.current.delete(assetPath);
+          if (!assetsActive.current || controller.signal.aborted
+              || !requestedAssets.current.has(assetPath)) return;
           setAssetErrors((previous) => ({ ...previous, [assetPath]: true }));
         });
     },
@@ -169,13 +176,19 @@ export function ReaderScreen({
 
   const releaseAsset = useCallback((assetPath: string) => {
     requestedAssets.current.delete(assetPath);
-    setAssetUrls((previous) => {
-      if (!(assetPath in previous)) return previous;
-      URL.revokeObjectURL(previous[assetPath]);
-      const next = { ...previous };
-      delete next[assetPath];
-      return next;
-    });
+    const controller = assetControllers.current.get(assetPath);
+    if (controller) {
+      assetControllers.current.delete(assetPath);
+      controller.abort();
+    }
+    const url = assetUrlsRef.current[assetPath];
+    if (!url) return;
+    URL.revokeObjectURL(url);
+    assetObjectUrls.current = assetObjectUrls.current.filter((item) => item !== url);
+    const next = { ...assetUrlsRef.current };
+    delete next[assetPath];
+    assetUrlsRef.current = next;
+    setAssetUrls(next);
   }, []);
 
   const scrollToHeading = useCallback((headingId: string) => {

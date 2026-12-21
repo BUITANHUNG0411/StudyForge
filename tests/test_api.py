@@ -1035,6 +1035,31 @@ class ApiTest(unittest.TestCase):
             "schema_version": 1, "mode": "summary"})
         self.assertEqual(status, 404)
 
+    def test_summary_failed_retry_preserves_summary_mode(self):
+        summary_raw = (
+            '<<<BLOCKS\n{"schema_version":2,"blocks":['
+            '{"id":"h","type":"heading","provenance":"ai-generated","title":"Tóm tắt","level":1},'
+            '{"id":"t","type":"theory","provenance":"ai-generated","text":"Source text."}]}\nBLOCKS>>>'
+        )
+        self.fake.response = make_response("<<<BLOCKS\n{not json}\nBLOCKS>>>")
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x"})
+        self.assertEqual(status, 202)
+        original_id = body["run"]["run_id"]
+        self.assertEqual(self.wait_run(original_id)["status"], "succeeded_with_errors")
+        self.assertEqual(len(self.fake.calls), 2)
+        self.fake.response = make_response(summary_raw)
+        status, retry, _ = self.request("POST", f"/runs/{original_id}/retry-failed-parts")
+        self.assertEqual(status, 202)
+        self.assert_contract(retry, "run_response")
+        self.assertEqual(retry["run"]["mode"], "summary")
+        retry_id = retry["run"]["run_id"]
+        self.assertEqual(self.wait_run(retry_id)["status"], "succeeded")
+        self.assertEqual(len(self.fake.calls), 3)
+        status, result, _ = self.request("GET", f"/runs/{retry_id}/result")
+        self.assertEqual(result["mode"], "summary")
+
     def test_unknown_run_and_unknown_endpoint_return_error_contracts(self):
         run_id = "run-0123456789abcdef"
         for method, path, expected in (

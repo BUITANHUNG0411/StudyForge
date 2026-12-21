@@ -398,7 +398,7 @@ def effective_config(overrides: dict) -> dict:
 
 def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_out=None, scene_profile=None,
                       profile_rules=None, part_mode=False, summary_md_text=None, mode="full",
-                      require_scene=True):
+                      require_scene=True, placeholder_block_ids=()):
     """Shared deterministic post-response work: parse, sanitize, normalize and
     validate one model response. Returns (blocks, errors, warnings, facts).
     `part_mode=True` is for one split part: summary filtering uses
@@ -458,7 +458,9 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
             errors = schema.validate(blocks, lesson_dir, source_texts,
                                      warnings=language_warnings, profile_rules=profile_rules,
                                      mode="summary") \
-                + schema.summary_token_errors(blocks, source_texts)
+                + schema.summary_token_errors(blocks, source_texts,
+                                              skip_ids=placeholder_block_ids,
+                                              profile_rules=profile_rules)
             if require_scene and schema.lesson_expects_scene(md_text, scene_profile.get("profile")) \
                     and scenes_kept == 0:
                 reasons = []

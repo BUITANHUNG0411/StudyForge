@@ -219,6 +219,7 @@ export function RunScreen({
   const [modelQuery, setModelQuery] = useState("");
   const [showAllModels, setShowAllModels] = useState(false);
   const [mode, setMode] = useState<RunMode>(() => attachedRun?.mode ?? loadRunMode());
+  const [runMode, setRunMode] = useState<RunMode | null>(() => attachedRun?.mode ?? null);
   const [parallelParts, setParallelParts] = useState<ParallelParts>(() => loadParallelParts());
   const [confirmUnsigned, setConfirmUnsigned] = useState(false);
   const [progress, setProgress] = useState<RunProgress>(initialProgress);
@@ -343,6 +344,7 @@ export function RunScreen({
       .then((loaded) => {
         if (!active) return;
         setResult(loaded);
+        setRunMode(loaded.mode);
         setProgress((previous) => applyResult(previous, loaded));
       })
       .catch((error) => {
@@ -402,6 +404,7 @@ export function RunScreen({
     streamAbort.current?.abort();
     streamAbort.current = null;
     setProgress(initialProgress());
+    setRunMode(null);
     setResult(null);
     setResultLoading(false);
     setCancelling(false);
@@ -454,6 +457,7 @@ export function RunScreen({
   const followRun = async (run: ApiRun) => {
     streamAbort.current?.abort();
     let current = startProgress(run.run_id, Date.now());
+    setRunMode(run.mode);
     setResult(null);
     setResultLoading(false);
     setProgress(current);
@@ -585,7 +589,7 @@ export function RunScreen({
       <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {text.modeLabel}
       </span>
-      <Badge variant="default">{modeName(mode)}</Badge>
+      <Badge variant="default">{modeName(runMode ?? mode)}</Badge>
     </div>
   );
   const warningList = (

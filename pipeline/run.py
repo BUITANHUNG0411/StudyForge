@@ -1249,10 +1249,11 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
         plan, outcomes_by_index, md_text, anchor_headings=(mode == "full"))
     raw_merged = "<<<BLOCKS\n" + json.dumps(merged_document, ensure_ascii=False) + "\nBLOCKS>>>"
     final_document = {}
+    placeholder_ids = {item["block_id"] for item in failed_parts if isinstance(item.get("block_id"), str)}
     final_blocks, merge_errors, merge_warnings, merge_facts = stages.validate_response(
         raw_merged, md_text, lesson_dir, sources, cfg, document_out=final_document,
         scene_profile=scene_profile, profile_rules=profile_rules, mode=mode,
-        require_scene=False)
+        require_scene=False, placeholder_block_ids=placeholder_ids)
     if merge_errors:
         state["validation_errors"] = list(merge_errors)
         first = redact(str(merge_errors[0])).splitlines()[0][:200]
@@ -1518,10 +1519,12 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
                     plan, outcomes, md_text, anchor_headings=(mode == "full"))
                 raw_merged = "<<<BLOCKS\n" + json.dumps(merged_document, ensure_ascii=False) + "\nBLOCKS>>>"
                 final_document = {}
+                placeholder_ids = {item["block_id"] for item in failed_parts
+                                   if isinstance(item.get("block_id"), str)}
                 final_blocks, merge_errors, merge_warnings, merge_facts = stages.validate_response(
                     raw_merged, md_text, lesson_dir, sources, cfg, document_out=final_document,
                     scene_profile=scene_profile, profile_rules=profile_rules, mode=mode,
-                    require_scene=False)
+                    require_scene=False, placeholder_block_ids=placeholder_ids)
                 if merge_errors:
                     state["validation_errors"] = list(merge_errors)
                     first = redact(str(merge_errors[0])).splitlines()[0][:200]

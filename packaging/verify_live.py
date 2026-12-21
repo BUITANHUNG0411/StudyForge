@@ -32,12 +32,15 @@ LESSONS = [
 CONFIGURED_MODEL = "opencode-go/deepseek-v4.1-flash"
 
 
-def generation_wait_timeout(lesson_path=None):
-    """Bound the wait by the split part count, parallelism and one retry per part."""
+def generation_wait_timeout(lesson_path=None, mode="summary"):
+    """Bound the wait by the request count (Summary: 1 whole-lesson request) or
+    Full split-part count/parallelism, including the one approved retry."""
     try:
         cfg = tomllib.loads((REPO_ROOT / "config.toml").read_text(encoding="utf-8"))
         part_timeout = float(cfg["flow"]["stage2_part_timeout_s"])
         parallel = max(1, int(cfg["flow"].get("max_parallel_generate", 2)))
+        if mode == "summary":
+            return 2 * part_timeout + 300
         parts = None
         if lesson_path is not None:
             sys.path.insert(0, str(REPO_ROOT))
@@ -53,7 +56,7 @@ def generation_wait_timeout(lesson_path=None):
         waves = (parts + parallel - 1) // parallel
         return waves * 2 * part_timeout + 300
     except (OSError, KeyError, TypeError, ValueError, ImportError):
-        return 4500
+        return 2700 if mode == "summary" else 4500
 
 
 def is_cli_process(proc):
@@ -325,7 +328,7 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
         result["screenshots"].append(base.write_screenshot(driver, shots_dir, f"{slug}-picked.png"))
         started = time.monotonic()
         driver.execute("document.querySelector('[data-testid=\"start-run\"]').click(); return true;")
-        timeout = generation_wait_timeout(lesson)
+        timeout = generation_wait_timeout(lesson, mode="full" if fake else "summary")
         next_progress_shot = started + 1.5
         progress_shots = 0
         progress_snapshots = []

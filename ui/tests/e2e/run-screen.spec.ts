@@ -130,7 +130,9 @@ test("defaults to Summary, remembers mode and parallel parts, and sends them wit
       mode: "summary",
       parallel_parts: 2,
     });
+    await expect(page.getByTestId("done-card").getByTestId("mode-badge")).toContainText("Summary");
     await page.getByTestId("mode-full").click();
+    await expect(page.getByTestId("done-card").getByTestId("mode-badge")).toContainText("Summary");
     await page.getByTestId("parallel-select").selectOption("1");
     await page.reload();
     await expect(page.getByTestId("mode-full")).toHaveAttribute("aria-pressed", "true");
