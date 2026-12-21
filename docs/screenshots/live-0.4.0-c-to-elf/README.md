@@ -14,7 +14,7 @@ and a placeholder; no further live requests were made.
 | Lesson | `~/Github_Project/learning-stm32/Bai_02_C_To_ELF/BAI_02_C_TO_ELF.md`, SHA-256 `dc168dae2184107737b2163544616258f4629a6f23fdbe3e8778b846a66ed6ec` (byte-identical to `samples/eval/embedded-c-to-elf/BAI_02_C_TO_ELF.md`) |
 | Approved budget | ≤ 2 live provider requests: 1 initial + at most 1 eligible validation/timeout retry |
 | Budget enforcement | Summary mode builds one plan part; `run_part` makes at most `for attempt in range(2)` requests and retries only validation/timeout, while provider exits/errors abort immediately with 1 request; `verify_live.py` was invoked once |
-| Pre-run checks | `compileall` OK; full offline Python suite 250 tests OK; `pipeline.doctor` OK without a live probe (Python 3.15.3, OpenCode present, login OK, configured model present); no leftover app/WebDriver processes |
+| Pre-run checks | `compileall` OK; full offline Python suite 250 tests OK; `pipeline.doctor` OK without a live probe (Python 3.15.3, OpenCode present, login OK, configured model present; existing warning: global OpenCode instructions/config files found, generation may load them); no leftover app/WebDriver processes |
 
 ## Actual run
 
@@ -80,10 +80,11 @@ validator, prompt, contracts, architecture or UI.
 
 Captured from the installed AppImage by `verify_live.py` into this directory:
 
-- `c-to-elf-picked.png` — native picker selection, OpenCode 2.5.1 and
-  configured model;
+- `c-to-elf-picked.png` — native picker selection and detected
+  `opencode · 2.5.1` (the configured model is recorded in the acceptance
+  result JSON and was verified by the harness before the run);
 - `c-to-elf-generation-1.png` … `c-to-elf-generation-5.png` — live progress
-  snapshots (this attempt is visible in the part row as attempt 2);
+  snapshots (`generation-5.png` shows the part on attempt 2);
   `c-to-elf-running.png` is the same image as generation-1;
 - `c-to-elf-done.png` — `Completed with errors`, `1 blocks · 0 scenes`,
   `1 part not generated`, profile Embedded, mode Summary;

@@ -5,7 +5,7 @@
 - **0.4.0 complete: Summary mode is the default** (one fresh whole-lesson tool-free request, prompt v21, 15–20% word target, required visuals, max 2 images), Full mode kept with v20 master-prompt bytes identical; mode/parallel choice, UI Summary/Full and 1|2 parts, reader badge/generate-other, history mode, PSS budgets in `tokens.ui.budgets`.
 - **Source-fidelity bug hunt (T2, offline) done on top:** all 53 recorded real responses replay cleanly, 10 false Summary token errors removed without true-positive regressions; `parallel_parts` persisted/reused; budget-stop test added.
 - **BAI_02_C_TO_ELF Summary acceptance (2026-12-22, new approved ≤2 requests): FAIL** — installed 0.4.0 at `a6fab7c` run once via installed-app tooling: 2/2 requests (1 validation retry), 339.2 s, reported tokens in 95,933 / out 17,372 / reasoning 25,098 / cache_read 1,024, cost 0.0; both attempts had 32 valid summary blocks (2,271 words = 18.5%, 2 source images) but all 3 scenes each were dropped (`visuals.plain_text` rejects `__...__` symbols as markup [high]; command-like step caption [low]), so final lesson is 1 placeholder block / 0 scenes; sidecar stopped. Evidence: `docs/screenshots/live-0.4.0-c-to-elf/README.md`; findings in `docs/BACKLOG.md`.
-- Verification: compileall OK; **250 Python tests OK**; `pipeline.doctor` OK without live probe; live run as above. Independent review: pending on this commit.
+- Verification: compileall OK; **250 Python tests OK**; `pipeline.doctor` OK without live probe; live run as above. Independent T2 review: PASS on `5f32b9d` (non-blocking wording notes fixed in follow-up record commit).
 
 ## Last verified commit and result
 

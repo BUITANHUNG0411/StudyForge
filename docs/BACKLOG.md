@@ -12,18 +12,20 @@
   bold, so verbatim C/linker symbols with double underscores (`__data_start__`,
   `__data_end__`, `__data_load__`, `__bss_start__`, `__bss_end__`) in entity
   labels/values and relation labels fail `label absent from source or contains
-  markup` or `relation label markup/control characters rejected`; scenes 1 and
-  2 were dropped solely for this. Align `plain_text` with identifier-internal
-  underscores or Markdown emphasis boundaries and add a `__data_start__` scene
-  regression test; this changes the shared gate, so it needs approval and is
-  not done in this task.
+  markup` or `relation label markup/control characters rejected`; 0-based
+  `scene[1]` and `scene[2]` were dropped solely for this. Align `plain_text`
+  with identifier-internal underscores or Markdown emphasis boundaries and add
+  a `__data_start__` scene regression test; this changes the shared gate, so it
+  needs approval and is not done in this task.
   (low) the command-word trigger rejects ordinary prose step captions that
   name a tool as a noun (e.g. "Linker và `objcopy` tạo ELF rồi BIN."); and
-  when a Summary part fails the required-scene gate, its per-scene drop
-  warnings are not written to the part record/run log and the placeholder's
-  first cause truncates joined reasons at 200 chars mid-phrase (`label absent
-  from`), so exact reasons require replaying the saved raw response offline.
-  Evidence: `docs/screenshots/live-0.4.0-c-to-elf/README.md`.
+  when a Summary part fails the required-scene gate, the per-scene
+  `scene[N] dropped` warnings are not written to the part record or run log
+  (only the joined error string is kept in `part-01.json`/`run.log`), and the
+  placeholder's first cause truncates that string at 200 chars mid-phrase
+  (`label absent from`), hiding later reasons from the UI unless the saved raw
+  response is replayed offline. Evidence:
+  `docs/screenshots/live-0.4.0-c-to-elf/README.md`.
 - **Token-family hunt leftovers (2026-12-21):** the fixed Summary/scene token
   checks now accept a lesson's own text (property tests over every sample
   lesson), including Vietnamese diacritics, leading dots (`.isr_vector`),
