@@ -113,6 +113,40 @@ test("filters models to signed-in providers, toggles all models and warns before
   }
 });
 
+test("defaults to Summary, remembers mode and parallel parts, and sends them with the run", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await chooseTypedLesson(page, "/tmp/summary.md");
+    await expect(page.getByTestId("mode-summary")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("mode-full")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("parallel-select")).toHaveValue("2");
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    const posts = () => api.requests.filter(
+      (entry: { method: string; path: string }) => entry.method === "POST" && entry.path === "/runs",
+    );
+    expect((posts()[0] as { body: { mode?: string; parallel_parts?: number } }).body).toMatchObject({
+      mode: "summary",
+      parallel_parts: 2,
+    });
+    await page.getByTestId("mode-full").click();
+    await page.getByTestId("parallel-select").selectOption("1");
+    await page.reload();
+    await expect(page.getByTestId("mode-full")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("parallel-select")).toHaveValue("1");
+    await chooseTypedLesson(page, "/tmp/summary.md");
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    expect((posts()[posts().length - 1] as { body: { mode?: string; parallel_parts?: number } }).body).toMatchObject({
+      mode: "full",
+      parallel_parts: 1,
+    });
+  } finally {
+    await api.close();
+  }
+});
+
 test("shows the first cause on an error", async ({ page }) => {
   const api = await startFakeApi();
   try {

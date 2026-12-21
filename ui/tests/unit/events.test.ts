@@ -174,6 +174,7 @@ describe("run event reducer", () => {
     const result = {
       schema_version: 1,
       run_id: "run-0123456789abcdef",
+      mode: "summary",
       blocks: { schema_version: 2, blocks: [], scenes: [] },
       warnings: [],
       failed_parts: [failed],
@@ -194,6 +195,7 @@ describe("run event reducer", () => {
     const result = {
       schema_version: 1,
       run_id: "run-0123456789abcdef",
+      mode: "full",
       blocks: {
         schema_version: 2,
         blocks: [

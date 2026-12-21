@@ -62,6 +62,7 @@ def main():
             driver,
             f"return (document.querySelector('[data-testid=\"selected-lesson\"]')?.textContent ?? '').includes({json.dumps(Path(args.lesson).name)});",
         )
+        driver.execute("document.querySelector('[data-testid=\"mode-full\"]').click(); return true;")
         driver.execute("document.querySelector('[data-testid=\"start-run\"]').click(); return true;")
         base.wait_until(
             driver,

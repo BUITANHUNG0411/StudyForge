@@ -70,7 +70,7 @@ class PipelineTests(unittest.TestCase):
 
     def invoke(self, callback):
         with contextlib.redirect_stdout(io.StringIO()):
-            return run.main(self.lesson, callback, output_root=self.root / "runs")
+            return run.main(self.lesson, callback, output_root=self.root / "runs", mode="full")
 
     def test_single_generation_blocks_and_repeat(self):
         block = {"id": "a", "type": "theory", "provenance": "source", "text": "Đèn"}

@@ -13,6 +13,7 @@ _PATTERNS = (
     ("code_whitespace_restored", re.compile(r"^code block (\S+) restored from source \(whitespace\)$")),
     ("summary_dropped", re.compile(r"^summary block '([^']*)' dropped: .*$")),
     ("summary_trimmed", re.compile(r"^summary block '([^']*)' trimmed: dropped \d+ bullet\(s\).*$")),
+    ("summary_length", re.compile(r"^summary length (\d+ words is [0-9.]+% of \d+ source words \(target [^)]*\))$")),
     ("source_urls_appended", re.compile(r"^missing source URLs \(\d+\): (.*); appended deterministic .* table$")),
     ("lead_in_dangling", re.compile(r"^block '([^']+)': lead-in ends with .* not the introduced .*$")),
     ("lead_in_double", re.compile(r"^block '([^']+)': multiple lead-in clauses.*$")),

@@ -34,6 +34,13 @@ review_rounds    = 0
 summary_min_source_words = 150  # keep a chapter summary only when its top-level chapter has >= this many source words or >= 2 subsections
 summary_copy_overlap = 0.70     # drop a summary bullet when token Jaccard overlap with one source sentence is >= this
 
+[summary]
+# Summary mode target length as fractions of the source Markdown word count.
+min_word_fraction = 0.15
+max_word_fraction = 0.20
+# At most this many of the lesson's own source images may be embedded per summary.
+max_images = 2
+
 [scene]
 max_entities_per_scene = 24
 max_steps_per_scene = 24

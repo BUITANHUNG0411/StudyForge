@@ -52,6 +52,7 @@ async function captureRunState(browser, name, theme, api, emptyApi) {
       await page.getByTestId("cli-select").waitFor();
       if (name === "running" || name === "done") {
         await chooseLesson(page, "/tmp/lesson.md");
+        await page.getByTestId("mode-full").click();
         await page.getByTestId("start-run").click();
         await page.getByTestId("progress-card").waitFor();
         await page.getByTestId("profile-badge").filter({ hasText: "Lập trình" }).waitFor();
@@ -67,10 +68,12 @@ async function captureRunState(browser, name, theme, api, emptyApi) {
         }
       } else if (name === "error") {
         await chooseLesson(page, "/tmp/error.md");
+        await page.getByTestId("mode-full").click();
         await page.getByTestId("start-run").click();
         await page.getByTestId("error-card").waitFor();
       } else if (name === "cancelled") {
         await chooseLesson(page, "/tmp/cancel.md");
+        await page.getByTestId("mode-full").click();
         await page.getByTestId("start-run").click();
         await page.getByTestId("cancel-run").waitFor();
         await page.locator('[data-testid="step-generate"][data-status="running"]').waitFor();
@@ -100,6 +103,7 @@ async function captureReader(browser, lessonName, theme, api) {
     await configure(page, api);
     await page.getByTestId("cli-select").waitFor();
     await chooseLesson(page, `/tmp/${lessonName}`);
+    if (lessonName !== "summary.md") await page.getByTestId("mode-full").click();
     await page.getByTestId("start-run").click();
     await page.getByTestId("done-card").waitFor();
     await page.getByTestId("open-lesson").waitFor();
@@ -136,6 +140,7 @@ async function captureSceneSteps(browser, lessonName, theme, api) {
     await configure(page, api);
     await page.getByTestId("cli-select").waitFor();
     await chooseLesson(page, `/tmp/${lessonName}`);
+    await page.getByTestId("mode-full").click();
     await page.getByTestId("start-run").click();
     await page.getByTestId("done-card").waitFor();
     await page.getByTestId("open-lesson").click();
@@ -208,7 +213,7 @@ try {
       await captureRunState(browser, state, theme, api, emptyApi);
       console.log(`Captured run-screen ${theme}-${state}.png`);
     }
-    for (const lesson of ["vi-gpio.md", "04-maths-formulas.md", "06-long-lab.md"]) {
+    for (const lesson of ["vi-gpio.md", "04-maths-formulas.md", "06-long-lab.md", "summary.md"]) {
       await captureReader(browser, lesson, theme, api);
       console.log(`Captured reader ${theme}-${lesson.replace(/\.md$/, "")}.png`);
     }

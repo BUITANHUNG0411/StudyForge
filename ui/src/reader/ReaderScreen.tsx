@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ListTree } from "lucide-react";
 import type { ApiRun, SceneDocument } from "../generated/contracts";
-import { fetchAsset, retryFailedParts } from "../api/client";
+import { fetchAsset, generateOtherMode, retryFailedParts } from "../api/client";
 import { currentLocale, openExternalUrl } from "../platform";
 import { strings, type UiLocale } from "../strings";
+import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { cn } from "../lib/utils";
 import { SceneViewer } from "../scene/SceneViewer";
@@ -27,64 +28,63 @@ function SceneBlock({
   lessonMarker: string;
   text: (typeof strings)[keyof typeof strings];
 }) {
-  const [ready, setReady] = useState(scene.kind !== "scene");
-  const holderRef = useRef<HTMLElement | null>(null);
+  const [visible, setVisible] = useState(scene.kind !== "scene");
+  const holderRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (ready || scene.kind !== "scene") return;
+    if (scene.kind !== "scene") return;
     const node = holderRef.current;
-    if (!node) {
-      setReady(true);
-      return;
-    }
+    if (!node) return;
     if (typeof IntersectionObserver === "undefined") {
-      setReady(true);
+      setVisible(true);
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          observer.disconnect();
-          setReady(true);
-        }
+        setVisible(entries.some((entry) => entry.isIntersecting));
       },
-      { rootMargin: "1800px 0px" },
+      { rootMargin: "1200px 0px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [ready, scene]);
-  if (scene.kind === "scene" && ready) {
-    return <SceneViewer scene={scene} lessonMarker={lessonMarker} text={text} />;
+  }, [scene]);
+  if (scene.kind === "scene" && visible) {
+    return (
+      <div ref={holderRef} data-scene-holder="true">
+        <SceneViewer scene={scene} lessonMarker={lessonMarker} text={text} />
+      </div>
+    );
   }
   const lazy = scene.kind === "scene";
   return (
-    <aside
-      ref={holderRef}
-      className={`reader-scene my-4 rounded-lg border border-dashed border-primary p-4 ${
-        lazy ? "min-h-[22rem] bg-primary-soft/10" : "bg-primary-soft/30"
-      }`}
-      data-testid={lazy ? "scene-lazy" : "scene-placeholder"}
-      data-scene-kind={scene.kind}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {text.sceneLabel}
-          </p>
-          <h3 className="mt-0.5 text-base font-bold">{scene.caption}</h3>
+    <div ref={holderRef} data-scene-holder="true">
+      <aside
+        className={`reader-scene my-4 rounded-lg border border-dashed border-primary p-4 ${
+          lazy ? "min-h-[22rem] bg-primary-soft/10" : "bg-primary-soft/30"
+        }`}
+        data-testid={lazy ? "scene-lazy" : "scene-placeholder"}
+        data-scene-kind={scene.kind}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {text.sceneLabel}
+            </p>
+            <h3 className="mt-0.5 text-base font-bold">{scene.caption}</h3>
+          </div>
+          <AiMarker text={lessonMarker} />
         </div>
-        <AiMarker text={lessonMarker} />
-      </div>
-      <p className="mt-3 text-sm text-muted-foreground">
-        {lazy ? text.sceneLoading : text.sceneUnavailable}
-      </p>
-      {lazy && (
-        <ol className="sr-only" data-testid="scene-lazy-text-alternative">
-          {scene.steps.map((step, index) => (
-            <li key={index}>{step.caption}</li>
-          ))}
-        </ol>
-      )}
-    </aside>
+        <p className="mt-3 text-sm text-muted-foreground">
+          {lazy ? text.sceneLoading : text.sceneUnavailable}
+        </p>
+        {lazy && (
+          <ol className="sr-only" data-testid="scene-lazy-text-alternative">
+            {scene.steps.map((step, index) => (
+              <li key={index}>{step.caption}</li>
+            ))}
+          </ol>
+        )}
+      </aside>
+    </div>
   );
 }
 
@@ -117,6 +117,8 @@ export function ReaderScreen({
   }, [failedParts]);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [generatingOther, setGeneratingOther] = useState(false);
+  const [otherModeError, setOtherModeError] = useState<string | null>(null);
   const [activeHeading, setActiveHeading] = useState<string | null>(toc[0]?.block.id ?? null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const [assetErrors, setAssetErrors] = useState<Record<string, boolean>>({});
@@ -164,6 +166,17 @@ export function ReaderScreen({
     },
     [data.runId],
   );
+
+  const releaseAsset = useCallback((assetPath: string) => {
+    requestedAssets.current.delete(assetPath);
+    setAssetUrls((previous) => {
+      if (!(assetPath in previous)) return previous;
+      URL.revokeObjectURL(previous[assetPath]);
+      const next = { ...previous };
+      delete next[assetPath];
+      return next;
+    });
+  }, []);
 
   const scrollToHeading = useCallback((headingId: string) => {
     setActiveHeading(headingId);
@@ -229,6 +242,7 @@ export function ReaderScreen({
     assetUrls,
     assetErrors,
     onAssetRequest: requestAsset,
+    onAssetRelease: releaseAsset,
     onAssetError: markAssetError,
     onExternal: openExternal,
     onAnchor: scrollToHeading,
@@ -245,6 +259,19 @@ export function ReaderScreen({
     } catch (error) {
       setRetryError(error instanceof Error && error.message ? error.message.split(/\r?\n/)[0] : String(error));
       setRetrying(false);
+    }
+  };
+
+  const generateOther = async () => {
+    if (!onRetryRun || generatingOther) return;
+    setGeneratingOther(true);
+    setOtherModeError(null);
+    try {
+      const run = await generateOtherMode(data.runId, data.mode === "summary" ? "full" : "summary");
+      onRetryRun(run);
+    } catch (error) {
+      setOtherModeError(error instanceof Error && error.message ? error.message.split(/\r?\n/)[0] : String(error));
+      setGeneratingOther(false);
     }
   };
 
@@ -272,8 +299,30 @@ export function ReaderScreen({
             </p>
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="primary" data-testid="reader-mode">
+            {text.readerModeLabel}: {data.mode === "summary" ? text.modeSummary : text.modeFull}
+          </Badge>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void generateOther()}
+            disabled={!onRetryRun || generatingOther}
+            data-testid="generate-other-mode"
+          >
+            {generatingOther
+              ? text.generatingOther
+              : data.mode === "summary" ? text.generateFullVersion : text.generateSummary}
+          </Button>
+        </div>
         {linkError ? (
           <p className="text-sm text-danger" role="alert">{linkError}</p>
+        ) : null}
+        {otherModeError ? (
+          <p className="text-sm text-danger" role="alert" data-testid="generate-other-error">
+            {otherModeError}
+          </p>
         ) : null}
       </div>
 

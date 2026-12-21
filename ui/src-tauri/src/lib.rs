@@ -454,6 +454,22 @@ pub fn run() {
                     *guard = Some(path);
                 }
             }
+            #[cfg(target_os = "linux")]
+            {
+                use webkit2gtk::{CacheModel, SettingsExt, WebContextExt, WebViewExt};
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.with_webview(|webview| {
+                        let view = webview.inner();
+                        if let Some(context) = view.context() {
+                            context.set_cache_model(CacheModel::DocumentViewer);
+                        }
+                        if let Some(settings) = view.settings() {
+                            settings.set_enable_page_cache(false);
+                            settings.set_enable_back_forward_navigation_gestures(false);
+                        }
+                    });
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

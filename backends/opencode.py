@@ -476,6 +476,7 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout,
                     selector.register(stream.fileno(), selectors.EVENT_READ, stream)
                     streams_open += 1
             deadline = started + timeout
+            group_reaped = False
             try:
                 while True:
                     _check_cancelled(cancel)
@@ -483,6 +484,15 @@ def run(prompt, lesson_files=None, cancel=None, *, model, tools="", timeout,
                     if now >= deadline:
                         raise GenerationTimeout(
                             f"OpenCode generation timed out after {timeout:g}s.")
+                    if proc.poll() is not None and not group_reaped:
+                        # The provider CLI exited (part finished): reap any
+                        # lingering child in its process group immediately so
+                        # pipes close and no opencode helper process stays alive.
+                        try:
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        except (ProcessLookupError, PermissionError):
+                            pass
+                        group_reaped = True
                     if proc.poll() is not None and streams_open == 0:
                         break
                     wait_for = max(0.0, min(0.1, deadline - now))

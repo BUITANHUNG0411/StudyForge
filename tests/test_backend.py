@@ -61,6 +61,30 @@ wait
                 time.sleep(0.02)
             self.assertFalse(process_alive(child))
 
+    def test_normal_completion_reaps_lingering_children_promptly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = fake_executable(directory, '''
+DIR=$(cd "$(dirname "$0")" && pwd)
+cat >/dev/null
+sleep 30 &
+echo $! > "$DIR/child.pid"
+printf '{"type":"text","sessionID":"ses_x","part":{"type":"text","text":"ok"}}\\n'
+exit 0
+''')
+            with fixture_models_cache(), \
+                    mock.patch.object(opencode, "_executable", return_value=str(script)):
+                started = time.monotonic()
+                result = opencode.run("fixture", model="opencode-go/deepseek-v4.1-flash",
+                                      timeout=5)
+                elapsed = time.monotonic() - started
+            self.assertEqual(result["text"], "ok")
+            self.assertLess(elapsed, 3)
+            child = wait_pid_file(Path(directory) / "child.pid")
+            deadline = time.time() + 2
+            while time.time() < deadline and process_alive(child):
+                time.sleep(0.02)
+            self.assertFalse(process_alive(child))
+
     def test_total_timeout_applies_while_output_keeps_arriving(self):
         with tempfile.TemporaryDirectory() as directory:
             script = fake_executable(directory, '''

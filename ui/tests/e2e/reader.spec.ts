@@ -280,6 +280,80 @@ test("scene viewer respects reduced motion", async ({ page }) => {
   }
 });
 
+test("summary reader shows AI section headings, mode badge and generates the full version", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await openReaderForLesson(page, "summary.md");
+    await expect(page.getByTestId("reader-mode")).toContainText("Summary");
+    await expect(page.getByTestId("generate-other-mode")).toHaveText("Generate full version");
+    const content = page.getByTestId("reader-content");
+    const heading = content.locator('[data-block-type="heading"]').first();
+    await expect(heading).toContainText("Tóm tắt bài học");
+    await expect(heading.getByTestId("ai-marker")).toContainText("Do AI tạo, chưa kiểm chứng");
+    await expect(content.locator('[data-block-type="table"]').getByTestId("ai-marker")).toBeVisible();
+    await page.getByTestId("generate-other-mode").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("done-card").getByTestId("mode-badge")).toContainText("Full");
+    const calls = api.requests.filter(
+      (entry: { method: string; path: string }) =>
+        entry.method === "POST" && entry.path.endsWith("/generate-other"),
+    );
+    expect(calls).toHaveLength(1);
+    expect((calls[0] as { body: { mode?: string } }).body.mode).toBe("full");
+  } finally {
+    await api.close();
+  }
+});
+
+test("history shows each run's mode", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    const choose = async () => {
+      await page.getByTestId("lesson-path-input").fill("/tmp/summary.md");
+      await page.getByTestId("use-path").click();
+      await expect(page.getByTestId("selected-lesson")).toContainText("summary.md");
+    };
+    await choose();
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId("mode-full").click();
+    await choose();
+    await page.getByTestId("start-run").click();
+    await expect(page.getByTestId("done-card")).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId("nav-history").click();
+    await expect(page.getByTestId("history-screen")).toBeVisible();
+    const modes = page.locator('[data-testid^="history-mode-"]');
+    await expect(modes).toHaveCount(2);
+    await expect(modes.filter({ hasText: "Full" })).toHaveCount(1);
+    await expect(modes.filter({ hasText: "Summary" })).toHaveCount(1);
+  } finally {
+    await api.close();
+  }
+});
+
+test("unloads off-screen scenes and diagram blobs and reloads them on return", async ({ page }) => {
+  const api = await startFakeApi();
+  try {
+    await configurePage(page, api);
+    await openReaderForLesson(page, "unload.md");
+    const content = page.getByTestId("reader-content");
+    await expect(content.getByTestId("scene-viewer")).toHaveCount(1);
+    await expect(content.getByTestId("embedded-diagram")).toHaveCount(1);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(content.getByTestId("scene-viewer")).toHaveCount(0);
+    await expect(content.getByTestId("scene-lazy")).toHaveCount(1);
+    await expect(content.getByTestId("embedded-diagram")).toHaveCount(0);
+    await expect(content.getByTestId("diagram-loading")).toHaveCount(1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(content.getByTestId("scene-viewer")).toHaveCount(1);
+    await expect(content.getByTestId("embedded-diagram")).toHaveCount(1);
+  } finally {
+    await api.close();
+  }
+});
+
 test("opens a past successful run from GET /runs", async ({ page }) => {
   const api = await startFakeApi();
   try {

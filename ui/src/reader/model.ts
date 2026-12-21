@@ -1,4 +1,5 @@
 import type {
+  ApiRunMode,
   ApiRunResult,
   BlocksBlock,
   BlocksDiagram,
@@ -9,10 +10,12 @@ import type {
 } from "../generated/contracts";
 
 export type LessonLanguage = "vi" | "en";
+export type RunMode = ApiRunMode;
 
 export interface ReaderData {
   runId: string;
   lesson: string;
+  mode: RunMode;
   result: ApiRunResult;
 }
 

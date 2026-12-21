@@ -24,9 +24,10 @@ REPO_ROOT = base.REPO_ROOT
 DEFAULT_APPIMAGE = base.DEFAULT_APPIMAGE
 DEFAULT_SHOTS = REPO_ROOT / "docs" / "screenshots" / "live"
 LESSONS = [
-    ("startup", REPO_ROOT / "tests" / "fixtures" / "startup_v9_live" / "lesson" / "BAI_04_STARTUP.md"),
-    ("c-to-elf", REPO_ROOT / "tests" / "fixtures" / "c_to_elf" / "lesson" / "BAI_02_C_TO_ELF.md"),
+    ("startup", REPO_ROOT / "samples" / "eval" / "embedded-startup" / "BAI_04_STARTUP.md"),
+    ("c-to-elf", REPO_ROOT / "samples" / "eval" / "embedded-c-to-elf" / "BAI_02_C_TO_ELF.md"),
     ("vi-gpio", REPO_ROOT / "samples" / "vi-gpio" / "lesson.md"),
+    ("maths", REPO_ROOT / "samples" / "eval" / "lessons" / "04-maths-formulas.md"),
 ]
 CONFIGURED_MODEL = "opencode-go/deepseek-v4.1-flash"
 
@@ -60,14 +61,35 @@ def is_cli_process(proc):
     return os.path.basename(first) == "opencode" or "/.opencode/" in (proc.get("cmdline") or "")
 
 
+def pss_payload(procs, *, include_cli=True):
+    rows = procs if include_cli else [p for p in procs if not is_cli_process(p)]
+    return {
+        "total_pss_mib": round(sum(p.get("pss_kb", 0) for p in rows) / 1024, 1),
+        "processes": [
+            {"pid": p["pid"], "cmd": p["cmdline"][:180],
+             "pss_mib": round(p.get("pss_kb", 0) / 1024, 1),
+             "rss_mib": round(p.get("rss_kb", 0) / 1024, 1)}
+            for p in sorted(rows, key=lambda item: item.get("pss_kb", 0), reverse=True)
+        ],
+        "opencode_processes": [
+            {"pid": p["pid"], "cmd": p["cmdline"][:180],
+             "pss_mib": round(p.get("pss_kb", 0) / 1024, 1)}
+            for p in rows if is_cli_process(p)
+        ],
+    }
+
+
 class AppSampler(base.MemorySampler):
-    """Peak RSS for the app tree and sidecar, excluding the AI CLI process."""
+    """Peak RSS/PSS for the app tree and sidecar, excluding the AI CLI process."""
 
     def __init__(self, data_dir):
         super().__init__(data_dir)
         self.peak_app_kb = 0
         self.peak_app_snapshot = []
         self.peak_all_kb = 0
+        self.peak_app_pss_kb = 0
+        self.peak_app_pss_snapshot = []
+        self.samples = []
 
     def run(self):
         while not self.stop.is_set():
@@ -75,11 +97,16 @@ class AppSampler(base.MemorySampler):
             total = sum(p["rss_kb"] for p in procs)
             app_only = [p for p in procs if not is_cli_process(p)]
             app_total = sum(p["rss_kb"] for p in app_only)
+            app_pss = sum(p.get("pss_kb", 0) for p in app_only)
+            self.samples.append({"rows": procs})
             if total > self.peak_all_kb:
                 self.peak_all_kb = total
             if app_total > self.peak_kb:
                 self.peak_kb = app_total
                 self.peak_snapshot = app_only
+            if app_pss > self.peak_app_pss_kb:
+                self.peak_app_pss_kb = app_pss
+                self.peak_app_pss_snapshot = app_only
             self.stop.wait(0.1)
 
 
@@ -283,6 +310,17 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
             driver,
             f"return (document.querySelector('[data-testid=\"selected-lesson\"]')?.textContent ?? '').includes({json.dumps(lesson.name)});",
         )
+        if fake:
+            driver.execute("document.querySelector('[data-testid=\"mode-full\"]').click(); return true;")
+        else:
+            pressed = driver.execute(
+                "return document.querySelector('[data-testid=\"mode-summary\"]')?.getAttribute('aria-pressed');"
+            )
+            if pressed != "true":
+                raise AssertionError(f"Summary is not the default mode: aria-pressed={pressed!r}")
+            result["mode"] = "summary"
+        time.sleep(1.0)
+        result["pss_idle"] = pss_payload(base.processes_for_marker(data_dir))
         sampler.start()
         result["screenshots"].append(base.write_screenshot(driver, shots_dir, f"{slug}-picked.png"))
         started = time.monotonic()
@@ -380,12 +418,35 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
             base.wait_until(driver, "return Boolean(document.querySelector('[data-testid=\"reader-content\"]'));", timeout=60)
             driver.execute("window.scrollTo(0, 0); return true;")
             time.sleep(0.3)
+            result["reader_mode"] = driver.execute(
+                "return document.querySelector('[data-testid=\"reader-mode\"]')?.textContent ?? '';"
+            )
             result["screenshots"].append(base.write_screenshot(driver, shots_dir, f"{slug}-reader.png"))
+            if slug == "startup":
+                result["screenshots"].append(
+                    base.write_screenshot(driver, shots_dir, "startup-reader-light.png"))
+                driver.execute("window.scrollTo(0, 620); return true;")
+                time.sleep(0.25)
+                result["screenshots"].append(
+                    base.write_screenshot(driver, shots_dir, "startup-reader-light-mid.png"))
+                driver.execute("document.querySelector('[data-testid=\"toggle-theme\"]').click(); return true;")
+                time.sleep(0.25)
+                result["screenshots"].append(
+                    base.write_screenshot(driver, shots_dir, "startup-reader-dark-mid.png"))
+                driver.execute("window.scrollTo(0, 0); return true;")
+                time.sleep(0.25)
+                result["screenshots"].append(
+                    base.write_screenshot(driver, shots_dir, "startup-reader-dark.png"))
+                driver.execute("document.querySelector('[data-testid=\"toggle-theme\"]').click(); return true;")
+                time.sleep(0.2)
             result["reader_block_nodes"] = scroll_reader(driver)
             time.sleep(0.8)
             result["reader"] = inspect_reader(driver)
+            result["reader"]["mode_text"] = result["reader_mode"]
             step_scenes(driver, shots_dir, slug, result)
             driver.execute("window.scrollTo(0, 0); return true;")
+            time.sleep(0.4)
+            result["pss_reader"] = pss_payload(base.processes_for_marker(data_dir))
     finally:
         sampler.stop.set()
         if sampler.is_alive():
@@ -408,6 +469,27 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
             {"cmd": p["cmdline"][:160], "rss_mib": round(p["rss_kb"] / 1024, 1)}
             for p in sampler.peak_snapshot
         ]
+        result["peak_app_pss_mib"] = round(sampler.peak_app_pss_kb / 1024, 1)
+        with_cli = [sample for sample in sampler.samples
+                    if any(is_cli_process(p) for p in sample["rows"])]
+        if with_cli:
+            best = max(with_cli, key=lambda sample: sum(p.get("pss_kb", 0) for p in sample["rows"]))
+            result["pss_during_run"] = pss_payload(best["rows"])
+            opencode_peaks = {}
+            for sample in sampler.samples:
+                for proc in sample["rows"]:
+                    if not is_cli_process(proc):
+                        continue
+                    entry = opencode_peaks.setdefault(proc["pid"], {
+                        "pid": proc["pid"], "cmd": proc["cmdline"][:180], "pss_mib": 0.0})
+                    entry["pss_mib"] = max(entry["pss_mib"], round(proc.get("pss_kb", 0) / 1024, 1))
+            result["opencode_processes_sampled"] = list(opencode_peaks.values())
+            result["opencode_pss_peak_mib"] = max(
+                (entry["pss_mib"] for entry in opencode_peaks.values()), default=0.0)
+        else:
+            result["pss_during_run"] = {"total_pss_mib": 0, "processes": [], "opencode_processes": []}
+            result["opencode_processes_sampled"] = []
+            result["opencode_pss_peak_mib"] = 0.0
         summary, summary_path = latest_summary(data_dir)
         result["summary_path"] = str(summary_path) if summary_path else None
         if summary:
@@ -415,6 +497,7 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
                 "status": summary.get("status"),
                 "stage": summary.get("stage"),
                 "error": summary.get("error"),
+                "mode": summary.get("mode"),
                 "split": summary.get("split"),
                 "parts": summary.get("parts") or [],
                 "failed_parts": summary.get("failed_parts") or [],
@@ -438,8 +521,11 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
                      if e.get("step") == "validate" and e.get("status") == "done"),
                     default=None)) or None,
                 "validate_facts": next(
-                    ({k: e.get(k) for k in ("block_count", "warnings", "summaries_kept",
-                                            "summaries_dropped", "scenes_kept", "scenes_dropped")}
+                    ({k: e.get(k) for k in (
+                        "block_count", "warnings", "summaries_kept", "summaries_dropped",
+                        "scenes_kept", "scenes_dropped", "summary_words", "source_words",
+                        "summary_fraction", "target_words_min", "target_words_max",
+                        "images_used", "images_dropped")}
                      for e in summary.get("events", [])
                      if e.get("step") == "validate" and e.get("status") == "done"),
                     None),
@@ -449,11 +535,22 @@ def run_lesson(slug, lesson, appimage, shots_dir, temp_root, port, fake):
                 document = json.loads(blocks_files[0].read_text(encoding="utf-8"))
                 kept = [s for s in document.get("scenes", []) if s.get("kind") == "scene"]
                 placeholders = [s for s in document.get("scenes", []) if s.get("kind") != "scene"]
+                images = [
+                    {"asset_path": b.get("asset_path"), "caption": b.get("caption"),
+                     "provenance": b.get("provenance")}
+                    for b in document.get("blocks", [])
+                    if b.get("type") == "diagram" and b.get("kind") == "embedded"
+                ]
                 result["blocks_file"] = {
                     "blocks": len(document.get("blocks", [])),
                     "scenes_kept": len(kept),
                     "scene_placeholders": len(placeholders),
+                    "kept_scene_captions": [s.get("caption") for s in kept],
                     "scene_block_types": [b.get("type") for b in document.get("blocks", [])],
+                    "images_used": images,
+                    "image_placeholders": sum(
+                        1 for b in document.get("blocks", [])
+                        if b.get("type") == "diagram" and b.get("kind") == "reference"),
                 }
     return result
 

@@ -20,7 +20,7 @@ Rules for the React viewer in `ui/` and its Tauri shell. Target platform: Linux 
 
 The reader screen displays the validated `blocks.json` document (from a just-finished run or a past successful run); it reads only the block list and run assets from the API.
 
-- Heading blocks render at their source Markdown level (`h1`–`h6`, with missing levels defaulting visibly). Build the table of contents from heading blocks, indent by level, and highlight the section currently in view while scrolling; heading anchors support in-lesson links.
+- Heading blocks render at their Markdown level (`h1`–`h6`, with missing levels defaulting visibly). Source headings need no marker; non-source thematic summary headings carry the exact localized AI marker. Build the table of contents from heading blocks, indent by level, and highlight the section currently in view while scrolling; heading anchors support in-lesson links.
 - `theory` and `note` blocks render only the safe inline Markdown subset in `docs/schema.md` (`code`, bold/italic, `[label](url)` links, one-item-per-line lists) as escaped React text nodes, never HTML or `dangerouslySetInnerHTML`. Summary notes (`role: "summary"`) use a visually distinct card; safe Markdown with hostile input must render as inert text.
 - `code` blocks show the language label and bundled local syntax highlighting; no remote assets, CDN scripts or model text as markup.
 - `terminal` blocks show the source command (`input`) separately from its output. `input` is never badged as AI; `output_state: "known_empty"` renders as “no output”, `unknown` or a missing state renders a neutral localized “run the command to see its output” line, and a non-source output carries the AI marker on its output label only.
@@ -31,7 +31,8 @@ The reader screen displays the validated `blocks.json` document (from a just-fin
 - Links follow `security.md`: `http(s)` targets open in the system browser through the shell/platform module, `#...` anchors matching a source heading scroll to that heading, and every other target renders as plain text with its target visible.
 - Long block lists virtualize offscreen blocks (with intrinsic size hints) while keeping the table of contents, heading anchors and active-heading tracking usable; images load lazily. Keyboard users can reach the skip link, table of contents, links and back button with visible focus.
 - Failed-part placeholders render distinctly with their section heading, first cause and AI marker. A reader banner lists failed parts and offers one action to re-run only the failed parts; that action starts a retry run and shows its progress.
-- The run screen reports the part count as `n of m parts` with running/failed counts and each part's heading, state and elapsed time. A completed-with-errors run shows a distinct title, failed-part list and keeps the lesson openable; history shows the status and opens the result.
+- The reader shows which generation mode a run used (Summary or Full) and offers one action for the same lesson in the other mode ("Generate full version" in Summary, "Generate summary" in Full) through the local API, then follows the new run's progress.
+- The run screen lets the user choose Summary or Full before running (Summary default, remembered in local storage) and the number of parallel parts 1 or 2 (remembered), sends both with the run request, and reports the part count as `n of m parts` with running/failed counts and each part's heading, state and elapsed time. A completed-with-errors run shows a distinct title, failed-part list and keeps the lesson openable; history and recent runs show the run's mode, status and open the result.
 
 ## Scene visual language
 
@@ -61,8 +62,8 @@ WebKitGTK is slower than Chromium, so design for it:
 
 - Animate only `transform` and `opacity`. Avoid animating filters, blur, large shadows, `width`/`height` or layout properties.
 - Keep scenes within the limits in `config.toml`. Memoize scene layout; re-render only the step that changed.
-- Virtualize long block lists.
-- Budgets (frame time while stepping a scene, time to first lesson view, memory) live in the UI config module and are checked on the reference machine before a release.
+- Virtualize long block lists; unload off-screen scene viewers and embedded diagram blobs/images (revoking object URLs) when they leave the viewport margin so WebKit memory is released, and keep WebKit's page cache off and cache model minimal.
+- Measure memory as PSS from `/proc/<pid>/smaps_rollup` per process (app idle, app during a run, each opencode process) rather than summing RSS, and record before/after numbers. Budgets (frame time while stepping a scene, time to first lesson view, PSS memory) live in the UI config module (`tokens.ui.budgets`) and are checked on the reference machine before a release.
 
 ## Accessibility
 

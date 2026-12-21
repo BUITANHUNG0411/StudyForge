@@ -19,7 +19,7 @@ export type BlocksBlock =
 export type BlocksHeading = {
   id: string;
   type: "heading";
-  provenance: "source";
+  provenance: "source" | "ai-inferred" | "ai-generated";
   title: string;
   level?: number;
   role?: never;
@@ -131,6 +131,11 @@ export type SceneAction = {
   label?: string;
   value?: string;
 };
+/**
+ * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
+ * via the `definition` "ApiRun_mode".
+ */
+export type ApiRunMode = "summary" | "full";
 /**
  * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
  * via the `definition` "ApiTokens".
@@ -285,6 +290,16 @@ export interface ApiRunRequest {
   path: string;
   adapter: string;
   model: string;
+  mode?: ApiRunMode;
+  parallel_parts?: 1 | 2;
+}
+/**
+ * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
+ * via the `definition` "ApiRun_mode_request".
+ */
+export interface ApiRunModeRequest {
+  schema_version: 1;
+  mode: ApiRunMode;
 }
 /**
  * This interface was referenced by `StudyForgeContracts`'s JSON-Schema
@@ -338,6 +353,7 @@ export interface ApiRun {
   status: "queued" | "running" | "succeeded" | "succeeded_with_errors" | "failed" | "cancelled";
   adapter: string;
   model: string;
+  mode: ApiRunMode;
   created_at: number;
   started_at: number | null;
   ended_at: number | null;
@@ -386,6 +402,7 @@ export interface ApiRunDeleteResponse {
 export interface ApiRunResult {
   schema_version: 1;
   run_id: string;
+  mode: ApiRunMode;
   blocks: BlocksDocument;
   warnings: string[];
   warning_entries?: ApiWarningEntry[];
@@ -439,6 +456,16 @@ export interface ApiEvent {
   profile?: string;
   profile_reason?: string;
   profile_reason_code?: string;
+  mode?: ApiRunMode;
+  summary_words?: number;
+  source_words?: number;
+  summary_fraction?: number;
+  target_words_min?: number;
+  target_words_max?: number;
+  images_used?: number;
+  images_dropped?: number;
+  scenes_kept?: number;
+  scenes_dropped?: number;
   phase?: string;
   request_sent?: boolean;
   tokens?: ApiTokens;

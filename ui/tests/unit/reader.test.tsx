@@ -37,6 +37,7 @@ function context(lessonLocale: "vi" | "en" = "vi"): ReaderBlockContext {
     assetUrls: { "assets/led.svg": "blob:asset-led" },
     assetErrors: {},
     onAssetRequest: vi.fn(),
+    onAssetRelease: vi.fn(),
     onAssetError: vi.fn(),
     onExternal: vi.fn(),
     onAnchor: vi.fn(),
@@ -114,6 +115,16 @@ describe("reader block rendering", () => {
     expect(heading).toContain("<h2");
     expect(heading).toContain('data-reader-heading="true"');
     expect(heading).not.toContain("ai-marker");
+
+    const aiHeading = renderBlock({
+      id: "h2",
+      type: "heading",
+      provenance: "ai-generated",
+      title: "Tóm tắt",
+      level: 2,
+    });
+    expect(aiHeading).toContain("<h2");
+    expect(aiHeading).toContain("Do AI tạo, chưa kiểm chứng");
 
     const theoryHtml = renderBlock(theory);
     expect(theoryHtml).toContain("<strong>bold</strong>");

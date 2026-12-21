@@ -61,15 +61,27 @@
       "required": ["schema_version", "adapters"],
       "additionalProperties": false
     },
+    "run_mode": {"enum": ["summary", "full"]},
     "run_request": {
       "type": "object",
       "properties": {
         "schema_version": {"const": 1},
         "path": {"type": "string", "minLength": 1},
         "adapter": {"type": "string", "minLength": 1},
-        "model": {"type": "string", "minLength": 1}
+        "model": {"type": "string", "minLength": 1},
+        "mode": {"$ref": "#/$defs/run_mode"},
+        "parallel_parts": {"enum": [1, 2]}
       },
       "required": ["schema_version", "path", "adapter", "model"],
+      "additionalProperties": false
+    },
+    "run_mode_request": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "mode": {"$ref": "#/$defs/run_mode"}
+      },
+      "required": ["schema_version", "mode"],
       "additionalProperties": false
     },
     "shell_path_request": {
@@ -128,6 +140,7 @@
         },
         "adapter": {"type": "string", "minLength": 1},
         "model": {"type": "string", "minLength": 1},
+        "mode": {"$ref": "#/$defs/run_mode"},
         "created_at": {"type": "number"},
         "started_at": {"type": ["number", "null"]},
         "ended_at": {"type": ["number", "null"]},
@@ -143,7 +156,7 @@
         "result_available": {"type": "boolean"}
       },
       "required": [
-        "run_id", "lesson", "status", "adapter", "model", "created_at",
+        "run_id", "lesson", "status", "adapter", "model", "mode", "created_at",
         "started_at", "ended_at", "error", "warnings", "result_available"
       ],
       "additionalProperties": false
@@ -184,6 +197,7 @@
       "properties": {
         "schema_version": {"const": 1},
         "run_id": {"type": "string", "pattern": "^run-[0-9a-f]{8,32}$"},
+        "mode": {"$ref": "#/$defs/run_mode"},
         "blocks": {"$ref": "https://studyforge.local/contracts/blocks.v2.schema.json"},
         "warnings": {
           "type": "array",
@@ -198,7 +212,7 @@
           "items": {"$ref": "#/$defs/failed_part"}
         }
       },
-      "required": ["schema_version", "run_id", "blocks", "warnings"],
+      "required": ["schema_version", "run_id", "mode", "blocks", "warnings"],
       "additionalProperties": false
     },
     "warning_entry": {
@@ -262,6 +276,16 @@
         "profile": {"type": "string"},
         "profile_reason": {"type": "string"},
         "profile_reason_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "mode": {"$ref": "#/$defs/run_mode"},
+        "summary_words": {"type": "integer", "minimum": 0},
+        "source_words": {"type": "integer", "minimum": 0},
+        "summary_fraction": {"type": "number", "minimum": 0},
+        "target_words_min": {"type": "integer", "minimum": 0},
+        "target_words_max": {"type": "integer", "minimum": 0},
+        "images_used": {"type": "integer", "minimum": 0},
+        "images_dropped": {"type": "integer", "minimum": 0},
+        "scenes_kept": {"type": "integer", "minimum": 0},
+        "scenes_dropped": {"type": "integer", "minimum": 0},
         "phase": {"type": "string"},
         "request_sent": {"type": "boolean"},
         "tokens": {"$ref": "#/$defs/tokens"},

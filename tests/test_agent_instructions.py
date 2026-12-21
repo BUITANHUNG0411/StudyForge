@@ -29,7 +29,7 @@ class AgentInstructions(unittest.TestCase):
             stages.load_scene_profile("coding")))
         self.assertIn("=== CORE CONTENT RULES ===", master)
         self.assertNotIn("EDITORIAL GUIDANCE", master)
-        self.assertEqual(stages.PROMPT_VERSION, "20")
+        self.assertEqual(stages.PROMPT_VERSION, "21")
 
     def test_agents_is_single_entry_with_required_content_and_line_limit(self):
         lines = (ROOT / "AGENTS.md").read_text(encoding="utf-8").splitlines()

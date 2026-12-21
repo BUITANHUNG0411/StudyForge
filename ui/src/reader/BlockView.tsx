@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ImageOff, Images, Terminal as TerminalIcon } from "lucide-react";
 import type {
   ApiFailedPart,
@@ -32,6 +32,7 @@ export interface ReaderBlockContext {
   assetUrls: Record<string, string>;
   assetErrors: Record<string, boolean>;
   onAssetRequest: (assetPath: string) => void;
+  onAssetRelease: (assetPath: string) => void;
   onAssetError: (assetPath: string) => void;
   onExternal: (url: string) => void;
   onAnchor: (headingId: string) => void;
@@ -93,7 +94,7 @@ function BlockFrame({
   );
 }
 
-function HeadingBlock({ block }: { block: BlocksHeading }) {
+function HeadingBlock({ block, lessonMarker }: { block: BlocksHeading; lessonMarker: string }) {
   const level = Math.min(6, Math.max(1, Number(block.level ?? 2)));
   const Tag = `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   const classes: Record<number, string> = {
@@ -116,6 +117,9 @@ function HeadingBlock({ block }: { block: BlocksHeading }) {
       data-provenance={block.provenance}
     >
       {block.title}
+      {block.provenance !== "source" ? (
+        <AiMarker text={lessonMarker} className="ml-2 align-middle" />
+      ) : null}
     </Tag>
   );
 }
@@ -284,35 +288,40 @@ function DiagramBlock({ block, ctx }: { block: BlocksDiagram; ctx: ReaderBlockCo
   const assetUrl = assetPath ? ctx.assetUrls[assetPath] : undefined;
   const assetFailed = assetPath ? Boolean(ctx.assetErrors[assetPath]) : false;
   const figureRef = useRef<HTMLElement>(null);
-  const shouldRequest = Boolean(assetPath && !assetUrl && !assetFailed);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
   const onAssetRequest = ctx.onAssetRequest;
+  const onAssetRelease = ctx.onAssetRelease;
 
   useEffect(() => {
-    if (!shouldRequest || !assetPath) return;
     const node = figureRef.current;
     if (!node) return;
     if (typeof IntersectionObserver === "undefined") {
-      onAssetRequest(assetPath);
+      setVisible(true);
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          observer.disconnect();
-          onAssetRequest(assetPath);
-        }
+        setVisible(entries.some((entry) => entry.isIntersecting));
       },
-      { rootMargin: "400px" },
+      { rootMargin: "600px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [assetPath, onAssetRequest, shouldRequest]);
+  }, []);
+
+  useEffect(() => {
+    if (!visible || !assetPath || assetFailed) return;
+    onAssetRequest(assetPath);
+    return () => {
+      onAssetRelease(assetPath);
+    };
+  }, [assetPath, assetFailed, onAssetRelease, onAssetRequest, visible]);
 
   return (
     <BlockFrame block={block} ctx={ctx} className="reader-diagram">
       <figure ref={figureRef} className="m-0">
         {embedded && !assetFailed ? (
-          assetUrl ? (
+          visible && assetUrl ? (
             <img
               src={assetUrl}
               alt={block.caption}
@@ -357,7 +366,7 @@ function DiagramBlock({ block, ctx }: { block: BlocksDiagram; ctx: ReaderBlockCo
 export function BlockView({ block, ctx }: { block: BlocksBlock; ctx: ReaderBlockContext }) {
   switch (block.type) {
     case "heading":
-      return <HeadingBlock block={block} />;
+      return <HeadingBlock block={block} lessonMarker={ctx.lessonText.aiMarker} />;
     case "theory":
       return <TheoryBlock block={block} ctx={ctx} />;
     case "note":

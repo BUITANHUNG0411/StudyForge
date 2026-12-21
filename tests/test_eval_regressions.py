@@ -223,4 +223,4 @@ class CaptionAndContractRegressions(unittest.TestCase):
         self.assertEqual(contracts.scene_errors(example), [])
         self.assertLessEqual({e["kind"] for e in example["entities"]}, contracts.CORE_ENTITY_KINDS)
         self.assertLessEqual({r["kind"] for r in example["relations"]}, contracts.CORE_RELATION_KINDS)
-        self.assertEqual(stages.PROMPT_VERSION, "20")
+        self.assertEqual(stages.PROMPT_VERSION, "21")

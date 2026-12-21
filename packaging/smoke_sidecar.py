@@ -148,6 +148,7 @@ def main():
                     "path": str(LESSON),
                     "adapter": "opencode",
                     "model": "opencode-go/deepseek-v4.1-flash",
+                    "mode": "full",
                 },
             )
             assert status == 202

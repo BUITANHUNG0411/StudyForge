@@ -37,7 +37,11 @@
           "const": "heading"
         },
         "provenance": {
-          "const": "source"
+          "enum": [
+            "source",
+            "ai-inferred",
+            "ai-generated"
+          ]
         },
         "title": {
           "type": "string",

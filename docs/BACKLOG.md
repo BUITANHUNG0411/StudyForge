@@ -17,9 +17,13 @@
   dangling-lead-in advisory; the vi-gpio response loses six summaries below the
   content threshold. Live generated-response quality remains unverified and
   requires separate authorization for the current prompt version.
-- **Future product mode — condensed “Ôn tập” (review) edition:** add a separate
-  opt-in condensed review edition. The default faithful lesson with chapter
-  summaries must not compress lab lessons.
+- **Summary mode follow-ups (implemented in 0.4.0):** Summary is now the default
+  whole-lesson single-request mode with the approved reference
+  `samples/eval/embedded-startup/EXPECTED_SUMMARY.md`; Full keeps the faithful
+  lesson unchanged. Out-of-target length currently warns rather than fails, and
+  lessons over the context budget stop before generation instead of chaining
+  extraction/final requests; both are deliberate limits to revisit with the
+  maintainer if needed.
 - **Deferred product features:** public GitHub input, further subject profiles and
   detection refinements beyond `embedded`/`coding`/`general`, caching
   and diagram verification refinements.
@@ -103,5 +107,9 @@
   (3 fresh runs each): virtualized reader blocks + lazy scenes reduced initial
   mounted blocks from 188 to 12, first lesson view median 121 ms -> 70 ms,
   peak RSS median 686.3 MiB -> 666.8 MiB; budgets live in `tokens.ui.budgets`
-  and details in `docs/DEVELOPMENT.md`. Re-measure after large changes; the
-  WebKitGTK baseline dominates memory, so larger gains need renderer changes.
+  and details in `docs/DEVELOPMENT.md`. Version 0.4.0 switched memory reporting
+  to per-process PSS (`packaging/measure_pss.py`, `packaging/verify_live.py`),
+  added off-screen scene/image unloading and minimal WebKit cache settings,
+  and recorded app/opencode PSS budgets under `tokens.ui.budgets`. Re-measure
+  after large changes; the WebKitGTK baseline still dominates memory, so larger
+  gains need renderer changes.

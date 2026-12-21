@@ -51,15 +51,21 @@ def diagram_errors(block: dict, lesson_dir: Path, source_texts: dict, cfg: dict,
 
 
 def degrade_diagrams(blocks: list, md_text: str, lesson_dir: Path, source_texts: dict,
-                     cfg: dict) -> tuple[list, list[str]]:
+                     cfg: dict, *, max_embedded: int | None = None) -> tuple[list, list[str]]:
     used = {b['id'] for b in blocks if isinstance(b, dict) and isinstance(b.get('id'), str)}
     out, warnings = [], []
+    embedded_kept = 0
     for index, block in enumerate(blocks):
         if not isinstance(block, dict) or block.get('type') != 'diagram':
             out.append(block)
             continue
         errors = diagram_errors(block, lesson_dir, source_texts, cfg, md_text)
+        if not errors and block.get('kind') == 'embedded' and max_embedded is not None \
+                and embedded_kept >= max_embedded:
+            errors = ['summary image limit exceeded']
         if not errors:
+            if block.get('kind') == 'embedded':
+                embedded_kept += 1
             out.append(block)
             continue
         replacement = {'id': block.get('id') if isinstance(block.get('id'), str) and block['id'].strip() else

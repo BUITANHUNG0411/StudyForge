@@ -56,6 +56,7 @@ describe("API client", () => {
       status: "queued",
       adapter: "opencode",
       model: "provider/model",
+      mode: "summary",
       created_at: 1,
       started_at: null,
       ended_at: null,
@@ -66,7 +67,10 @@ describe("API client", () => {
     vi.mocked(fetch).mockResolvedValue(
       new Response(JSON.stringify({ schema_version: 1, run }), { status: 202 }),
     );
-    const started = await startRun({ path: "/tmp/lesson.md", adapter: "opencode", model: "provider/model" });
+    const started = await startRun({
+      path: "/tmp/lesson.md", adapter: "opencode", model: "provider/model",
+      mode: "summary", parallel_parts: 1,
+    });
     expect(started).toEqual(run);
     const [url, init] = vi.mocked(fetch).mock.calls[0];
     expect(url).toBe("http://127.0.0.1:9000/runs");
@@ -76,6 +80,8 @@ describe("API client", () => {
       path: "/tmp/lesson.md",
       adapter: "opencode",
       model: "provider/model",
+      mode: "summary",
+      parallel_parts: 1,
     });
   });
 
@@ -105,7 +111,10 @@ describe("API client", () => {
         { status: 403 },
       ),
     );
-    const error = await startRun({ path: "/tmp/a.md", adapter: "opencode", model: "m" }).catch((value) => value);
+    const error = await startRun({
+      path: "/tmp/a.md", adapter: "opencode", model: "m",
+      mode: "summary", parallel_parts: 2,
+    }).catch((value) => value);
     expect(error).toBeInstanceOf(ApiRequestError);
     expect(error).toMatchObject({ status: 403, code: "local_paths_disabled", message: "pick from shell" });
   });

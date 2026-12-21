@@ -28,7 +28,7 @@ FIXTURE = REPO_ROOT / "tests" / "fixtures" / "vi_gpio_v15_live" / "attempt0.raw.
 LESSON = REPO_ROOT / "samples" / "vi-gpio" / "lesson.md"
 TAURI_DRIVER = Path.home() / ".local" / "bin" / "tauri-driver"
 WEBKIT_DRIVER = Path("/usr/bin/WebKitWebDriver")
-DEFAULT_APPIMAGE = REPO_ROOT / "ui" / "src-tauri" / "target" / "release" / "bundle" / "appimage" / "StudyForge_0.3.0_amd64.AppImage"
+DEFAULT_APPIMAGE = REPO_ROOT / "ui" / "src-tauri" / "target" / "release" / "bundle" / "appimage" / "StudyForge_0.4.0_amd64.AppImage"
 DEFAULT_SHOTS = REPO_ROOT / "docs" / "screenshots" / "installed"
 
 
@@ -185,7 +185,15 @@ def processes_for_marker(data_dir):
                 if line.startswith("VmRSS:"):
                     rss_kb = int(line.split()[1])
                     break
-            result.append({"pid": pid, "cmdline": cmdline, "rss_kb": rss_kb})
+            pss_kb = 0
+            try:
+                for line in Path(f"/proc/{pid}/smaps_rollup").read_text(encoding="utf-8").splitlines():
+                    if line.startswith("Pss:"):
+                        pss_kb = int(line.split()[1])
+                        break
+            except (OSError, ValueError, IndexError):
+                pass
+            result.append({"pid": pid, "cmdline": cmdline, "rss_kb": rss_kb, "pss_kb": pss_kb})
         except (OSError, ValueError):
             continue
     return result
@@ -392,6 +400,8 @@ def main():
                 "return (document.querySelector('[data-testid=\"selected-lesson\"]')?.textContent ?? '').includes('lesson.md')",
             )
             results["recent_lesson_reopened"] = True
+            # The recorded fixture is a Full-mode response; the app defaults to Summary.
+            driver.execute("document.querySelector('[data-testid=\"mode-full\"]').click(); return true;")
             sampler.start()
             results["screenshots"].append(write_screenshot(driver, shots_dir, "appimage-picked.png"))
             driver.execute("document.querySelector('[data-testid=\"start-run\"]').click(); return true;")

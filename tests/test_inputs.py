@@ -88,7 +88,7 @@ class InputTests(unittest.TestCase):
         output_root = self.root / "results"
         events = []
         with self.assertRaisesRegex(ValueError, "parent components"):
-            run.main(target, events.append, output_root=output_root)
+            run.main(target, events.append, output_root=output_root, mode="full")
         self.assertFalse(output_root.exists())
         self.assertIsNone(events[-1]["output_dir"])
 
@@ -100,7 +100,7 @@ class InputTests(unittest.TestCase):
         (self.root / "figure.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
         with patch.object(run.stages.backend, "run", side_effect=RuntimeError("end probe")) as provider, \
              contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "end probe"):
-            run.main(self.md, output_root=self.root / "results")
+            run.main(self.md, output_root=self.root / "results", mode="full")
         prompt = provider.call_args.args[0]
         self.assertIn("led.py", prompt)        # discovered sibling source file
         self.assertIn("figure.svg", prompt)    # discovered asset, in the manifest
@@ -116,7 +116,7 @@ class InputTests(unittest.TestCase):
         self.md.write_bytes(b"bad\0text")
         with patch("pipeline.stages.stage1") as stage1, contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(ValueError, "binary"):
-                run.main(self.md, output_root=self.root / "runs")
+                run.main(self.md, output_root=self.root / "runs", mode="full")
             stage1.assert_not_called()
         self.md.write_bytes(b"012345678")
         for key, cap in (("max_markdown_bytes", 8), ("max_total_bytes", 8), ("max_file_count", 0)):
@@ -156,7 +156,7 @@ class InputTests(unittest.TestCase):
         with patch.object(run.stages, "stage1", return_value=("prompt", dict(session_id="a", context_window=1000))), \
              patch("pipeline.stages.backend.run", side_effect=empty_reply), \
              contextlib.redirect_stdout(io.StringIO()):
-            paths = run.main(source, output_root=self.root / "runs")
+            paths = run.main(source, output_root=self.root / "runs", mode="full")
         self.assertEqual(len(set(paths)), 2)
         for name, blocks_path in zip(("a", "z"), paths, strict=True):
             self.assertEqual(blocks_path.name, "blocks.json")

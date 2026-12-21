@@ -63,7 +63,7 @@ class FixtureStepEvents(unittest.TestCase):
             self.addCleanup(item.stop)
         with contextlib.redirect_stdout(io.StringIO()):
             try:
-                blocks_path = run.main(fixture / "lesson" / md_name, events.append, output_root=Path(out_root.name))
+                blocks_path = run.main(fixture / "lesson" / md_name, events.append, output_root=Path(out_root.name), mode="full")
             except Exception:
                 blocks_path = None
         summary = None
@@ -123,7 +123,7 @@ class FixtureStepEvents(unittest.TestCase):
 
         prompt_event = by_step["prompt"]
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
-        self.assertEqual(prompt_event["prompt_version"], "20")
+        self.assertEqual(prompt_event["prompt_version"], "21")
         self.assertEqual(prompt_event["chars"], len(master))
         self.assertEqual(prompt_event["layers"],
                          ["teaching", "core_rules", "profile:embedded", "contract", "scene_vocabulary:embedded"])
@@ -189,7 +189,7 @@ class FixtureStepEvents(unittest.TestCase):
 
         master = next(e["text"] for e in events if e.get("kind") == "master_prompt")
         self.assertEqual(by_step["prompt"]["chars"], len(master))
-        self.assertEqual(by_step["prompt"]["prompt_version"], "20")
+        self.assertEqual(by_step["prompt"]["prompt_version"], "21")
         self.assertEqual(by_step["generate"]["tokens"], fixture_summary["tokens"])
         self.assertEqual(summary["context_window"], fixture_summary["context_window"])
 
@@ -213,7 +213,7 @@ class FixtureStepEvents(unittest.TestCase):
             events = []
             with patch("pipeline.stages.backend.run", side_effect=reply), \
                     contextlib.redirect_stdout(io.StringIO()):
-                blocks_path = run.main(V8 / "lesson" / "lesson.md", events.append, output_root=Path(d))
+                blocks_path = run.main(V8 / "lesson" / "lesson.md", events.append, output_root=Path(d), mode="full")
             self.assertEqual(len(calls), 2)
             self.assertIn("Your previous answer was rejected by validation", calls[1])
             self.assertEqual(events[-1]["kind"], "done")
@@ -246,7 +246,7 @@ class FixtureStepEvents(unittest.TestCase):
             with patch("pipeline.stages.backend.run", side_effect=reply), \
                     contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaises(RuntimeError):
-                    run.main(V8 / "lesson" / "lesson.md", events.append, output_root=Path(d))
+                    run.main(V8 / "lesson" / "lesson.md", events.append, output_root=Path(d), mode="full")
             summary = next(e["summary"] for e in reversed(events) if e.get("kind") == "error")
             steps = {event["step"]: event for event in summary["events"]}
             self.assertEqual(summary["status"], "cancelled")

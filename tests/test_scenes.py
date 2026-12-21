@@ -205,7 +205,7 @@ class SceneValidation(unittest.TestCase):
             'reads': 'uses', 'writes': 'flows_to', 'invokes': 'uses',
             'copies_to': 'transforms', 'maps_to': 'flows_to'})
         self.assertEqual(embedded_relations, coding_relations)
-        self.assertEqual(stages.PROMPT_VERSION, '20')
+        self.assertEqual(stages.PROMPT_VERSION, '21')
         prompt = contracts.scene_prompt(self.limits, coding_profile)
         embedded_prompt = contracts.scene_prompt(self.limits, embedded_profile)
         self.assertTrue(all(k in prompt for k in contracts.CORE_ENTITY_KINDS | contracts.CORE_RELATION_KINDS))
@@ -266,7 +266,7 @@ class SceneValidation(unittest.TestCase):
         self.assertTrue(scenes.validate(register_scene, {'lesson.md': SOURCE}, self.limits, profile=generic, profile_rules=self.rules))
 
     def test_prompt_v20_contract_is_compact_and_deterministic(self):
-        self.assertEqual(stages.PROMPT_VERSION, '20')
+        self.assertEqual(stages.PROMPT_VERSION, '21')
         cfg = stages.effective_config({})
         section = contracts.scene_prompt(cfg['scene'], stages.load_scene_profile('coding'))
         self.assertLess(len(section), 3500)

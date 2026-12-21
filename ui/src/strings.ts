@@ -50,6 +50,18 @@ export interface UiStrings {
   profilePending: string;
   profileName: (profile: string) => string;
   profileReason: (code: string | null) => string;
+  modeLabel: string;
+  modeSummary: string;
+  modeFull: string;
+  modeSummaryHint: string;
+  modeFullHint: string;
+  parallelLabel: string;
+  parallelOption: (parts: number) => string;
+  parallelHint: string;
+  readerModeLabel: string;
+  generateFullVersion: string;
+  generateSummary: string;
+  generatingOther: string;
   progressTitle: string;
   progressIdle: string;
   stageLabel: string;
@@ -163,6 +175,7 @@ const warningTemplatesVi: Record<string, (detail: string) => string> = {
   code_whitespace_restored: (detail) => `Đã khôi phục khoảng trắng cho khối mã ${detail} theo bài gốc`,
   summary_dropped: (detail) => `Đã bỏ tóm tắt chương gắn với khối ${detail}`,
   summary_trimmed: (detail) => `Đã lược bớt các ý trùng lặp trong tóm tắt của khối ${detail}`,
+  summary_length: (detail) => `Độ dài bản tóm tắt: ${detail}`,
   source_urls_appended: (detail) => `Đã thêm bảng liên kết cho các URL còn thiếu: ${detail}`,
   lead_in_dangling: (detail) => `Câu dẫn trước khối ${detail} không được theo ngay bởi khối được giới thiệu`,
   lead_in_double: (detail) => `Khối ${detail} có nhiều câu dẫn liên tiếp`,
@@ -186,6 +199,7 @@ const warningTemplatesEn: Record<string, (detail: string) => string> = {
   code_whitespace_restored: (detail) => `Restored whitespace for code block ${detail} from the source`,
   summary_dropped: (detail) => `Dropped chapter summary for block ${detail}`,
   summary_trimmed: (detail) => `Trimmed duplicate bullets from summary ${detail}`,
+  summary_length: (detail) => `Summary length: ${detail}`,
   source_urls_appended: (detail) => `Appended a references table for missing URLs: ${detail}`,
   lead_in_dangling: (detail) => `Lead-in before block ${detail} is not followed by the introduced block`,
   lead_in_double: (detail) => `Block ${detail} has multiple lead-in clauses`,
@@ -254,6 +268,18 @@ const vi: UiStrings = {
       embedded_toolchain: "có lệnh toolchain nhúng",
       embedded_signals: "tín hiệu vi điều khiển và cấp thấp",
     })[code ?? ""] ?? "không rõ",
+  modeLabel: "Chế độ",
+  modeSummary: "Tóm tắt",
+  modeFull: "Đầy đủ",
+  modeSummaryHint: "Bản ôn tập ngắn, có cảnh minh họa và bảng tra nhanh; một yêu cầu cho toàn bài.",
+  modeFullHint: "Bản học đầy đủ giữ toàn bộ nội dung và cấu trúc tiêu đề gốc.",
+  parallelLabel: "Số phần chạy song song",
+  parallelOption: (parts) => `${parts} phần`,
+  parallelHint: "Chọn 1 để tiết kiệm bộ nhớ hoặc 2 để chạy nhanh hơn ở chế độ Đầy đủ.",
+  readerModeLabel: "Chế độ đã dùng",
+  generateFullVersion: "Tạo bản đầy đủ",
+  generateSummary: "Tạo bản tóm tắt",
+  generatingOther: "Đang bắt đầu…",
   progressTitle: "Tiến trình xử lý",
   progressIdle: "Tiến trình và kết quả sẽ hiển thị ở đây sau khi bạn bắt đầu.",
   stageLabel: "Giai đoạn",
@@ -425,6 +451,18 @@ const en: UiStrings = {
       embedded_toolchain: "embedded toolchain commands",
       embedded_signals: "microcontroller and low-level signals",
     })[code ?? ""] ?? "unknown",
+  modeLabel: "Mode",
+  modeSummary: "Summary",
+  modeFull: "Full",
+  modeSummaryHint: "A short visual study summary with scenes and quick-reference tables; one request for the whole lesson.",
+  modeFullHint: "The full faithful lesson preserving all content and source heading structure.",
+  parallelLabel: "Parallel parts",
+  parallelOption: (parts) => `${parts} ${parts === 1 ? "part" : "parts"}`,
+  parallelHint: "Choose 1 to save memory or 2 for faster Full-mode runs.",
+  readerModeLabel: "Run mode",
+  generateFullVersion: "Generate full version",
+  generateSummary: "Generate summary",
+  generatingOther: "Starting…",
   progressTitle: "Processing progress",
   progressIdle: "Progress and results will appear here after you start.",
   stageLabel: "Stage",

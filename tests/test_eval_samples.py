@@ -13,7 +13,8 @@ class EvalSamples(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
-        cls.lessons = inputs.load(EVAL_DIR, cls.cfg["input"])
+        cls.lessons = [lesson for lesson in inputs.load(EVAL_DIR, cls.cfg["input"])
+                       if lesson.path.name != "EXPECTED_SUMMARY.md"]
         cls.notes = {
             line.split(" — ", 1)[0].strip(): line
             for line in (EVAL_DIR / "NOTES.txt").read_text(encoding="utf-8").splitlines()

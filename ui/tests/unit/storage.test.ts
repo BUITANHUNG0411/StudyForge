@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { loadSelection, resolveSelection, saveSelection } from "../../src/features/run-screen/storage";
+import {
+  loadParallelParts,
+  loadRunMode,
+  loadSelection,
+  resolveSelection,
+  saveParallelParts,
+  saveRunMode,
+  saveSelection,
+} from "../../src/features/run-screen/storage";
 
 function fakeStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
@@ -52,5 +60,19 @@ describe("run-screen selection storage", () => {
       model: "",
     });
     expect(resolveSelection([], { adapter: "opencode", model: "m" })).toEqual({ adapter: "", model: "" });
+  });
+
+  it("defaults mode to Summary and parallel parts to 2, and remembers valid choices", () => {
+    const storage = fakeStorage();
+    expect(loadRunMode(storage)).toBe("summary");
+    expect(loadParallelParts(storage)).toBe(2);
+    saveRunMode("full", storage);
+    saveParallelParts(1, storage);
+    expect(loadRunMode(storage)).toBe("full");
+    expect(loadParallelParts(storage)).toBe(1);
+    expect(loadRunMode(fakeStorage({ "studyforge.mode.v1": "bogus" }))).toBe("summary");
+    expect(loadParallelParts(fakeStorage({ "studyforge.parallel.v1": "9" }))).toBe(2);
+    expect(loadRunMode(null)).toBe("summary");
+    expect(loadParallelParts(null)).toBe(2);
   });
 });

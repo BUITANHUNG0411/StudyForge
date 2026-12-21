@@ -26,11 +26,11 @@ v20 describes the versioned envelope and compact core-plus-profile scene vocabul
 
 ## Block
 
-Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Older recorded blocks without `level`/heading metadata remain valid; validation checks their source heading order and inserts missing parent heading blocks from the canonical source outline with exact title/level, provenance `source` and a logged warning. Existing metadata is left unchanged. Content is stored in flat per-type fields as listed below.
+Ordered list. Common fields: `id` (stable, unique), `type`, `provenance`. Optional on any block: `title` (source heading for the block's section, or a short non-source supplementary title) and `level` (source Markdown heading depth 1–6; requires a title). Older recorded blocks without `level`/heading metadata remain valid; Full mode validation checks their source heading order and inserts missing parent heading blocks from the canonical source outline with exact title/level, provenance `source` and a logged warning. Summary mode does not require or restore source headings and allows thematic AI headings (`provenance: "ai-generated"` or `"ai-inferred"`) that carry the localized AI marker in the reader; Full mode still rejects non-source headings and requires exact source titles. Existing metadata is left unchanged. Content is stored in flat per-type fields as listed below.
 
 | type | extra fields |
 |---|---|
-| `heading` | `title` (exact source heading, provenance `source` only; no body) |
+| `heading` | `title` (exact source heading with provenance `source` in Full mode; thematic AI-written title with `ai-generated`/`ai-inferred` in Summary mode; no body) |
 | `theory`, `note` | text (inline Markdown subset: `code`, bold/italic, `[label](url)` links, and lists kept one item per line). A `note` may set optional `role: "summary"` for the per-chapter quick summary; summary notes require provenance `ai-generated`, 3–5 bullet lines and no source-absent numbers/hex/registers/file names/code identifiers. Summaries are kept only when the top-level chapter has at least `[flow].summary_min_source_words` source words or two subsections; meta bullets about the lesson/document/figures/images are dropped, near-copy bullets (token Jaccard ≥ `[flow].summary_copy_overlap` to a source sentence) are dropped, and fewer than 3 remaining bullets drops the summary. Invalid, duplicate, meta/near-copy-trimmed-to-fewer-than-3 or low-content summaries are dropped with a warning (no retry); summary block titles must not be treated as source headings by consumers. |
 | `code` | `lang`, `source_file`, `text` |
 | `terminal` | `shell`, `input`, `output` (string), optional `output_state` (`known_empty` \| `unknown`, only with empty output). Split provenance: `input` is always source-verified/verbatim and block `provenance` describes the output; consumers must show the unverified marker on the generated output part only. `known_empty` means the source states the command is silent on success AND the selected profile's rules identify the command as silent-on-success (examples live in the selected subject profile and machine rules in `profiles/<profile>.rules.v1.json`), rendering "(no output)"; `unknown` means the source did not provide output, no state was supplied, or the model expects an error/warning negative test, and renders a neutral localized "run the command to see its output" line, never claiming no output and never labelled source. The validator does not guess expected-error prose in any language: it enforces the selected profile's silent-command rules, while prompt guidance tells the model to use `unknown` for expected errors and keep source error text as output. If the source gives expected error text, keep it as source output |
@@ -96,6 +96,16 @@ Semantic:
   dangling-prose phrase referring to a dropped sibling OS variant is a
   live-acceptance check because the pipeline does not rewrite prose.
 
+## Summary mode validation
+
+Summary mode is the default user-facing mode and uses the same strict JSON envelope and `blocks.v2` schema with mode-specific rules (`pipeline/stages.validate_response(..., mode="summary")`):
+
+- **Allowed:** thematic AI-written headings without source-heading order/restoration; omitted source headings; near-copy wording in AI-written summary prose that states source facts (the Full-mode per-chapter `role: "summary"` note filter and near-copy trim are not applied); reorganized quick-reference tables.
+- **Mandatory:** schema; provenance (summary `heading`/`theory`/`note`/`table` wording must be `ai-generated` or `ai-inferred`, never `source`; verbatim code/terminal and exact source diagram captions keep normal source rules); source-token fidelity (every technical token in summary headings/theory/notes/table cells — code-span commands/tokens, numbers, hex values, registers, symbols, file names, paths, identifiers and flags — must appear in the source); verbatim code/terminal checks; language check; diagram/scene safety and source fidelity; diagram asset existence and plain-text captions.
+- **Length target:** `[summary].min_word_fraction`/`max_word_fraction` (default `0.15`–`0.20` of the lesson Markdown source word count; prompt context supplies the exact target word range). Length is a quality target: out-of-range summaries are kept with a `summary length ...` warning, and `summary_words`, `source_words`, `summary_fraction`, `target_words_min`/`max` are recorded in the validate step and `summary.json`.
+- **Visuals:** at least one valid drawable scene is required when the lesson describes a process or structure (deterministic signal: embedded profile with content, numbered step headings, ≥3 ordered-list items, or ≥2 sequence cues). A response with no valid kept scene is rejected with the scene drop reasons as feedback, triggering the one approved validation retry; a lesson without such a signal may omit scenes. Individual invalid scenes still degrade to placeholders. At most `[summary].max_images` (default 2) valid embedded source diagrams are kept; extra embedded diagrams degrade to captioned reference placeholders with a warning. Validate facts record `scenes_kept`/`scenes_dropped`, `images_used`/`images_dropped`.
+- **Mode recording:** `summary.json` and `meta.json` (`run_mode`) record `mode` (`summary`/`full`); the Full master prompt text remains byte-identical to v20, while `PROMPT_VERSION` is `21` and Summary uses its own master prompt layers (`summary_rules`, `profile`, `summary_profile`, `contract`, `scene_vocabulary`).
+
 ## Split parts and failed-part placeholders
 
 Every lesson is split into ordered parts validated through the shared gate in
@@ -112,7 +122,7 @@ containing the first cause; the API result lists it in `failed_parts` with its
 `block_id`. The reader marks these blocks distinctly and offers re-running only
 the failed parts.
 
-## Strict JSON envelope (prompt v20)
+## Strict JSON envelope (prompt v21; Full contract bytes unchanged from v20)
 
 `schema.SCHEMA_TEXT` requires one strict, literal JSON object inside the fixed
 `<<<BLOCKS ... BLOCKS>>>` delimiters. JavaScript expressions, `.map()`, functions,

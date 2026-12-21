@@ -208,7 +208,7 @@ class ApiTest(unittest.TestCase):
         outside.write_text("# Outside\n", encoding="utf-8")
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(outside),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 403)
         self.assert_contract(body, "error")
         self.assertEqual(body["error"]["code"], "path_not_allowed")
@@ -219,7 +219,7 @@ class ApiTest(unittest.TestCase):
         try:
             with self.assertRaisesRegex(ApiError, "local lesson paths"):
                 disabled.start_run({"schema_version": 1, "path": str(self.lesson),
-                                    "adapter": "fake", "model": "model-x"})
+                                    "adapter": "fake", "model": "model-x", "mode": "full"})
         finally:
             disabled.manager.close()
 
@@ -230,7 +230,7 @@ class ApiTest(unittest.TestCase):
         ]
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         events = self.read_events(body["run"]["run_id"])
         self.assertEqual(events[-1]["kind"], "done")
@@ -287,7 +287,7 @@ class ApiTest(unittest.TestCase):
     def test_start_events_result_and_real_blocks_json(self):
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         self.assert_contract(body, "run_response")
         run_id = body["run"]["run_id"]
@@ -340,7 +340,7 @@ class ApiTest(unittest.TestCase):
         shutil.copytree(V8 / "lesson", recorded_lesson)
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(recorded_lesson / "lesson.md"),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         run_id = body["run"]["run_id"]
         events = self.read_events(run_id)
@@ -396,7 +396,7 @@ class ApiTest(unittest.TestCase):
         shutil.copytree(V8 / "lesson", recorded_lesson)
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(recorded_lesson / "lesson.md"),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         original_id = body["run"]["run_id"]
         self.assertEqual(self.wait_run(original_id)["status"], "succeeded")
@@ -529,7 +529,7 @@ class ApiTest(unittest.TestCase):
         self.fake.started = started
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         run_id = body["run"]["run_id"]
         self.assertTrue(started.wait(5))
@@ -569,13 +569,13 @@ class ApiTest(unittest.TestCase):
         self.fake.started = started
         status, first, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         first_id = first["run"]["run_id"]
         self.assertTrue(started.wait(5))
         status, second, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         second_id = second["run"]["run_id"]
         self.assertEqual(self.wait_run(second_id, terminal=False)["status"], "queued")
@@ -634,7 +634,7 @@ class ApiTest(unittest.TestCase):
             self.assert_contract(error, "error")
             status, error = call("POST", "/runs", token="shell-secret", body={
                 "schema_version": 1, "path": str(outside),
-                "adapter": "fake", "model": "model-x"})
+                "adapter": "fake", "model": "model-x", "mode": "full"})
             self.assertEqual(status, 401)
             self.assert_contract(error, "error")
             status, error = call("POST", "/shell/lesson-path", token="shell-secret", body={
@@ -647,7 +647,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(registered["path"], str(outside.resolve()))
             status, run = call("POST", "/runs", token="viewer-token", body={
                 "schema_version": 1, "path": str(outside),
-                "adapter": "fake", "model": "model-x"})
+                "adapter": "fake", "model": "model-x", "mode": "full"})
             self.assertEqual(status, 202)
             self.assert_contract(run, "run_response")
             run_id = run["run"]["run_id"]
@@ -660,7 +660,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(state["run"]["status"], "succeeded")
             status, error = call("POST", "/runs", token="viewer-token", body={
                 "schema_version": 1, "path": str(unprovided),
-                "adapter": "fake", "model": "model-x"})
+                "adapter": "fake", "model": "model-x", "mode": "full"})
             self.assertEqual(status, 403)
             self.assert_contract(error, "error")
             self.assertEqual(error["error"]["code"], "local_paths_disabled")
@@ -786,7 +786,7 @@ class ApiTest(unittest.TestCase):
         (folder / "a.md").write_text("# A\n", encoding="utf-8")
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(folder),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 400)
         self.assert_contract(body, "error")
         self.assertEqual(body["error"]["code"], "invalid_path")
@@ -807,7 +807,7 @@ class ApiTest(unittest.TestCase):
         self.fake.fail_message = "boom at /tmp/secretpath/file\nsee /home/user/My Lessons/lesson.md"
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         run_id = body["run"]["run_id"]
         events = self.read_events(run_id)
@@ -828,7 +828,7 @@ class ApiTest(unittest.TestCase):
         self.fake.response = make_response("<<<BLOCKS\n{not json}\nBLOCKS>>>")
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         run_id = body["run"]["run_id"]
         events = self.read_events(run_id)
@@ -883,7 +883,7 @@ class ApiTest(unittest.TestCase):
         self.fake.response = make_response("<<<BLOCKS\n{not json}\nBLOCKS>>>")
         status, body, _ = self.request("POST", "/runs", body={
             "schema_version": 1, "path": str(self.lesson),
-            "adapter": "fake", "model": "model-x"})
+            "adapter": "fake", "model": "model-x", "mode": "full"})
         self.assertEqual(status, 202)
         self.assertEqual(self.wait_run(body["run"]["run_id"])["status"], "succeeded_with_errors")
         original_id = body["run"]["run_id"]
@@ -943,6 +943,97 @@ class ApiTest(unittest.TestCase):
             httpd.server_close()
             restart.manager.close()
         self.assertTrue(original_id.startswith("run-"))
+
+    def test_summary_default_mode_other_mode_endpoint_and_parallel_override(self):
+        summary_raw = (
+            '<<<BLOCKS\n{"schema_version":2,"blocks":['
+            '{"id":"h","type":"heading","provenance":"ai-generated","title":"Tóm tắt","level":1},'
+            '{"id":"t","type":"theory","provenance":"ai-generated","text":"Source text."}]}\nBLOCKS>>>'
+        )
+        self.fake.response = make_response(summary_raw)
+        seen = {}
+        real_main = pipeline_run.main
+
+        def capture(*args, **kwargs):
+            seen.update(kwargs)
+            return real_main(*args, **kwargs)
+
+        with mock.patch("api.runs.pipeline_run.main", side_effect=capture):
+            status, body, _ = self.request("POST", "/runs", body={
+                "schema_version": 1, "path": str(self.lesson),
+                "adapter": "fake", "model": "model-x"})
+            self.assertEqual(status, 202)
+            self.assert_contract(body, "run_response")
+            self.assertEqual(body["run"]["mode"], "summary")
+            run_id = body["run"]["run_id"]
+            run = self.wait_run(run_id)
+            self.assertEqual(run["status"], "succeeded")
+            self.assertEqual(run["mode"], "summary")
+            self.assertEqual(seen["mode"], "summary")
+            status, result, _ = self.request("GET", f"/runs/{run_id}/result")
+            self.assertEqual(status, 200)
+            self.assert_contract(result, "run_result")
+            self.assertEqual(result["mode"], "summary")
+
+            self.fake.response = make_response(simple_raw)
+            status, body, _ = self.request("POST", f"/runs/{run_id}/generate-other", body={
+                "schema_version": 1, "mode": "full"})
+            self.assertEqual(status, 202)
+            self.assert_contract(body, "run_response")
+            self.assertEqual(body["run"]["mode"], "full")
+            full_id = body["run"]["run_id"]
+            full_run = self.wait_run(full_id)
+            self.assertEqual(full_run["status"], "succeeded")
+            self.assertEqual(full_run["mode"], "full")
+            self.assertEqual(seen["mode"], "full")
+            status, full_result, _ = self.request("GET", f"/runs/{full_id}/result")
+            self.assertEqual(full_result["mode"], "full")
+
+            self.fake.response = make_response(simple_raw)
+            status, body, _ = self.request("POST", "/runs", body={
+                "schema_version": 1, "path": str(self.lesson),
+                "adapter": "fake", "model": "model-x", "mode": "full", "parallel_parts": 1})
+            self.assertEqual(status, 202)
+            self.wait_run(body["run"]["run_id"])
+            self.assertEqual(seen["mode"], "full")
+            self.assertEqual(seen["max_parallel"], 1)
+
+        status, error, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x", "mode": "bogus"})
+        self.assertEqual(status, 400)
+        self.assert_contract(error, "error")
+        status, error, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x", "parallel_parts": 3})
+        self.assertEqual(status, 400)
+        self.assert_contract(error, "error")
+        status, error, _ = self.request("POST", f"/runs/{run_id}/generate-other", body={
+            "schema_version": 1, "mode": "nope"})
+        self.assertEqual(status, 400)
+        self.assert_contract(error, "error")
+
+    def test_generate_other_unavailable_for_failed_run(self):
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x", "mode": "full"})
+        # First run succeeds; a failed run has no validated result to switch.
+        self.wait_run(body["run"]["run_id"])
+        self.fake.fail_message = "provider exploded"
+        status, body, _ = self.request("POST", "/runs", body={
+            "schema_version": 1, "path": str(self.lesson),
+            "adapter": "fake", "model": "model-x", "mode": "full"})
+        failed_id = body["run"]["run_id"]
+        self.assertEqual(self.wait_run(failed_id)["status"], "failed")
+        status, error, _ = self.request("POST", f"/runs/{failed_id}/generate-other", body={
+            "schema_version": 1, "mode": "summary"})
+        self.assertEqual(status, 409)
+        self.assert_contract(error, "error")
+        self.assertEqual(error["error"]["code"], "mode_unavailable")
+        self.fake.fail_message = None
+        status, error, _ = self.request("POST", "/runs/run-0123456789abcdef/generate-other", body={
+            "schema_version": 1, "mode": "summary"})
+        self.assertEqual(status, 404)
 
     def test_unknown_run_and_unknown_endpoint_return_error_contracts(self):
         run_id = "run-0123456789abcdef"

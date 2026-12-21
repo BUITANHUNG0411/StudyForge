@@ -210,7 +210,7 @@ class SecondProfileEndToEnd(unittest.TestCase):
                 patch.object(stages, "PROFILES_DIR", PROFILES), \
                 patch.object(opencode, "run", side_effect=answer), \
                 contextlib.redirect_stdout(io.StringIO()):
-            blocks_path = run.main(lesson, events.append, output_root=root / "runs")
+            blocks_path = run.main(lesson, events.append, output_root=root / "runs", mode="full")
         return blocks_path, events
 
     def test_fake_second_profile_is_selected_for_prompt_and_scene_vocabulary(self):
@@ -266,7 +266,7 @@ class SecondProfileEndToEnd(unittest.TestCase):
                 "text": response(document), "session_id": "general-stage2",
                 "context_window": 10000}), \
                 contextlib.redirect_stdout(io.StringIO()):
-            blocks_path = run.main(lesson, events.append, output_root=root / "runs")
+            blocks_path = run.main(lesson, events.append, output_root=root / "runs", mode="full")
         summary = json.loads((blocks_path.parent / "summary.json").read_text(encoding="utf-8"))
         prompt_event = {event["step"]: event for event in summary["events"]}["prompt"]
         self.assertEqual(summary["profile"], "general")

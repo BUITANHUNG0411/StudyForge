@@ -28,18 +28,42 @@ def universal_rules():
     return section((ROOT / "profiles" / "universal.md").read_text(encoding="utf-8"),
                    "Universal content rules (all subjects)")
 
-def main(md_path, on_event=None, *, output_root=None, adapter=None, model=None, retry_from=None):
+
+def summary_rules():
+    return section((ROOT / "profiles" / "universal.md").read_text(encoding="utf-8"),
+                   "Summary mode content rules")
+
+
+def _summary_plan(md_text, md_path):
+    """Single whole-lesson part for Summary mode so the model sees the full source."""
+    lines = md_text.splitlines(keepends=True) or [""]
+    title = _lesson_title(md_text, md_path)
+    outline = [{"level": node["level"], "title": node["title"]}
+               for node in stages.source_outline(md_text)]
+    part = splitting.Part(1, title, 1, 0, len(lines), md_text, len(md_text), [], heading_line=0)
+    return splitting.SplitPlan(title=title, outline=outline, parts=[part])
+
+
+def main(md_path, on_event=None, *, output_root=None, adapter=None, model=None, retry_from=None,
+         mode="summary", max_parallel=None):
     """Return a blocks.json path for a file, or ordered paths for a folder.
 
     `adapter` and `model` override ``config.toml`` for this run only; unknown
     selections raise instead of falling back to another CLI or model.
     `retry_from` is a previous completed-with-errors run directory: its
     successful parts are reused and only its failed parts are generated again.
+    `mode` is "summary" (default) or "full"; `max_parallel` overrides
+    `[flow].max_parallel_generate` for this run only.
     """
+    if mode not in ("summary", "full"):
+        raise ValueError(f"unknown mode: {mode!r}")
+    if max_parallel is not None and (type(max_parallel) is not int or max_parallel < 1):
+        raise ValueError("max_parallel must be a positive integer")
     path = Path(md_path).absolute()
     output_root = Path(output_root or default_output_root()).absolute()
     if not path.is_dir():
-        return _one(path, output_root, on_event, adapter=adapter, model=model, retry_from=retry_from)
+        return _one(path, output_root, on_event, adapter=adapter, model=model, retry_from=retry_from,
+                    mode=mode, max_parallel=max_parallel)
     try:
         cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
         selected_adapter, selected_model, _module = select_adapter(cfg, adapter, model)
@@ -52,7 +76,8 @@ def main(md_path, on_event=None, *, output_root=None, adapter=None, model=None, 
     folder_hashes = _folder_source_hashes(path)
     return [_one(lesson.path, output_root, on_event, lesson, names, name,
                  source_root=path, folder_hashes=folder_hashes,
-                 adapter=selected_adapter, model=selected_model)
+                 adapter=selected_adapter, model=selected_model,
+                 mode=mode, max_parallel=max_parallel)
             for lesson, name in zip(lessons, names, strict=True)]
 
 
@@ -299,6 +324,7 @@ def _build_summary(state, status, stage):
         "auxiliary_requests": usage["auxiliary_requests"],
         "auxiliary_requests_reported": usage["auxiliary_requests"] is not None,
         "context_window": int(state.get("context_window", 0) or 0),
+        "mode": state.get("mode", "full"),
         "split": bool(state.get("split", False)),
         "parts": [dict(part) for part in state.get("parts", [])],
         "failed_parts": [dict(part) for part in state.get("failed_parts", [])],
@@ -333,13 +359,16 @@ def _write_summary(out, summary):
 
 
 def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_root=None,
-         folder_hashes=None, adapter=None, model=None, retry_from=None):
+         folder_hashes=None, adapter=None, model=None, retry_from=None, mode="summary",
+         max_parallel=None):
+    if mode not in ("summary", "full"):
+        raise ValueError(f"unknown mode: {mode!r}")
     stage = "input"
     out = log_path = None
     state = {"started": time.monotonic(), "results": [], "warnings": [],
              "warning_entries": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": None,
-             "context_window": 0, "split": False, "parts": [], "failed_parts": [],
+             "context_window": 0, "mode": mode, "split": False, "parts": [], "failed_parts": [],
              "adapter": None, "requested_model": None, "error": None, "events": [],
              "profile": None, "profile_reason": None, "profile_reason_code": None}
     emit_lock = threading.RLock()
@@ -363,6 +392,8 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
         selected_adapter, selected_model, _module = select_adapter(cfg, adapter, model)
         cfg.setdefault("backend", {})["adapter"] = selected_adapter
         cfg["backend"]["model"] = selected_model
+        if max_parallel is not None:
+            cfg["flow"]["max_parallel_generate"] = int(max_parallel)
         state["adapter"] = selected_adapter
         parent = output_root / md.parent.name
         parent.mkdir(parents=True, exist_ok=True)
@@ -390,7 +421,7 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
                 if lesson is None:
                     lesson, = inputs.load(md, cfg["input"], exclude=output_root)
                 meta = {"mode": "folder" if batch else "file", "lessons": batch or [md.name],
-                        "lesson": name or md.name}
+                        "lesson": name or md.name, "run_mode": mode}
                 meta.update(_source_meta_fields(
                     lesson.path, lesson, folder_input=bool(batch),
                     source_root=source_root if batch else None,
@@ -398,7 +429,7 @@ def _one(md, output_root, on_event, lesson=None, batch=None, name=None, source_r
                 (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
                 steps.finish("read", **_read_facts(lesson))
                 blocks_path = _generate(lesson, cfg, out, log, emit, change_stage, state, steps,
-                                        retry_from=retry_from)
+                                        retry_from=retry_from, mode=mode)
             except Exception as exc:
                 print(redact(f"ERROR [{stage}]: {exc}"), file=stream, flush=True)
                 raise
@@ -763,7 +794,7 @@ def _heading_chain_for_part(outline, part):
     return []
 
 
-def _merge_part_outcomes(plan, outcomes_by_index, md_text):
+def _merge_part_outcomes(plan, outcomes_by_index, md_text, *, anchor_headings=True):
     """Concatenate validated part documents in source order, renumber block/scene
     IDs deterministically, insert failed-part placeholders (after any missing
     source headings required by source order) and remap part warnings."""
@@ -815,22 +846,23 @@ def _merge_part_outcomes(plan, outcomes_by_index, md_text):
             for warning in outcome.get("warnings") or []:
                 part_warnings.append(_remap_warning(warning, id_map))
         else:
-            # Anchor the placeholder under any missing source headings that
-            # belong at this source position, before whole-lesson restoration.
-            represented = _represented_heading_indices(merged_blocks, outline)
-            max_index = max(represented) if represented else -1
-            for node in _heading_chain_for_part(outline, part):
-                if node["index"] in represented:
-                    continue
-                if represented and node["index"] < max_index:
-                    continue
-                block_count += 1
-                merged_blocks.append({
-                    "id": f"b{block_count}", "type": "heading", "provenance": "source",
-                    "title": node["title"], "level": node["level"],
-                })
-                represented.add(node["index"])
-                max_index = max(max_index, node["index"])
+            if anchor_headings:
+                # Anchor the placeholder under any missing source headings that
+                # belong at this source position, before whole-lesson restoration.
+                represented = _represented_heading_indices(merged_blocks, outline)
+                max_index = max(represented) if represented else -1
+                for node in _heading_chain_for_part(outline, part):
+                    if node["index"] in represented:
+                        continue
+                    if represented and node["index"] < max_index:
+                        continue
+                    block_count += 1
+                    merged_blocks.append({
+                        "id": f"b{block_count}", "type": "heading", "provenance": "source",
+                        "title": node["title"], "level": node["level"],
+                    })
+                    represented.add(node["index"])
+                    max_index = max(max_index, node["index"])
             cause = outcome.get("cause") or "generation failed"
             block_count += 1
             new_id = f"b{block_count}"
@@ -852,7 +884,7 @@ def _merge_part_outcomes(plan, outcomes_by_index, md_text):
     return merged_document, failed_parts, part_warnings
 
 
-def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_from=None):
+def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_from=None, mode="full"):
     md = lesson.path
     sources = lesson.sources
     md_text = sources[md.name]
@@ -867,23 +899,32 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
     state["profile"] = profile_name
     state["profile_reason"] = profile_reason
     state["profile_reason_code"] = profile_reason_code
+    state["mode"] = mode
     scene_profile = stages.load_scene_profile(profile_name)
     profile_rules = stages.load_profile_rules(profile_name)
-    docs = {"universal": universal_rules(),
-            "profile": stages.load_profile(profile_name),
-            "scene_vocabulary": scene_profile}
+    if mode == "summary":
+        docs = {"summary_rules": summary_rules(),
+                "summary_profile": stages.load_summary_profile(profile_name),
+                "scene_vocabulary": scene_profile}
+    else:
+        docs = {"universal": universal_rules(),
+                "profile": stages.load_profile(profile_name),
+                "scene_vocabulary": scene_profile}
     change_stage("stage1")
     steps.start("prompt")
-    master, s1 = stages.stage1(md_text, lesson_dir, sources, cfg, docs, log)
+    master, s1 = stages.stage1(md_text, lesson_dir, sources, cfg, docs, log, mode=mode)
     (out / "master_prompt.txt").write_text(master, encoding="utf-8")
     emit("master_prompt", text=master)
     window = s1["context_window"]
     budget = int(window * cfg["input"]["context_use_fraction"])
     state["context_window"] = window
     flow = cfg["flow"]
-    plan = splitting.split_lesson(
-        md_text, min_chars=flow["split_min_chars"], max_chars=flow["split_max_chars"],
-        fallback_title=_lesson_title(md_text, md))
+    if mode == "summary":
+        plan = _summary_plan(md_text, md)
+    else:
+        plan = splitting.split_lesson(
+            md_text, min_chars=flow["split_min_chars"], max_chars=flow["split_max_chars"],
+            fallback_title=_lesson_title(md_text, md))
     state["split"] = len(plan.parts) > 1
     prompts = {}
     for part in plan.parts:
@@ -895,6 +936,18 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
             "part": {"index": part.index, "total": len(plan.parts),
                      "heading": part.heading, "level": part.level},
         }
+        if mode == "summary":
+            summary_cfg = stages.effective_config(cfg)["summary"]
+            source_words = schema.source_word_count(md_text)
+            context.update({
+                "mode": "summary",
+                "source_words": source_words,
+                "target_words": {
+                    "min": round(source_words * float(summary_cfg["min_word_fraction"])),
+                    "max": round(source_words * float(summary_cfg["max_word_fraction"])),
+                },
+                "max_images": summary_cfg["max_images"],
+            })
         base = stages.stage2_message(master, json.dumps(part_sources, ensure_ascii=False),
                                      part_manifest, context=context)
         est = int(sum(len(source) for source in part_sources.values()) / 2.5)
@@ -903,10 +956,12 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
     steps.finish("prompt",
                  prompt_version=s1.get("prompt_version", stages.PROMPT_VERSION),
                  chars=len(master),
-                 layers=list(s1.get("layers", stages.prompt_layers(profile_name, scene_profile))),
+                 layers=list(s1.get("layers", stages.prompt_layers(profile_name, scene_profile, mode))),
                  profile=profile_name, profile_reason=profile_reason,
-                 profile_reason_code=profile_reason_code)
-    log(f"Context window {window}; budget {budget}; lesson split into {len(plan.parts)} part(s)")
+                 profile_reason_code=profile_reason_code, mode=mode)
+    log(f"Context window {window}; budget {budget}; "
+        + (f"summary mode: whole lesson in 1 part" if mode == "summary"
+           else f"lesson split into {len(plan.parts)} part(s)"))
     for part in plan.parts:
         info = prompts[part.index]
         log(f"Part {part.index}/{len(plan.parts)} ({part.heading}): {part.chars} source chars; "
@@ -1073,11 +1128,17 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
                 raw_text = result.get("text", "") if isinstance(result, dict) else ""
                 raw_file = _write_attempt_raw(out, part.index, attempt, raw_text)
                 part_document = {}
-                blocks, errs, ws, facts = stages.validate_response(
-                    raw_text, part.validation_md, lesson_dir, sources, cfg,
-                    document_out=part_document, scene_profile=scene_profile,
-                    profile_rules=profile_rules, part_mode=True,
-                    summary_md_text=md_text)
+                if mode == "summary":
+                    blocks, errs, ws, facts = stages.validate_response(
+                        raw_text, md_text, lesson_dir, sources, cfg,
+                        document_out=part_document, scene_profile=scene_profile,
+                        profile_rules=profile_rules, mode="summary")
+                else:
+                    blocks, errs, ws, facts = stages.validate_response(
+                        raw_text, part.validation_md, lesson_dir, sources, cfg,
+                        document_out=part_document, scene_profile=scene_profile,
+                        profile_rules=profile_rules, part_mode=True,
+                        summary_md_text=md_text)
                 stored_errors = [redact(str(error)) for error in errs]
                 attempts.append({
                     "attempt": attempt,
@@ -1185,12 +1246,13 @@ def _generate(lesson, cfg, out, log, emit, change_stage, state, steps, retry_fro
                                      if index not in reused])
     steps.start("validate")
     merged_document, failed_parts, part_warnings = _merge_part_outcomes(
-        plan, outcomes_by_index, md_text)
+        plan, outcomes_by_index, md_text, anchor_headings=(mode == "full"))
     raw_merged = "<<<BLOCKS\n" + json.dumps(merged_document, ensure_ascii=False) + "\nBLOCKS>>>"
     final_document = {}
     final_blocks, merge_errors, merge_warnings, merge_facts = stages.validate_response(
         raw_merged, md_text, lesson_dir, sources, cfg, document_out=final_document,
-        scene_profile=scene_profile, profile_rules=profile_rules)
+        scene_profile=scene_profile, profile_rules=profile_rules, mode=mode,
+        require_scene=False)
     if merge_errors:
         state["validation_errors"] = list(merge_errors)
         first = redact(str(merge_errors[0])).splitlines()[0][:200]
@@ -1280,7 +1342,7 @@ def _copy_split_raw(old_run, out, relative):
 
 
 def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg, output_root,
-                          on_event, source_verified):
+                          on_event, source_verified, mode="full"):
     md = lesson.path
     sources = lesson.sources
     md_text = sources[md.name]
@@ -1297,7 +1359,8 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
     stage = "stage2"
     state = {"started": time.monotonic(), "results": [], "warnings": [], "warning_entries": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": 0,
-             "context_window": old_summary.get("context_window", 0) or 0, "split": False,
+             "context_window": old_summary.get("context_window", 0) or 0, "mode": mode,
+             "split": False,
              "parts": [], "failed_parts": [], "adapter": old_summary.get("adapter"),
              "requested_model": old_model, "error": None, "events": [],
              "profile": None, "profile_reason": None, "profile_reason_code": None,
@@ -1328,6 +1391,7 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
                 meta.setdefault("mode", "file")
                 meta.setdefault("lessons", [md.name])
                 meta.setdefault("lesson", md.name)
+                meta["run_mode"] = mode
                 meta.update(_source_meta_fields(
                     md, lesson, folder_input=meta.get("mode") == "folder",
                     source_root=old_meta.get("source_root")))
@@ -1378,9 +1442,12 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
                              tokens=None, tokens_reported=False)
                 steps.start("validate")
                 flow = cfg["flow"]
-                plan = splitting.split_lesson(
-                    md_text, min_chars=flow["split_min_chars"], max_chars=flow["split_max_chars"],
-                    fallback_title=_lesson_title(md_text, md))
+                if mode == "summary":
+                    plan = _summary_plan(md_text, md)
+                else:
+                    plan = splitting.split_lesson(
+                        md_text, min_chars=flow["split_min_chars"], max_chars=flow["split_max_chars"],
+                        fallback_title=_lesson_title(md_text, md))
                 state["split"] = len(plan.parts) > 1
                 old_parts = {item.get("part"): item for item in (old_summary.get("parts") or [])
                              if isinstance(item, dict) and isinstance(item.get("part"), int)}
@@ -1411,11 +1478,17 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
                             raise RuntimeError(_RAW_MISSING)
                         raw_text = raw_path.read_text(encoding="utf-8")
                         part_document = {}
-                        blocks, errors, part_ws, facts = stages.validate_response(
-                            raw_text, part.validation_md, lesson_dir, sources, cfg,
-                            document_out=part_document, scene_profile=scene_profile,
-                            profile_rules=profile_rules, part_mode=True,
-                            summary_md_text=md_text)
+                        if mode == "summary":
+                            blocks, errors, part_ws, facts = stages.validate_response(
+                                raw_text, md_text, lesson_dir, sources, cfg,
+                                document_out=part_document, scene_profile=scene_profile,
+                                profile_rules=profile_rules, mode="summary")
+                        else:
+                            blocks, errors, part_ws, facts = stages.validate_response(
+                                raw_text, part.validation_md, lesson_dir, sources, cfg,
+                                document_out=part_document, scene_profile=scene_profile,
+                                profile_rules=profile_rules, part_mode=True,
+                                summary_md_text=md_text)
                         if not errors:
                             status = "done"
                             cause = None
@@ -1442,12 +1515,13 @@ def _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson, cfg
                     }
                     outcomes[part.index] = outcome
                 merged_document, failed_parts, part_warnings = _merge_part_outcomes(
-                    plan, outcomes, md_text)
+                    plan, outcomes, md_text, anchor_headings=(mode == "full"))
                 raw_merged = "<<<BLOCKS\n" + json.dumps(merged_document, ensure_ascii=False) + "\nBLOCKS>>>"
                 final_document = {}
                 final_blocks, merge_errors, merge_warnings, merge_facts = stages.validate_response(
                     raw_merged, md_text, lesson_dir, sources, cfg, document_out=final_document,
-                    scene_profile=scene_profile, profile_rules=profile_rules)
+                    scene_profile=scene_profile, profile_rules=profile_rules, mode=mode,
+                    require_scene=False)
                 if merge_errors:
                     state["validation_errors"] = list(merge_errors)
                     first = redact(str(merge_errors[0])).splitlines()[0][:200]
@@ -1563,9 +1637,13 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
     cfg = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
     output_root = Path(output_root or default_output_root()).absolute()
     lesson, = inputs.load(source_md, cfg["input"], exclude=output_root)
+    recorded_mode = old_summary.get("mode") or old_meta.get("run_mode")
+    revalidate_mode = recorded_mode if recorded_mode in ("summary", "full") else "full"
+    mode = revalidate_mode
     if is_split:
         return _revalidate_split_run(old_run, old_meta, old_summary, source_md, lesson,
-                                     cfg, output_root, on_event, source_verified)
+                                     cfg, output_root, on_event, source_verified,
+                                     mode=revalidate_mode)
     md = lesson.path
     sources = lesson.sources
     md_text = sources[md.name]
@@ -1585,6 +1663,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
              "warning_entries": [],
              "validation_errors": [], "pipeline_requests": 0, "fix_rounds": 0,
              "context_window": old_summary.get("context_window", 0) or 0,
+             "mode": revalidate_mode,
              "split": False, "adapter": old_summary.get("adapter"),
             "requested_model": old_model,
              "error": None, "events": [],
@@ -1617,6 +1696,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 meta.setdefault("mode", "file")
                 meta.setdefault("lessons", [md.name])
                 meta.setdefault("lesson", md.name)
+                meta["run_mode"] = mode
                 meta.update(_source_meta_fields(
                     md, lesson, folder_input=meta.get("mode") == "folder",
                     source_root=old_meta.get("source_root")))
@@ -1662,7 +1742,7 @@ def revalidate(run_dir, output_root, on_event=None, source_path=None):
                 document = {}
                 blocks, errs, warnings, validate_facts = stages.validate_response(
                     raw_text, md_text, lesson_dir, sources, cfg, document_out=document,
-                    scene_profile=scene_profile, profile_rules=profile_rules)
+                    scene_profile=scene_profile, profile_rules=profile_rules, mode=revalidate_mode)
                 for warning in warnings:
                     log("WARNING: " + warning)
                 state["validation_errors"] = list(errs)
@@ -1705,5 +1785,10 @@ if __name__ == "__main__":
     parser.add_argument("md_path")
     parser.add_argument("--adapter", help="CLI adapter name (default from config.toml [backend].adapter)")
     parser.add_argument("--model", help="model id for the selected adapter (default from config.toml [backend].model)")
+    parser.add_argument("--mode", choices=("summary", "full"), default="summary",
+                        help="generation mode (default: summary)")
+    parser.add_argument("--max-parallel", type=int, default=None,
+                        help="override [flow].max_parallel_generate for this run")
     args = parser.parse_args()
-    main(args.md_path, adapter=args.adapter, model=args.model)
+    main(args.md_path, adapter=args.adapter, model=args.model,
+         mode=args.mode, max_parallel=args.max_parallel)

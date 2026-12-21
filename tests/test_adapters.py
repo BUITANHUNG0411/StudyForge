@@ -160,7 +160,7 @@ class Selection(unittest.TestCase):
 
     def invoke(self, **kwargs):
         with contextlib.redirect_stdout(io.StringIO()):
-            return run.main(self.lesson, output_root=self.output_root, **kwargs)
+            return run.main(self.lesson, output_root=self.output_root, mode="full", **kwargs)
 
     def test_unknown_adapter_model_and_empty_model_are_rejected(self):
         with mock.patch.object(opencode, "run", side_effect=AssertionError("provider called")):

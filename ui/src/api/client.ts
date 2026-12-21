@@ -60,16 +60,32 @@ export async function fetchAdapters(signal?: AbortSignal): Promise<ApiAdapter[]>
   return body.adapters;
 }
 
-export async function startRun(input: { path: string; adapter: string; model: string }): Promise<ApiRun> {
+export async function startRun(input: {
+  path: string;
+  adapter: string;
+  model: string;
+  mode: ApiRunRequest["mode"];
+  parallel_parts: ApiRunRequest["parallel_parts"];
+}): Promise<ApiRun> {
   const payload: ApiRunRequest = {
     schema_version: 1,
     path: input.path,
     adapter: input.adapter,
     model: input.model,
+    mode: input.mode,
+    parallel_parts: input.parallel_parts,
   };
   const body = await requestJson<ApiRunResponse>("/runs", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+  return body.run;
+}
+
+export async function generateOtherMode(runId: string, mode: "summary" | "full"): Promise<ApiRun> {
+  const body = await requestJson<ApiRunResponse>(`/runs/${encodeURIComponent(runId)}/generate-other`, {
+    method: "POST",
+    body: JSON.stringify({ schema_version: 1, mode }),
   });
   return body.run;
 }

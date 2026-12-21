@@ -25,6 +25,8 @@ STEP_FIELDS = (
     "step", "status", "started_at", "ended_at", "duration_s", "title",
     "heading_count", "image_count", "code_file_count", "prompt_version",
     "chars", "output_chars", "layers", "profile", "profile_reason", "profile_reason_code",
+    "mode", "summary_words", "source_words", "summary_fraction", "target_words_min",
+    "target_words_max", "images_used", "images_dropped", "scenes_kept", "scenes_dropped",
     "phase", "request_sent", "tokens", "tokens_reported",
     "block_count", "warnings", "warning_entries", "summaries_kept", "summaries_dropped",
     "output_states", "message", "attempt",
@@ -61,13 +63,20 @@ class RunRetryUnavailable(RuntimeError):
     pass
 
 
+class RunModeUnavailable(RuntimeError):
+    pass
+
+
 class _Run:
-    def __init__(self, run_id, lesson_path, adapter, model, retry_from=None):
+    def __init__(self, run_id, lesson_path, adapter, model, retry_from=None, mode="summary",
+                 parallel_parts=None):
         self.run_id = run_id
         self.lesson_path = lesson_path
         self.lesson = lesson_path.name
         self.adapter = adapter
         self.model = model
+        self.mode = mode
+        self.parallel_parts = parallel_parts
         self.retry_from = retry_from
         self.status = "queued"
         self.created_at = round(time.time(), 6)
@@ -105,6 +114,7 @@ class RunManager:
             "status": run.status,
             "adapter": run.adapter,
             "model": run.model,
+            "mode": run.mode,
             "created_at": run.created_at,
             "started_at": run.started_at,
             "ended_at": run.ended_at,
@@ -159,9 +169,15 @@ class RunManager:
             raise RunNotFound(run_id)
         return run
 
-    def start(self, lesson_path, adapter, model, retry_from=None):
+    def start(self, lesson_path, adapter, model, retry_from=None, mode="summary",
+              parallel_parts=None):
+        if mode not in ("summary", "full"):
+            raise ValueError(f"unknown mode: {mode!r}")
+        if parallel_parts is not None and parallel_parts not in (1, 2):
+            raise ValueError("parallel_parts must be 1 or 2")
         run_id = "run-" + uuid.uuid4().hex[:16]
-        run = _Run(run_id, Path(lesson_path).resolve(), adapter, model, retry_from=retry_from)
+        run = _Run(run_id, Path(lesson_path).resolve(), adapter, model, retry_from=retry_from,
+                   mode=mode, parallel_parts=parallel_parts)
         with self._condition:
             if self._closed:
                 raise RuntimeError("run manager is closed")
@@ -251,6 +267,7 @@ class RunManager:
             return None
         lesson = ""
         source_path = None
+        meta = {}
         meta_path = self._safe_regular_file(run_dir / "meta.json", max_bytes=_MAX_META_BYTES, parent=run_dir)
         if meta_path is not None:
             try:
@@ -266,6 +283,10 @@ class RunManager:
                     source_path = raw_source
         if not lesson:
             lesson = lesson_dir_name
+        raw_mode = summary.get("mode") if summary.get("mode") in ("summary", "full") else None
+        if raw_mode is None and isinstance(meta, dict) and meta.get("run_mode") in ("summary", "full"):
+            raw_mode = meta.get("run_mode")
+        run_mode = raw_mode or "full"
         adapter = summary.get("adapter")
         if not isinstance(adapter, str) or not adapter.strip():
             adapter = "unknown"
@@ -304,6 +325,7 @@ class RunManager:
             "status": status,
             "adapter": adapter,
             "model": model,
+            "mode": run_mode,
             "created_at": round(stamp, 6),
             "started_at": round(stamp, 6),
             "ended_at": round(stamp, 6),
@@ -395,6 +417,8 @@ class RunManager:
                 target = run.output_dir
                 source_path = run.lesson_path
                 adapter, model = run.adapter, run.model
+                mode = run.mode
+                parallel_parts = run.parallel_parts
             else:
                 entry = self._persisted_entry(run_id)
                 if entry is None:
@@ -416,13 +440,45 @@ class RunManager:
                     raise RunRetryUnavailable(run_id)
                 source_path = Path(meta["source_path"])
                 adapter, model = public["adapter"], public["model"]
+                mode = public["mode"]
+                parallel_parts = None
         if target is None:
             raise RunRetryUnavailable(run_id)
         resolved = self._safe_run_dir(target)
         if resolved is None:
             raise RunRetryUnavailable(run_id)
         return {"source_path": Path(source_path), "adapter": adapter, "model": model,
-                "run_dir": resolved}
+                "run_dir": resolved, "mode": mode, "parallel_parts": parallel_parts}
+
+    def other_mode_info(self, run_id):
+        """Stored source/adapter/model for generating the other mode of a successful run."""
+        with self._lock:
+            run = self._runs.get(run_id)
+            if run is not None:
+                if not run.terminal:
+                    raise RunActive(run_id)
+                if run.status not in ("succeeded", "succeeded_with_errors") or not run.result_available:
+                    raise RunModeUnavailable(run_id)
+                return {"source_path": run.lesson_path, "adapter": run.adapter,
+                        "model": run.model, "parallel_parts": run.parallel_parts}
+            entry = self._persisted_entry(run_id)
+            if entry is None:
+                raise RunNotFound(run_id)
+            public, persisted_dir = entry
+            if public["status"] not in ("succeeded", "succeeded_with_errors") or not public["result_available"]:
+                raise RunModeUnavailable(run_id)
+            meta_path = self._safe_regular_file(
+                persisted_dir / "meta.json", max_bytes=_MAX_META_BYTES, parent=persisted_dir)
+            if meta_path is None:
+                raise RunModeUnavailable(run_id)
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError):
+                raise RunModeUnavailable(run_id) from None
+            if not isinstance(meta, dict) or not isinstance(meta.get("source_path"), str):
+                raise RunModeUnavailable(run_id)
+            return {"source_path": Path(meta["source_path"]), "adapter": public["adapter"],
+                    "model": public["model"], "parallel_parts": None}
 
     def cancel(self, run_id):
         with self._condition:
@@ -547,8 +603,9 @@ class RunManager:
                 warnings = list(run.warnings)
                 entries = [dict(entry) for entry in run.warning_entries]
                 document = json.loads(path.read_text(encoding="utf-8"))
-                return {"schema_version": 1, "run_id": run_id, "blocks": document,
-                        "warnings": warnings, "warning_entries": entries,
+                return {"schema_version": 1, "run_id": run_id, "mode": run.mode,
+                        "blocks": document, "warnings": warnings,
+                        "warning_entries": entries,
                         "failed_parts": [dict(item) for item in run.failed_parts]}
         entry = self._persisted_entry(run_id)
         if entry is None:
@@ -564,8 +621,8 @@ class RunManager:
             document = json.loads(blocks_path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError):
             raise RunNotReady(run_id) from None
-        return {"schema_version": 1, "run_id": run_id, "blocks": document,
-                "warnings": list(public["warnings"]),
+        return {"schema_version": 1, "run_id": run_id, "mode": public["mode"],
+                "blocks": document, "warnings": list(public["warnings"]),
                 "warning_entries": [dict(entry) for entry in public["warning_entries"]],
                 "failed_parts": self._persisted_failed_parts(run_dir)}
 
@@ -805,7 +862,8 @@ class RunManager:
             with contextlib.redirect_stdout(io.StringIO()):
                 blocks_path = pipeline_run.main(
                     run.lesson_path, on_event, output_root=self.output_root,
-                    adapter=run.adapter, model=run.model, retry_from=run.retry_from)
+                    adapter=run.adapter, model=run.model, retry_from=run.retry_from,
+                    mode=run.mode, max_parallel=run.parallel_parts)
             with self._condition:
                 if not run.terminal:
                     run.blocks_path = Path(blocks_path)

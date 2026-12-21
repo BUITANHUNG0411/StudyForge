@@ -45,7 +45,17 @@ import {
   signedInModels,
   visibleModelOptions,
 } from "./models";
-import { loadSelection, resolveSelection, saveSelection } from "./storage";
+import {
+  loadParallelParts,
+  loadRunMode,
+  loadSelection,
+  resolveSelection,
+  saveParallelParts,
+  saveRunMode,
+  saveSelection,
+  type ParallelParts,
+  type RunMode,
+} from "./storage";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
@@ -208,6 +218,8 @@ export function RunScreen({
   const [model, setModel] = useState("");
   const [modelQuery, setModelQuery] = useState("");
   const [showAllModels, setShowAllModels] = useState(false);
+  const [mode, setMode] = useState<RunMode>(() => attachedRun?.mode ?? loadRunMode());
+  const [parallelParts, setParallelParts] = useState<ParallelParts>(() => loadParallelParts());
   const [confirmUnsigned, setConfirmUnsigned] = useState(false);
   const [progress, setProgress] = useState<RunProgress>(initialProgress);
   const [result, setResult] = useState<ApiRunResult | null>(null);
@@ -376,6 +388,16 @@ export function RunScreen({
     saveSelection({ adapter: adapterName, model: value });
   };
 
+  const chooseMode = (value: RunMode) => {
+    setMode(value);
+    saveRunMode(value);
+  };
+
+  const chooseParallelParts = (value: ParallelParts) => {
+    setParallelParts(value);
+    saveParallelParts(value);
+  };
+
   const resetRun = () => {
     streamAbort.current?.abort();
     streamAbort.current = null;
@@ -474,7 +496,13 @@ export function RunScreen({
     const requestedLesson = lessonPath;
     let run;
     try {
-      run = await startRun({ path: requestedLesson, adapter: adapterName, model });
+      run = await startRun({
+        path: requestedLesson,
+        adapter: adapterName,
+        model,
+        mode,
+        parallel_parts: parallelParts,
+      });
     } catch (error) {
       const cause = errorText(error);
       setProgress({
@@ -504,7 +532,7 @@ export function RunScreen({
     setActionError(null);
     try {
       const loaded = await fetchResult(run.run_id);
-      onOpenResult({ runId: run.run_id, lesson: run.lesson, result: loaded });
+      onOpenResult({ runId: run.run_id, lesson: run.lesson, mode: loaded.mode, result: loaded });
     } catch (error) {
       setActionError(errorText(error));
     }
@@ -549,6 +577,15 @@ export function RunScreen({
         {profileText}
         {profileReasonText ? ` · ${profileReasonText}` : ""}
       </Badge>
+    </div>
+  );
+  const modeName = (value: RunMode) => (value === "summary" ? text.modeSummary : text.modeFull);
+  const modeBadge = (
+    <div className="flex flex-wrap items-center gap-2" data-testid="mode-badge">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {text.modeLabel}
+      </span>
+      <Badge variant="default">{modeName(mode)}</Badge>
     </div>
   );
   const warningList = (
@@ -771,6 +808,53 @@ export function RunScreen({
                   </div>
                 </>
               )}
+              <div className="flex flex-col gap-2" data-testid="mode-control">
+                <span className="text-sm font-semibold">{text.modeLabel}</span>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={text.modeLabel}>
+                  <Button
+                    type="button"
+                    variant={mode === "summary" ? "default" : "outline"}
+                    size="sm"
+                    aria-pressed={mode === "summary"}
+                    onClick={() => chooseMode("summary")}
+                    disabled={running}
+                    data-testid="mode-summary"
+                  >
+                    {text.modeSummary}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={mode === "full" ? "default" : "outline"}
+                    size="sm"
+                    aria-pressed={mode === "full"}
+                    onClick={() => chooseMode("full")}
+                    disabled={running}
+                    data-testid="mode-full"
+                  >
+                    {text.modeFull}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground" data-testid="mode-hint">
+                  {mode === "summary" ? text.modeSummaryHint : text.modeFullHint}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <label htmlFor="parallel-select" className="text-sm font-semibold">
+                  {text.parallelLabel}
+                </label>
+                <select
+                  id="parallel-select"
+                  data-testid="parallel-select"
+                  value={parallelParts}
+                  onChange={(event) => chooseParallelParts(event.target.value === "1" ? 1 : 2)}
+                  disabled={running}
+                  className="h-10 rounded-md border border-border bg-surface px-3 text-sm text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                >
+                  <option value={1}>{text.parallelOption(1)}</option>
+                  <option value={2}>{text.parallelOption(2)}</option>
+                </select>
+                <p className="text-xs text-muted-foreground">{text.parallelHint}</p>
+              </div>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button
                   type="button"
@@ -864,7 +948,10 @@ export function RunScreen({
                   <ElapsedBadge progress={progress} text={text} />
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
-                  {profileBadge}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {profileBadge}
+                    {modeBadge}
+                  </div>
                   <div>
                     <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       {text.stepsLabel}
@@ -960,7 +1047,10 @@ export function RunScreen({
                   </div>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
-                  {profileBadge}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {profileBadge}
+                    {modeBadge}
+                  </div>
                   {progress.failedParts.length > 0 && (
                     <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning" data-testid="failed-parts-list">
                       <p className="font-semibold">{text.failedPartsTitle}</p>
@@ -995,6 +1085,7 @@ export function RunScreen({
                         onOpenResult({
                           runId: progress.runId,
                           lesson: lessonPath ? basename(lessonPath) : (attachedRun?.lesson ?? "lesson.md"),
+                          mode: result.mode,
                           result,
                         });
                       }}
@@ -1116,6 +1207,10 @@ export function RunScreen({
                   <div className="min-w-0">
                     <p className="truncate font-mono text-sm font-semibold">{run.lesson}</p>
                     <p className="text-xs text-muted-foreground">
+                      <span data-testid={`recent-run-mode-${run.run_id}`}>
+                        {modeName(run.mode)}
+                      </span>
+                      {" · "}
                       {text.runStatus[run.status] ?? run.status}
                     </p>
                   </div>

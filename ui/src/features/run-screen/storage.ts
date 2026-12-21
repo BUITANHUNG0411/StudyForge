@@ -9,6 +9,11 @@ export interface StorageLike {
 }
 
 const SELECTION_KEY = "studyforge.selection.v1";
+const MODE_KEY = "studyforge.mode.v1";
+const PARALLEL_KEY = "studyforge.parallel.v1";
+
+export type RunMode = "summary" | "full";
+export type ParallelParts = 1 | 2;
 
 function defaultStorage(): StorageLike | null {
   try {
@@ -49,6 +54,50 @@ export function saveSelection(
     }));
   } catch {
     // Storage can be unavailable or full; selection still works for this launch.
+  }
+}
+
+export function loadRunMode(storage: StorageLike | null = defaultStorage()): RunMode {
+  if (!storage) return "summary";
+  try {
+    const raw = storage.getItem(MODE_KEY);
+    if (raw === "summary" || raw === "full") return raw;
+  } catch {
+    // Ignore storage errors and keep the Summary default.
+  }
+  return "summary";
+}
+
+export function saveRunMode(mode: RunMode, storage: StorageLike | null = defaultStorage()): void {
+  if (!storage) return;
+  try {
+    storage.setItem(MODE_KEY, mode);
+  } catch {
+    // Storage can be unavailable or full; the mode still applies for this launch.
+  }
+}
+
+export function loadParallelParts(storage: StorageLike | null = defaultStorage()): ParallelParts {
+  if (!storage) return 2;
+  try {
+    const raw = storage.getItem(PARALLEL_KEY);
+    if (raw === "1") return 1;
+    if (raw === "2") return 2;
+  } catch {
+    // Ignore storage errors and keep the configured default.
+  }
+  return 2;
+}
+
+export function saveParallelParts(
+  parallelParts: ParallelParts,
+  storage: StorageLike | null = defaultStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(PARALLEL_KEY, String(parallelParts));
+  } catch {
+    // Storage can be unavailable or full; the choice still applies for this launch.
   }
 }
 

@@ -26,6 +26,19 @@ function upgradeScene(scene) {
   return upgraded;
 }
 
+function summaryDocument() {
+  return {
+    schema_version: 2,
+    blocks: [
+      { id: "h1", type: "heading", provenance: "ai-generated", title: "Tóm tắt bài học", level: 1 },
+      { id: "h2", type: "heading", provenance: "ai-generated", title: "Bức tranh tổng thể", level: 2 },
+      { id: "t1", type: "theory", provenance: "ai-generated", text: "Một bản tóm tắt ngắn và trực quan." },
+      { id: "t2", type: "table", provenance: "ai-generated", header: ["Mục", "Giá trị"], rows: [["Cổng", "GPIO17"]] },
+    ],
+    scenes: [],
+  };
+}
+
 function syntheticLongDocument() {
   const blocks = [];
   for (let section = 0; section < 12; section += 1) {
@@ -46,6 +59,20 @@ function syntheticLongDocument() {
     }
   }
   return { schema_version: 2, blocks, scenes: [] };
+}
+
+function unloadDocument() {
+  const base = recordedDocument("vi-gpio.md");
+  const filler = [];
+  for (let index = 0; index < 36; index += 1) {
+    filler.push({
+      id: `f${index}`,
+      type: "theory",
+      provenance: "source",
+      text: `Filler paragraph ${index + 1} ` + "for off-screen unloading. ".repeat(12),
+    });
+  }
+  return { ...base, blocks: [...base.blocks, ...filler] };
 }
 
 export function recordedDocument(lessonName = "vi-gpio.md") {
@@ -109,6 +136,7 @@ function publicRun(run) {
     status: run.status,
     adapter: run.adapter,
     model: run.model,
+    mode: run.mode,
     created_at: run.created_at,
     started_at: run.started_at,
     ended_at: run.ended_at,
@@ -276,6 +304,7 @@ export async function startFakeApi(options = {}) {
               run.result = {
                 schema_version: 1,
                 run_id: run.run_id,
+                mode: run.mode,
                 blocks: document,
                 warnings,
                 warning_entries: entries,
@@ -401,6 +430,8 @@ export async function startFakeApi(options = {}) {
           status: "queued",
           adapter: body.adapter,
           model: body.model,
+          mode: body.mode === "full" ? "full" : "summary",
+          parallelParts: body.parallel_parts ?? 2,
           created_at: Date.now() / 1000,
           started_at: null,
           ended_at: null,
@@ -417,6 +448,8 @@ export async function startFakeApi(options = {}) {
         json(res, 202, { schema_version: 1, run: publicRun(run) }, allowOrigin);
         if (basename === "error.md") scheduleError(run);
         else if (basename === "cancel.md") scheduleCancel(run);
+        else if (basename === "summary.md") scheduleSuccess(run, summaryDocument(), basename);
+        else if (basename === "unload.md") scheduleSuccess(run, unloadDocument(), basename);
         else if (basename === "partial.md") {
           scheduleSuccess(run, partialDocument(), basename, [{
             part: 2,
@@ -469,7 +502,7 @@ export async function startFakeApi(options = {}) {
       json(res, 200, { schema_version: 1, run_id: deleteMatch[1], deleted: true }, allowOrigin);
       return;
     }
-    const runMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)(?:\/(events|cancel|result|retry-failed-parts))?$/);
+    const runMatch = url.pathname.match(/^\/runs\/(run-[0-9a-f]+)(?:\/(events|cancel|result|retry-failed-parts|generate-other))?$/);
     if (runMatch) {
       const run = runs.get(runMatch[1]);
       if (!run) {
@@ -493,6 +526,51 @@ export async function startFakeApi(options = {}) {
         json(res, 202, { schema_version: 1, run: publicRun(run) }, allowOrigin);
         return;
       }
+      if (action === "generate-other" && req.method === "POST") {
+        let raw = "";
+        req.on("data", (chunk) => { raw += chunk; });
+        req.on("end", () => {
+          let body;
+          try {
+            body = JSON.parse(raw);
+          } catch {
+            json(res, 400, { schema_version: 1, error: { code: "invalid_json", message: "invalid JSON" } }, allowOrigin);
+            return;
+          }
+          requests.push({ method: "POST", path: url.pathname, body });
+          if (!run.result || !["succeeded", "succeeded_with_errors"].includes(run.status)) {
+            json(res, 409, { schema_version: 1, error: { code: "mode_unavailable", message: "run has no validated result to regenerate" } }, allowOrigin);
+            return;
+          }
+          counter += 1;
+          const nextId = `run-${counter.toString(16).padStart(16, "0")}`;
+          const nextRun = {
+            run_id: nextId,
+            lesson: run.lesson,
+            status: "queued",
+            adapter: run.adapter,
+            model: run.model,
+            mode: body.mode === "full" ? "full" : "summary",
+            parallelParts: run.parallelParts,
+            created_at: Date.now() / 1000,
+            started_at: null,
+            ended_at: null,
+            error: null,
+            warnings: [],
+            warningEntries: [],
+            events: [],
+            listeners: new Set(),
+            terminal: false,
+            result: null,
+            assets: [],
+            failedParts: [],
+          };
+          runs.set(nextId, nextRun);
+          json(res, 202, { schema_version: 1, run: publicRun(nextRun) }, allowOrigin);
+          scheduleSuccess(nextRun, recordedDocument(run.lesson), run.lesson);
+        });
+        return;
+      }
       if (action === "retry-failed-parts" && req.method === "POST") {
         requests.push({ method: "POST", path: url.pathname, body: null });
         if (["queued", "running"].includes(run.status) && !run.terminal) {
@@ -511,6 +589,8 @@ export async function startFakeApi(options = {}) {
           status: "queued",
           adapter: run.adapter,
           model: run.model,
+          mode: run.mode,
+          parallelParts: run.parallelParts,
           created_at: Date.now() / 1000,
           started_at: null,
           ended_at: null,

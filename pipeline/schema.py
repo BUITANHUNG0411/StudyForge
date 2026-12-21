@@ -13,6 +13,7 @@ NOTE_ROLES = {contracts.load("blocks.v2.schema.json")["$defs"]["note"]["properti
 SUMMARY_MIN_SUBSECTIONS = 2
 # Content guidance is stored alongside the structural contract.
 SCHEMA_TEXT = contracts.block_prompt()
+SUMMARY_SCHEMA_TEXT = contracts.block_prompt("summary")
 
 
 def parse_document(text):
@@ -720,7 +721,8 @@ def restore_whitespace_code_blocks(blocks, source_texts=None):
 def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
                             min_summary_words=150, summary_copy_overlap=0.70,
                             lesson_dir=None, cfg=None, restore_headings=True,
-                            summary_filter=True, ensure_urls=True, summary_md_text=None):
+                            summary_filter=True, ensure_urls=True, summary_md_text=None,
+                            max_embedded=None):
     """Apply deterministic legacy-diagram, code-whitespace, summary and source-reference
     normalization, returning (blocks, warnings). Per-part validation passes
     restore_headings/summary_filter/ensure_urls=False; the whole-lesson gate runs
@@ -737,8 +739,13 @@ def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
         normalized.append(block)
     if cfg is not None:
         from pipeline import visuals
-        normalized, rejected_warnings = visuals.degrade_diagrams(
-            normalized, md_text, lesson_dir, source_texts or {}, cfg)
+        if max_embedded is None:
+            normalized, rejected_warnings = visuals.degrade_diagrams(
+                normalized, md_text, lesson_dir, source_texts or {}, cfg)
+        else:
+            normalized, rejected_warnings = visuals.degrade_diagrams(
+                normalized, md_text, lesson_dir, source_texts or {}, cfg,
+                max_embedded=max_embedded)
         diagram_warnings += rejected_warnings
     if restore_headings:
         blocks, heading_warnings = headings.restore(normalized, md_text)
@@ -758,9 +765,137 @@ def normalize_lesson_blocks(blocks, md_text, source_texts=None, *,
     return blocks, diagram_warnings + heading_warnings + code_warnings + summary_warnings + url_warnings
 
 
-def validate(blocks, lesson_dir, source_texts, warnings=None, *, profile_rules=None):
+def summary_word_count(blocks):
+    """Visible summary words across heading/theory/note/table/diagram text."""
+    parts = []
+    for block in blocks or []:
+        if not isinstance(block, dict):
+            continue
+        kind = block.get("type")
+        if kind == "heading":
+            if isinstance(block.get("title"), str):
+                parts.append(block["title"])
+        elif kind in ("theory", "note"):
+            if isinstance(block.get("text"), str):
+                parts.append(block["text"])
+        elif kind == "table":
+            if isinstance(block.get("header"), list):
+                parts.extend(cell for cell in block["header"] if isinstance(cell, str))
+            if isinstance(block.get("rows"), list):
+                for row in block["rows"]:
+                    if isinstance(row, list):
+                        parts.extend(cell for cell in row if isinstance(cell, str))
+        elif kind == "diagram" and isinstance(block.get("caption"), str):
+            parts.append(block["caption"])
+    text = "\n".join(parts)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"[*_#]|^\s*(?:[-+•]|\d+[.)])\s+", " ", text, flags=re.M)
+    return len(re.findall(r"[^\W_]+", text, re.UNICODE))
+
+
+def source_word_count(md_text):
+    return len(re.findall(r"[^\W_]+", str(md_text), re.UNICODE))
+
+
+_STEP_HEADING = re.compile(r"(?im)^\s*#{1,6}\s+.*\b(?:bước|step|phase|giai\s+đoạn)\s*\d+")
+_ORDERED_LINE = re.compile(r"(?m)^\s*\d+[.)]\s+\S")
+_SEQUENCE_CUES = re.compile(
+    r"(?i)\b(?:first|then|next|after\s+that|finally)\b|\b(?:đầu\s+tiên|sau\s+đó|tiếp\s+theo|cuối\s+cùng)\b")
+
+
+def lesson_expects_scene(md_text, profile_name=None):
+    """Deterministic summary-mode signal that a lesson describes a process/structure."""
+    text = str(md_text or "")
+    if profile_name == "embedded" and source_word_count(text) >= 40:
+        return True
+    if len(_ORDERED_LINE.findall(text)) >= 3:
+        return True
+    if _STEP_HEADING.search(text):
+        return True
+    return len(_SEQUENCE_CUES.findall(text)) >= 2
+
+
+def _summary_appears(value, sources):
+    value = unicodedata.normalize("NFC", value)
+    if not value.strip():
+        return False
+    left = r"(?<![\w./$#:+-])" if re.match(r"[\w./$#:+-]", value[0]) else ""
+    if re.match(r"^[+-]?\d", value):
+        left += r"(?<!\d,)"
+    right = r"(?![\w/$#:+-]|\.[\w]|,\d)" if re.match(r"[\w./$#:+-]", value[-1]) else ""
+    return any(re.search(left + re.escape(value) + right, source) for source in sources)
+
+
+def summary_technical_tokens(text):
+    """Technical tokens in summary prose: code spans, numbers, hex, paths, symbols, identifiers."""
+    text = unicodedata.normalize("NFC", str(text))
+    tokens = set()
+    for span in re.findall(r"`([^`\n]+)`", text):
+        for raw in re.findall(r"[\w./$#:+-]+", span, re.UNICODE):
+            token = raw.rstrip(".,:;")
+            if any(ch.isascii() and ch.isalnum() for ch in token):
+                tokens.add(token)
+    prose = re.sub(r"`[^`\n]+`", " ", text)
+    prose = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", prose)
+    prose = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", prose)
+    prose = re.sub(r"\*\*([^*]+)\*\*", r"\1", prose)
+    prose = re.sub(r"\*([^*]+)\*", r"\1", prose)
+    lines = []
+    for line in prose.splitlines():
+        lines.append(re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line))
+    prose = "\n".join(lines)
+    for raw in re.findall(r"[A-Za-z0-9_./$#:+\-]+", prose):
+        token = raw.strip(".,:;()[]{}\"'“”‘’")
+        if not token or token in {"-", "+"}:
+            continue
+        if (any(ch.isdigit() for ch in token) or any(ch in "._/$#:" for ch in token)
+                or re.match(r"^-[A-Za-z]", token)
+                or re.search(r"[a-z][A-Z]|[A-Z][A-Z]", token)):
+            tokens.add(token)
+    return tokens
+
+
+def summary_token_errors(blocks, source_texts):
+    sources = [unicodedata.normalize("NFC", str(value)) for value in (source_texts or {}).values()
+               if isinstance(value, str)]
+    errors = []
+    for index, block in enumerate(blocks or []):
+        if not isinstance(block, dict) or block.get("type") not in ("heading", "theory", "note", "table"):
+            continue
+        texts = []
+        if block.get("type") == "heading":
+            if isinstance(block.get("title"), str):
+                texts.append(block["title"])
+        elif block.get("type") in ("theory", "note"):
+            if isinstance(block.get("text"), str):
+                texts.append(block["text"])
+        elif block.get("type") == "table":
+            for key in ("header",):
+                if isinstance(block.get(key), list):
+                    texts.extend(cell for cell in block[key] if isinstance(cell, str))
+            if isinstance(block.get("rows"), list):
+                for row in block["rows"]:
+                    if isinstance(row, list):
+                        texts.extend(cell for cell in row if isinstance(cell, str))
+        missing = []
+        for text in texts:
+            for token in sorted(summary_technical_tokens(text)):
+                if token not in missing and not _summary_appears(token, sources):
+                    missing.append(token)
+        if missing:
+            errors.append(
+                f"block[{index}] id={block.get('id')!r}: summary source tokens absent from source: "
+                + ", ".join(missing[:10]))
+    return errors
+
+
+def validate(blocks, lesson_dir, source_texts, warnings=None, *, profile_rules=None, mode="full"):
     """Return a list of error strings (empty = valid). source_texts: {filename: text}.
-    Optional `warnings` list receives non-fatal language-check warnings."""
+    Optional `warnings` list receives non-fatal language-check warnings.
+    In summary mode non-source thematic headings are allowed; full mode requires
+    source-provenance headings matching the source outline."""
+    if mode not in ("full", "summary"):
+        raise ValueError(f"unknown mode: {mode!r}")
     errs, ids = [], set()
     src_all = {k: _norm(v) for k, v in source_texts.items()}
     raw_all = {k: _lines(v) for k, v in source_texts.items()}
@@ -783,6 +918,11 @@ def validate(blocks, lesson_dir, source_texts, warnings=None, *, profile_rules=N
         if structural:
             errs.extend(f"{w}: {error}" for error in structural)
             continue
+        if t == "heading" and mode == "full" and b.get("provenance") != "source":
+            errs.append(f"{w}: heading provenance must be 'source' in full mode")
+        if mode == "summary" and t in ("heading", "theory", "note", "table") \
+                and b.get("provenance") == "source":
+            errs.append(f"{w}: summary mode {t} wording must use ai-generated or ai-inferred provenance")
         if t == "note" and b.get("role") == "summary":
             if b.get("provenance") != "ai-generated":
                 errs.append(f"{w}: summary note provenance must be 'ai-generated'")

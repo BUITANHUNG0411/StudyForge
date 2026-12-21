@@ -76,8 +76,8 @@ class VisualFailures(unittest.TestCase):
             doc = self.document()
             doc['blocks'].append({'type': 'diagram', 'caption': '<b>bad</b>'})
             with fixture_models_cache(), patch.object(opencode, 'run', return_value={'text': response(doc), 'session_id': 'fake'}), contextlib.redirect_stdout(io.StringIO()):
-                first = run.main(lesson, output_root=root / 'out')
-                second = run.main(lesson, output_root=root / 'out')
+                first = run.main(lesson, output_root=root / 'out', mode="full")
+                second = run.main(lesson, output_root=root / 'out', mode="full")
             with patch.object(opencode, 'run', side_effect=AssertionError('provider forbidden')), contextlib.redirect_stdout(io.StringIO()):
                 replay = run.revalidate(first.parent, root / 'out')
             self.assertEqual(first.read_bytes(), second.read_bytes())

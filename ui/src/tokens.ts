@@ -43,6 +43,10 @@ export const tokens = {
       sceneFrameMs: 25.5,
       firstLessonViewMs: 250,
       readerPeakRssMiB: 800,
+      appIdlePssMiB: 360,
+      appRunPssMiB: 440,
+      readerPeakPssMiB: 460,
+      opencodePartPssMiB: 600,
     },
   },
   fonts: {

@@ -189,8 +189,11 @@ def enum(definition: str, field: str, *, scene: bool = False) -> set[str]:
     return set(load(name)['$defs'][definition]['properties'][field]['enum'])
 
 
-def block_prompt() -> str:
-    """Output contract: JSON shape and field meanings only; field lists derive from blocks.v2."""
+def block_prompt(mode: str = "full") -> str:
+    """Output contract: JSON shape and field meanings only; field lists derive from blocks.v2.
+    Full mode output must stay byte-identical to prompt v20."""
+    if mode not in ("full", "summary"):
+        raise ValueError(f"unknown block prompt mode: {mode!r}")
     definitions = load("blocks.v2.schema.json")["$defs"]
     common = {"id", "type", "provenance", "title", "level", "role"}
 
@@ -219,6 +222,23 @@ def block_prompt() -> str:
                 continue
             parts.append(f"{key}{'' if key in required else '?'}:{shape(field)}")
         rows.append(f"{name} {{{', '.join(parts)}}}")
+    heading_rule = (
+        '- heading: thematic section title in the lesson language with provenance "ai-generated" '
+        '(or "ai-inferred"); it carries no body content. Do not emit source heading blocks or per-chapter role summaries.'
+        if mode == "summary" else
+        '- heading requires exact source title and provenance "source"; carries no body content.'
+    )
+    provenance_rule = (
+        '- provenance: "source" = verbatim source material only (code, source terminal input/error output, exact source diagram caption); '
+        '"ai-generated" = content you write; "ai-inferred" = trivial restructuring wording. Summary prose uses ai-generated or ai-inferred.'
+        if mode == "summary" else
+        '- provenance: "source" = copied or faithfully condensed from the lesson; "ai-generated" = content you write; "ai-inferred" = trivial restructuring wording.'
+    )
+    title_rule = (
+        '- title: short non-source title for a supplementary block; level: Markdown heading depth (#=1, ##=2, ...).'
+        if mode == "summary" else
+        '- title: exact source heading title for the first block of a section, or a short non-source title for a supplementary block; level: source Markdown heading depth (#=1, ##=2, ...).'
+    )
     return """Return ONE strict, literal JSON object between the delimiters <<<BLOCKS and BLOCKS>>> and nothing else outside them:
 <<<BLOCKS
 {"schema_version": 2, "blocks": [ ... ], "scenes": [ ... ]}
@@ -228,9 +248,9 @@ Every block has: "id" (unique string), "type", "provenance" ("source" | "ai-infe
 Block fields (? optional):
 """ + "\n".join(rows) + """
 Field meanings:
-- provenance: "source" = copied or faithfully condensed from the lesson; "ai-generated" = content you write; "ai-inferred" = trivial restructuring wording.
-- title: exact source heading title for the first block of a section, or a short non-source title for a supplementary block; level: source Markdown heading depth (#=1, ##=2, ...).
-- heading requires exact source title and provenance "source"; carries no body content.
+""" + provenance_rule + """
+""" + title_rule + """
+""" + heading_rule + """
 - code: "lang" language label, "source_file" lesson filename, "text" verbatim source text.
 - terminal: "shell" label, "input" command, "output" result string; output_state is only for empty output.
 - table: "header" list of strings; "rows" list of lists of literal strings (never use pipes or .map() to split rows). Example:

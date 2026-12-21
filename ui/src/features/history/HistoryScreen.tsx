@@ -67,11 +67,12 @@ export function HistoryScreen({
     setError(null);
     try {
       const result = await fetchResult(run.run_id);
-      onOpenResult({ runId: run.run_id, lesson: run.lesson, result });
+      onOpenResult({ runId: run.run_id, lesson: run.lesson, mode: result.mode, result });
     } catch (cause) {
       setError(errorText(cause));
     }
   };
+  const modeLabel = (value: ApiRun["mode"]) => (value === "summary" ? text.modeSummary : text.modeFull);
 
   const removeRun = async (run: ApiRun) => {
     setDeletingId(run.run_id);
@@ -152,6 +153,9 @@ export function HistoryScreen({
                         <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           <Badge variant={run.status === "succeeded" ? "success" : run.status === "failed" || run.status === "succeeded_with_errors" ? "warning" : "default"}>
                             {text.runStatus[run.status] ?? run.status}
+                          </Badge>
+                          <Badge variant="primary" data-testid={`history-mode-${run.run_id}`}>
+                            {modeLabel(run.mode)}
                           </Badge>
                           <span>{timeFormatter.format(new Date(run.created_at * 1000))}</span>
                         </p>

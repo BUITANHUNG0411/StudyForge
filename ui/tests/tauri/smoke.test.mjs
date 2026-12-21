@@ -182,7 +182,11 @@ test("Tauri app runs a recorded lesson through the real API and stops its sideca
     assert.ok(apiInfo.token && apiInfo.token.length >= 16);
     assert.equal(ready.body.includes(apiInfo.token), false, "viewer token leaked into visible text");
 
-    await execute(sessionId, "document.querySelector('[data-testid=\"start-run\"]').click(); return true;");
+    await execute(
+      sessionId,
+      "const full = document.querySelector('[data-testid=\"mode-full\"]'); if (full) full.click();"
+      + " document.querySelector('[data-testid=\"start-run\"]').click(); return true;",
+    );
     let done = null;
     const runDeadline = Date.now() + 30_000;
     while (Date.now() < runDeadline) {

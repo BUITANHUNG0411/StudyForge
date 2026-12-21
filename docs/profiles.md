@@ -9,7 +9,7 @@ language.
 
 ## The three files per profile
 
-Each `<name>` has exactly three files in `profiles/`:
+Each `<name>` has three required files plus an optional Summary overlay in `profiles/`:
 
 1. **`<name>.md`** — the subject-specific content rules. It is loaded verbatim
    as the `=== SUBJECT PROFILE: <NAME> ===` prompt layer. Keep it
@@ -20,6 +20,12 @@ Each `<name>` has exactly three files in `profiles/`:
    command behavior only if the subject uses it, tables or notation, and output
    edge cases. `profiles/coding.md` is the worked example; `profiles/general.md`
    is the minimal profile.
+   **`<name>.summary.md`** (optional fourth file) is the Summary-mode overlay
+   loaded as `=== SUMMARY PROFILE: <NAME> ===` in the v21 Summary master prompt.
+   It holds only subject-specific Summary-mode rules (fidelity of subject
+   tokens and quick-reference tables, concrete scene/structure opportunities,
+   source-image reuse). When absent, `profiles/general.summary.md` is used.
+   Full-mode prompt bytes are unaffected by this file.
 2. **`<name>.scenes.v1.json`** — the scene vocabulary extensions. It must have
    `schema_version: 1`, `profile: "<name>"`, and `entity_kinds` /
    `relation_kinds` maps from each profile kind to exactly one core parent from
@@ -44,10 +50,12 @@ Each `<name>` has exactly three files in `profiles/`:
    lists/objects when the subject has none.
 
 The pipeline loads these files by name through `pipeline.stages`; missing,
-malformed or mismatched-profile files fail clearly instead of falling back.
-The selected profile name, reason and `scene_vocabulary:<name>` prompt layer
-are recorded in the prompt step and `summary.json`; revalidation reuses the
+malformed or mismatched-profile required files fail clearly instead of falling
+back. The selected profile name, reason and `scene_vocabulary:<name>` prompt
+layer are recorded in the prompt step and `summary.json`; revalidation reuses the
 recorded profile (old runs without one fall back to `coding` with a warning).
+Summary mode adds the `summary_rules` and `summary_profile:<name>` layers with
+the same selected profile and overlay.
 
 ## Deterministic selection signals
 
@@ -100,9 +108,13 @@ file.md — profile: <name>; language; what the lesson tests; expected scene/sum
 The suite in `tests/test_eval_samples.py` checks that every lesson has a note,
 that each note declares `profile: <name>`, that the deterministic selector
 chooses that profile for the lesson, and that the master prompt passes the
-leak check. Include positive cases (a lesson that should trigger the profile's
-rules/scenes/summaries) and negative cases (no scene or no summaries expected)
-so over-triggering is caught. Record every expected outcome in `NOTES.txt`
+leak check. The approved Summary-mode reference shape and length is
+`samples/eval/embedded-startup/EXPECTED_SUMMARY.md` (~1,000 words from the
+6,160-word startup lesson, 15.2%); tests and docs use it as the reference, the
+runtime prompt never contains it, and eval loading ignores it as a lesson file
+(see `tests/test_summary.py`). Include positive cases (a lesson that should
+trigger the profile's rules/scenes/summaries) and negative cases (no scene or no
+summaries expected) so over-triggering is caught. Record every expected outcome in `NOTES.txt`
 before running live comparisons; update the eval test if the fixed eval set
 changes deliberately. Never run a live provider request from tests or CI.
 

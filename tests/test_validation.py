@@ -94,7 +94,7 @@ class HeadingSchema(unittest.TestCase):
         self.assertEqual(warnings, [])
 
     def test_v18_prompt_contract_teaches_and_preserves_headings(self):
-        self.assertEqual(stages.PROMPT_VERSION, "20")
+        self.assertEqual(stages.PROMPT_VERSION, "21")
         self.assertEqual(schema.KINDS, {"embedded", "reference"})
         self.assertNotIn("tikz", schema.SCHEMA_TEXT.lower())
         self.assertIn("technical teacher", stages.TEACHING_PREAMBLE)

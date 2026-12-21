@@ -47,7 +47,7 @@ class SourceMetadataTests(unittest.TestCase):
             lesson.write_text("# Bài\nNội dung\n", encoding="utf-8")
             (source / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
             root = base / "out"
-            blocks_path = run.main(lesson, output_root=root)
+            blocks_path = run.main(lesson, output_root=root, mode="full")
             meta = json.loads((blocks_path.parent / "meta.json").read_text(encoding="utf-8"))
             self.assertEqual(meta["mode"], "file")
             self.assertEqual(meta["lesson"], "lesson.md")
@@ -63,7 +63,7 @@ class SourceMetadataTests(unittest.TestCase):
             (folder / "a" / "a.md").write_text("# A\n", encoding="utf-8")
             (folder / "a" / "x.c").write_text("int x;\n", encoding="utf-8")
             (folder / "b" / "b.md").write_text("# B\n", encoding="utf-8")
-            block_paths = run.main(folder, output_root=base / "folder-out")
+            block_paths = run.main(folder, output_root=base / "folder-out", mode="full")
             self.assertEqual(len(block_paths), 2)
             for blocks_path in block_paths:
                 meta = json.loads((blocks_path.parent / "meta.json").read_text(encoding="utf-8"))

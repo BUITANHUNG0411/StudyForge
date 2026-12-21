@@ -34,9 +34,10 @@ Scenes turn part of a lesson into a step-by-step isometric (2.5D) structure the 
 
 ## Placement and limits
 
-- Scenes are optional additions placed next to the blocks they illustrate, referenced by block ID. The block list stays complete and readable on its own.
-- Limits (entities per scene, steps per scene, scenes per lesson, label length) live in `config.toml`. The validator enforces them; the viewer must handle the maximum smoothly.
-- An invalid scene is dropped with a logged warning and a captioned placeholder. It never fails the lesson. The single strict-schema exception is that before validation a missing constant discriminator field (`kind: "scene"`, and `schema_version` when unambiguous) is filled with an info warning; nothing else is repaired and any other error still drops the scene.
+- Scenes are placed next to the blocks they illustrate, referenced by block ID. The block list stays complete and readable on its own. In Full mode scenes are optional additions.
+- **Summary mode visuals are required, not optional:** when the lesson describes a main process, the summary must include at least one valid scene for it; when it describes a layout or relationship (memory layout, VMA/LMA, sections and boundary symbols, build/link stages), it must include structure scene(s) too. Each scene is placed next to the summary idea it illustrates via `block_ids`. A lesson that describes no process or structure may omit scenes. If a summary response keeps no valid scene when one is expected, the response is rejected (one approved retry with the scene drop reasons; no security/process failure), and the model is told to emit valid scenes. Reuse the lesson's own source images as `embedded` diagrams where they fit a core idea, at most `[summary].max_images` per summary.
+- Limits (entities per scene, steps per scene, scenes per lesson, label length, summary images) live in `config.toml`. The validator enforces them; the viewer must handle the maximum smoothly.
+- An invalid individual scene is dropped with a logged warning and a captioned placeholder; it never fails the lesson by itself. The single strict-schema exception is that before validation a missing constant discriminator field (`kind: "scene"`, and `schema_version` when unambiguous) is filled with an info warning; nothing else is repaired and any other error still drops the scene.
 
 ## Testing
 

@@ -51,7 +51,7 @@ Hard stops (always ask the maintainer; never delegate):
 
 - Any prompt or content-rule change must first be checked offline against `samples/eval/` with the leakage and generality tests (`tests/test_eval_samples.py`, `tests/test_generality.py`).
 - Judge live quality only by repeated runs per lesson. State the number of runs per lesson and the total request count in the plan, and get the maintainer’s approval before running. Never tune a prompt from a single run.
-- Every evaluation lesson keeps its expected outcome in `samples/eval/NOTES.txt`.
+- Every evaluation lesson keeps its expected outcome in `samples/eval/NOTES.txt`. The approved Summary-mode reference shape/length is `samples/eval/embedded-startup/EXPECTED_SUMMARY.md`: use it in tests and docs as the target reference, never in the runtime prompt.
 
 ## Spikes
 

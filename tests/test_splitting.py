@@ -184,7 +184,7 @@ class PipelineSplittingTests(unittest.TestCase):
     def invoke(self, lesson, events, adapter_fn, **kwargs):
         with patch("pipeline.stages.backend.run", side_effect=adapter_fn), \
                 contextlib.redirect_stdout(io.StringIO()):
-            return run.main(lesson, events.append, output_root=self.root / "runs", **kwargs)
+            return run.main(lesson, events.append, output_root=self.root / "runs", mode=kwargs.pop("mode", "full"), **kwargs)
 
     def test_parallel_parts_progress_prompt_scope_and_deterministic_merge(self):
         chapters = [
@@ -465,7 +465,7 @@ class PipelineSplittingTests(unittest.TestCase):
             try:
                 with patch("pipeline.stages.backend.run", side_effect=adapter), \
                         contextlib.redirect_stdout(io.StringIO()):
-                    run.main(lesson, events.append, output_root=self.root / "runs")
+                    run.main(lesson, events.append, output_root=self.root / "runs", mode="full")
             except Exception as exc:
                 result["error"] = exc
                 result["events"] = events
@@ -805,7 +805,7 @@ class MergeAndRevalidateTests(unittest.TestCase):
         with patch("pipeline.stages.backend.run", side_effect=adapter), \
                 patch("pipeline.run.splitting.split_lesson", side_effect=small_split), \
                 contextlib.redirect_stdout(io.StringIO()):
-            blocks_path = run.main(lesson, events.append, output_root=self.root / "runs")
+            blocks_path = run.main(lesson, events.append, output_root=self.root / "runs", mode="full")
         document = json.loads(blocks_path.read_text(encoding="utf-8"))
         restored = [b for b in document["blocks"] if b["type"] == "heading" and b["title"] == "Parent"]
         self.assertEqual(len(restored), 1)

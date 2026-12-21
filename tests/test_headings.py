@@ -72,8 +72,8 @@ class HeadingRestoration(unittest.TestCase):
             doc = {'blocks': [self.block('Child', 3)]}
             raw = '<<<BLOCKS' + json.dumps(doc) + 'BLOCKS>>>'
             with fixture_models_cache(), patch.object(opencode, 'run', return_value={'text': raw, 'session_id': 'fake'}), contextlib.redirect_stdout(io.StringIO()):
-                first = run.main(lesson, output_root=root / 'out')
-                second = run.main(lesson, output_root=root / 'out')
+                first = run.main(lesson, output_root=root / 'out', mode="full")
+                second = run.main(lesson, output_root=root / 'out', mode="full")
             with patch.object(opencode, 'run', side_effect=AssertionError('no provider')), contextlib.redirect_stdout(io.StringIO()):
                 replay = run.revalidate(first.parent, root / 'out')
             self.assertEqual(first.read_bytes(), second.read_bytes())
