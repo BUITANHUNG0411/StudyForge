@@ -53,6 +53,9 @@ def _code_context_sources(pairs: list[tuple[str, str]]) -> str:
             if fence is not None:
                 fragments.append(line)
                 continue
+            if line.startswith(('    ', '\t')):
+                fragments.append(line)
+                continue
             fragments.extend(match.group(2) for match in _INLINE_CODE.finditer(line))
     return '\n'.join(fragments)
 
@@ -77,9 +80,10 @@ def _dunder_identifier_ok(token: str, pairs: list[tuple[str, str]], code_text: s
 
 
 def plain_text(value: Any, sources=None) -> bool:
-    """Reject markup and control characters in scene/diagram text. Lesson
-    `sources` are required to recognize source-grounded __dunder__ identifiers
-    as technical names while still rejecting Markdown emphasis."""
+    """Reject markup and control characters in scene/diagram text. `sources`
+    (a filename->text mapping is preferred so non-Markdown files count as code
+    context; a string/iterable is treated as Markdown) are required to
+    recognize source-grounded __dunder__ identifiers while rejecting emphasis."""
     if not isinstance(value, str) or not value.strip():
         return False
     if any(ord(c) < 32 and c not in '\n\t' for c in value):

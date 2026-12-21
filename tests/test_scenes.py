@@ -544,6 +544,8 @@ class PlainTextDunderIdentifiers(unittest.TestCase):
                 self.assertTrue(visuals.plain_text(value, self.sources))
         self.assertTrue(visuals.plain_text('ldr r0, =__data_load__', self.sources))
         self.assertTrue(visuals.plain_text('__vector__', self.code_sources))
+        indented = {'lesson.md': '    void init(void) { __indented__(); }\n'}
+        self.assertTrue(visuals.plain_text('__indented__', indented))
         self.assertFalse(visuals.plain_text('__missing_symbol__', self.sources))
         self.assertFalse(visuals.plain_text('__vector__', self.sources))
 
