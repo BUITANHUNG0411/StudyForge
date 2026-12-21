@@ -28,6 +28,36 @@ the source-fidelity token fixes that these runs helped trigger (see below).
 
 Reader screenshots in both themes: `startup-reader-light*.png`, `startup-reader-dark*.png`.
 
+### Side-by-side with `EXPECTED_SUMMARY.md`
+
+The approved reference (`samples/eval/embedded-startup/EXPECTED_SUMMARY.md`, never
+in the runtime prompt) is ~1,000 words (15.2% of the 6,162-word source): a title,
+"Bức tranh tổng thể", the main process as ordered steps, "Ý cốt lõi" grouped by
+theme, "Bảng tra nhanh" with three tables (symbols/registers, worked-example
+numbers, GDB commands), "Lỗi hay gặp" bullets, and "Tự kiểm tra" with numbered
+questions and short answers. It contains no scene or image blocks because it is
+the text shape/length target.
+
+The live BAI_04 result matches that shape and order in Vietnamese with thematic
+AI headings: a title with the big picture in its lead theory block, then seven
+sections (main flow with ordered steps, memory/linker/symbols,
+registers/instructions, GDB observation, GDB commands, common mistakes,
+self-check), and 22 blocks (8 headings, 6 theory, 6 tables, 2 embedded
+diagrams). It landed at 1,215 / 6,162 words = **19.7%**
+(target 924–1,232 words, no length warning), about 20% longer than the
+reference and near the top of the range. Differences are mostly heavier
+lookup material: 6 tables instead of 3 (registers, instructions and GDB
+observations were split into tables), common mistakes rendered as a table
+instead of bullets, and the self-check as one numbered Q&A list. It passed
+validation with 0 errors and 0 warnings, so all commands, addresses, numbers,
+registers, symbols and code tokens are source-traceable. Visuals required by
+the mode were met beyond the text-only reference: 2 valid scenes kept
+(`s1` main startup process, 7 steps; `s2` Flash/SRAM linker structure, 8
+steps), 0 scenes dropped, and both source images reused
+(`h05-reset-handler-flow.svg`, `h04-linker-sections-symbol.svg`, 2/2 limit,
+0 images dropped), each placed next to the matching idea. One live run is not
+a prompt-tuning sample; no prompt change was made from it.
+
 ## BAI_02_C_TO_ELF.md
 
 | Field | Value |
