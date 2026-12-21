@@ -1,17 +1,102 @@
 """Isolate rejected visuals; never salvage their drawing payload or unsafe fields."""
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
 from pipeline import contracts, inputs, schema, headings
 
 
-MARKUP = re.compile(r'<\s*/?\s*[A-Za-z!]|```|`|\[[^\]]*\]\([^)]*\)|(?:^|\n)\s*(?:#{1,6}\s|[-*]\s)|\*\*|__')
+# Unambiguous Markdown/HTML markup. Double underscores are checked separately
+# because C/linker/dunder identifiers such as __data_start__ contain them.
+MARKUP = re.compile(
+    r'<\s*/?\s*[A-Za-z!]|```|`|\[[^\]]*\]\([^)]*\)|(?:^|\n)\s*(?:#{1,6}\s|[-*]\s)|\*\*'
+)
+_CODE_FENCE = re.compile(r'^\s*(`{3,}|~{3,})')
+_INLINE_CODE = re.compile(r'(`+)(.+?)\1')
 
 
-def plain_text(value: Any) -> bool:
-    return isinstance(value, str) and bool(value.strip()) and not MARKUP.search(value) and not any(
-        ord(c) < 32 and c not in '\n\t' for c in value)
+def _source_pairs(sources) -> list[tuple[str, str]]:
+    if isinstance(sources, dict):
+        return [(str(name), unicodedata.normalize('NFC', value))
+                for name, value in sources.items() if isinstance(value, str)]
+    if isinstance(sources, str):
+        return [('lesson.md', unicodedata.normalize('NFC', sources))]
+    if sources:
+        return [('lesson.md', unicodedata.normalize('NFC', value))
+                for value in sources if isinstance(value, str)]
+    return []
+
+
+def _has_word(text: str, token: str) -> bool:
+    return re.search(r'(?<!\w)' + re.escape(token) + r'(?!\w)', text) is not None
+
+
+def _code_context_sources(pairs: list[tuple[str, str]]) -> str:
+    """Extract literal code context (fenced/inline code or non-Markdown sources)
+    where a double-underscore token is a technical identifier, not Markdown emphasis."""
+    fragments = []
+    for name, text in pairs:
+        if not name.lower().endswith(('.md', '.markdown')):
+            fragments.append(text)
+            continue
+        fence = None
+        for line in text.splitlines():
+            match = _CODE_FENCE.match(line)
+            if match:
+                marker = match.group(1)
+                if fence is None:
+                    fence = marker
+                elif marker[0] == fence[0] and len(marker) >= len(fence):
+                    fence = None
+                continue
+            if fence is not None:
+                fragments.append(line)
+                continue
+            fragments.extend(match.group(2) for match in _INLINE_CODE.finditer(line))
+    return '\n'.join(fragments)
+
+
+def _dunder_identifier_ok(token: str, pairs: list[tuple[str, str]], code_text: str) -> bool:
+    """Accept source-grounded __identifiers__ while rejecting Markdown emphasis.
+    Names with an inner separator/digit are unambiguous identifiers; a simple
+    __word__ needs literal code context so __bold__ prose stays rejected."""
+    if not re.search(r'[^\W_]', token, re.UNICODE):
+        return False
+    if not any(_has_word(text, token) for _, text in pairs):
+        return False
+    starts, ends = token.startswith('__'), token.endswith('__')
+    if starts and ends and len(token) > 4:
+        inner = token[2:-2]
+        if '_' in inner or any(ch.isdigit() for ch in inner):
+            return True
+        return _has_word(code_text, token)
+    if starts or ends:
+        return _has_word(code_text, token)
+    return True
+
+
+def plain_text(value: Any, sources=None) -> bool:
+    """Reject markup and control characters in scene/diagram text. Lesson
+    `sources` are required to recognize source-grounded __dunder__ identifiers
+    as technical names while still rejecting Markdown emphasis."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    if any(ord(c) < 32 and c not in '\n\t' for c in value):
+        return False
+    if MARKUP.search(value):
+        return False
+    if '__' not in value:
+        return True
+    pairs = _source_pairs(sources)
+    if not pairs:
+        return False
+    code_text = _code_context_sources(pairs)
+    normalized = unicodedata.normalize('NFC', value)
+    for token in re.findall(r'\w+', normalized, re.UNICODE):
+        if '__' in token and not _dunder_identifier_ok(token, pairs, code_text):
+            return False
+    return True
 
 
 def stable_id(prefix: str, occurrence: int, used: set[str]) -> str:
@@ -35,7 +120,7 @@ def diagram_errors(block: dict, lesson_dir: Path, source_texts: dict, cfg: dict,
         return ['diagram schema rejected']
     if schema.check_heading_order([block], md_text):
         return ['diagram heading metadata does not match source']
-    if not plain_text(block['caption']):
+    if not plain_text(block['caption'], source_texts):
         return ['diagram caption is not plain text']
     if block['kind'] == 'embedded':
         # Enumerate independently of model strings, then use only the matched key.
@@ -86,7 +171,9 @@ def degrade_diagrams(blocks: list, md_text: str, lesson_dir: Path, source_texts:
     return out, warnings
 
 
-def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) -> tuple[list, list[str]]:
+def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None,
+                   source_texts=None) -> tuple[list, list[str]]:
+    caption_sources = source_texts if source_texts is not None else {'lesson.md': md_text}
     block_ids = {b['id'] for b in blocks if isinstance(b, dict) and isinstance(b.get('id'), str)}
     used = {s['id'] for s in items if isinstance(s, dict) and isinstance(s.get('id'), str)}
     seen, out, warnings = set(), [], []
@@ -102,7 +189,7 @@ def degrade_scenes(items: list, blocks: list, md_text: str, *, validate=None) ->
             seen.add(normalized['id'])
             if any(ref not in block_ids for ref in normalized['block_ids']):
                 errors.append('unknown illustrated block ID')
-            if not plain_text(normalized['caption']):
+            if not plain_text(normalized['caption'], caption_sources):
                 errors.append('caption is not plain text')
         if not errors and validate is not None:
             errors = validate(normalized, drawable_count)

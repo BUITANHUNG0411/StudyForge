@@ -61,8 +61,8 @@ def missing_technical_tokens(text: str, sources: tuple[str, ...], command_words=
     return missing
 
 
-def caption_errors(text: str, sources: tuple[str, ...], command_words=()) -> list[str]:
-    if not visuals.plain_text(text):
+def caption_errors(text: str, sources: tuple[str, ...], command_words=(), *, source_texts=None) -> list[str]:
+    if not visuals.plain_text(text, source_texts if source_texts is not None else sources):
         return ['caption markup/control characters rejected']
     if schema.exact_source_sentence(text, sources):
         return []
@@ -100,7 +100,8 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
     profile_entities, profile_relations = contracts.profile_vocabulary(profile or {
         'schema_version': 1, 'profile': 'generic', 'entity_kinds': {}, 'relation_kinds': {}})
     entities, relations, ids = {}, {}, set()
-    errors = caption_errors(scene['caption'], sources, command_words)
+    errors = caption_errors(scene['caption'], sources, command_words,
+                            source_texts=source_texts)
     if len(scene['caption']) > limits['max_caption_length']:
         errors.append('caption length limit exceeded')
     for collection, target, allowed in (
@@ -118,14 +119,14 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
                     if key in item:
                         if len(item[key]) > limits['max_label_length' if key == 'label' else 'max_value_length']:
                             errors.append(f'{key} length limit exceeded')
-                        if not visuals.plain_text(item[key]) or not appears(item[key], sources):
+                        if not visuals.plain_text(item[key], source_texts) or not appears(item[key], sources):
                             errors.append(f'{key} absent from source or contains markup')
             else:
                 label = item.get('label')
                 if label is not None:
                     if len(label) > limits['max_label_length']:
                         errors.append('label length limit exceeded')
-                    if not visuals.plain_text(label):
+                    if not visuals.plain_text(label, source_texts):
                         errors.append('relation label markup/control characters rejected')
                     errors.extend(f'relation label token absent from source: {token}'
                                   for token in missing_technical_tokens(label, sources, command_words))
@@ -134,7 +135,8 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
             errors.append('relation endpoint is not a declared entity')
     active = set()
     for step in scene['steps']:
-        errors += caption_errors(step['caption'], sources, command_words)
+        errors += caption_errors(step['caption'], sources, command_words,
+                                 source_texts=source_texts)
         if len(step['caption']) > limits['max_caption_length']:
             errors.append('caption length limit exceeded')
         if len(step['actions']) > limits['max_actions_per_step']:
@@ -169,10 +171,10 @@ def validate(scene: dict, source_texts: dict[str, str], limits: dict, *, occurre
                         if target in relations:
                             if key == 'value':
                                 continue
-                            if not visuals.plain_text(action[key]):
+                            if not visuals.plain_text(action[key], source_texts):
                                 errors.append('relation label markup/control characters rejected')
                             errors.extend(f'relation label token absent from source: {token}'
                                           for token in missing_technical_tokens(action[key], sources, command_words))
-                        elif not visuals.plain_text(action[key]) or not appears(action[key], sources):
+                        elif not visuals.plain_text(action[key], source_texts) or not appears(action[key], sources):
                             errors.append(f'changed {key} absent from source or contains markup')
     return list(dict.fromkeys(errors))

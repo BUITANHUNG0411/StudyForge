@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-from pipeline import contracts, run, scenes, schema, stages
+from pipeline import contracts, run, scenes, schema, stages, visuals
 
 CODING_RULES = stages.load_profile_rules('coding')
 EMBEDDED_RULES = stages.load_profile_rules('embedded')
@@ -458,3 +458,169 @@ class RecordedV15GpioScene(unittest.TestCase):
         self.assertEqual(out['scenes'][0]['id'], 'scene_gpio_sequence')
         self.assertEqual(out['scenes'][0]['block_ids'], ['b_trinhlu'])
         self.assertFalse(any('scene[0] dropped' in warning for warning in warnings))
+
+
+DUNDER_SOURCE = (
+    "# Dunder symbols\n\n"
+    "Prose with __bold__ and **strong** markup.\n\n"
+    "```c\n"
+    "extern char __data_start__;\n"
+    "extern char __data_end__;\n"
+    "extern char __data_load__;\n"
+    "extern char __bss_start__;\n"
+    "extern char __bss_end__;\n"
+    "extern char __custom_symbol__;\n"
+    "extern int foo__bar;\n"
+    "void reset(void) { __init__(); }\n"
+    "```\n"
+)
+
+
+class PlainTextDunderIdentifiers(unittest.TestCase):
+    """Regression from the BAI_02_C_TO_ELF live run: __...__ technical identifiers
+    are not Markdown emphasis, while real emphasis stays rejected."""
+
+    def setUp(self):
+        self.limits = stages.effective_config({})['scene']
+        self.profile = stages.load_scene_profile('embedded')
+        self.rules = EMBEDDED_RULES
+        self.sources = {'lesson.md': DUNDER_SOURCE}
+        self.code_sources = {'lesson.md': DUNDER_SOURCE,
+                             'startup.S': '.global __vector__\n__vector__:\n'}
+
+    def make_scene(self):
+        return {
+            'schema_version': 2, 'id': 's', 'kind': 'scene',
+            'caption': 'Startup symbol flow', 'block_ids': ['b'],
+            'entities': [
+                {'id': 'e_start', 'kind': 'symbol', 'label': '__data_start__', 'provenance': 'source'},
+                {'id': 'e_end', 'kind': 'symbol', 'label': '__data_end__', 'value': '__data_load__',
+                 'provenance': 'source'},
+                {'id': 'e_bss_start', 'kind': 'symbol', 'label': '__bss_start__', 'provenance': 'source'},
+                {'id': 'e_bss_end', 'kind': 'symbol', 'label': '__bss_end__', 'provenance': 'source'},
+            ],
+            'relations': [
+                {'id': 'r_load', 'kind': 'uses', 'from': 'e_start', 'to': 'e_end',
+                 'label': 'copy __data_load__'},
+            ],
+            'steps': [
+                {'caption': 'Copy __data_load__ to __data_start__.',
+                 'actions': [
+                     {'action': 'introduce', 'target': 'e_start'},
+                     {'action': 'introduce', 'target': 'e_end'},
+                     {'action': 'introduce', 'target': 'e_bss_start'},
+                     {'action': 'introduce', 'target': 'e_bss_end'},
+                     {'action': 'introduce', 'target': 'r_load'},
+                     {'action': 'change', 'target': 'e_end', 'label': '__custom_symbol__'},
+                     {'action': 'change', 'target': 'r_load', 'label': 'copy __bss_end__'},
+                 ]},
+            ],
+        }
+
+    def change_action(self, scene, target):
+        return next(action for action in scene['steps'][0]['actions']
+                    if action['action'] == 'change' and action['target'] == target)
+
+    def errors(self, scene):
+        return scenes.validate(scene, self.sources, self.limits,
+                               profile=self.profile, profile_rules=self.rules)
+
+    def gate(self, scene):
+        doc = {'schema_version': 2, 'blocks': [
+            {'id': 'b', 'type': 'theory', 'text': DUNDER_SOURCE, 'provenance': 'source'}],
+            'scenes': [scene]}
+        out = {}
+        result = stages.validate_response(
+            '<<<BLOCKS' + json.dumps(doc) + 'BLOCKS>>>', DUNDER_SOURCE, '.',
+            self.sources, {}, document_out=out, scene_profile=self.profile,
+            profile_rules=self.rules)
+        self.assertEqual(result[1], [])
+        return out, result[2]
+
+    def test_plain_text_accepts_source_grounded_dunder_identifiers(self):
+        for value in ('__data_start__', '__data_end__', '__data_load__', '__bss_start__',
+                      '__bss_end__', '__custom_symbol__', 'foo__bar', '__init__'):
+            with self.subTest(value=value):
+                self.assertTrue(visuals.plain_text(value, self.sources))
+        self.assertTrue(visuals.plain_text('ldr r0, =__data_load__', self.sources))
+        self.assertTrue(visuals.plain_text('__vector__', self.code_sources))
+        self.assertFalse(visuals.plain_text('__missing_symbol__', self.sources))
+        self.assertFalse(visuals.plain_text('__vector__', self.sources))
+
+    def test_dunder_identifiers_validate_in_scene_fields(self):
+        scene = self.make_scene()
+        self.assertEqual(self.errors(scene), [])
+        out, warnings = self.gate(scene)
+        self.assertEqual(out['scenes'][0], scene)
+        self.assertEqual(warnings, [])
+
+    def test_absent_dunder_identifiers_fail_scene_fields(self):
+        mutations = [
+            ('entity label', lambda s: s['entities'][0].update(label='__missing_symbol__')),
+            ('entity value', lambda s: s['entities'][1].update(value='__missing_value__')),
+            ('relation label', lambda s: s['relations'][0].update(label='copy __missing_symbol__')),
+            ('step action entity label',
+             lambda s: self.change_action(s, 'e_end').update(label='__missing_symbol__')),
+            ('step action relation label',
+             lambda s: self.change_action(s, 'r_load').update(label='copy __missing_symbol__')),
+        ]
+        for name, mutate in mutations:
+            with self.subTest(case=name):
+                invalid = self.make_scene()
+                mutate(invalid)
+                errs = self.errors(invalid)
+                self.assertTrue(any('absent from source' in error or 'markup' in error for error in errs), errs)
+                out, warnings = self.gate(invalid)
+                self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
+                self.assertTrue(warnings)
+
+    def test_markdown_emphasis_stays_rejected_even_when_source_contains_it(self):
+        normalized = (scenes.normalized(DUNDER_SOURCE),)
+        self.assertTrue(scenes.appears('__bold__', normalized))
+        self.assertTrue(scenes.appears('**strong**', normalized))
+        for value in ('__bold__', '__bold__ markup', '**strong**', '<b>Data</b>', '`code`',
+                      '[x](url)', '# heading', '- item'):
+            with self.subTest(value=value):
+                self.assertFalse(visuals.plain_text(value, self.sources))
+        mutations = [
+            ('entity label', lambda s: s['entities'][0].update(label='__bold__')),
+            ('entity value', lambda s: s['entities'][1].update(value='**strong**')),
+            ('relation label', lambda s: s['relations'][0].update(label='__bold__')),
+            ('scene caption', lambda s: s.update(caption='Use __bold__ here.')),
+            ('step caption', lambda s: s['steps'][0].update(caption='Use __bold__ here.')),
+            ('step action entity label',
+             lambda s: self.change_action(s, 'e_end').update(label='__bold__')),
+            ('step action relation label',
+             lambda s: self.change_action(s, 'r_load').update(label='**strong**')),
+        ]
+        for name, mutate in mutations:
+            with self.subTest(case=name):
+                invalid = self.make_scene()
+                mutate(invalid)
+                self.assertTrue(self.errors(invalid))
+                out, warnings = self.gate(invalid)
+                self.assertEqual(out['scenes'][0]['kind'], 'placeholder')
+                self.assertTrue(warnings)
+
+    def test_diagram_caption_caller_uses_source_grounded_dunder_rule(self):
+        document = {'schema_version': 2, 'blocks': [
+            {'id': 'b', 'type': 'theory', 'text': DUNDER_SOURCE, 'provenance': 'source'},
+            {'id': 'd', 'type': 'diagram', 'kind': 'reference',
+             'caption': 'Symbol __data_start__', 'provenance': 'ai-generated'}]}
+        out = {}
+        _, errors, warnings, _ = stages.validate_response(
+            '<<<BLOCKS' + json.dumps(document) + 'BLOCKS>>>', DUNDER_SOURCE, '.',
+            self.sources, {}, document_out=out, scene_profile=self.profile,
+            profile_rules=self.rules)
+        self.assertEqual(errors, [])
+        self.assertEqual(out['blocks'][1]['caption'], 'Symbol __data_start__')
+        self.assertFalse(any('diagram[1] dropped' in warning for warning in warnings))
+        bad = copy.deepcopy(document)
+        bad['blocks'][1]['caption'] = '__bold__'
+        out = {}
+        _, errors, warnings, _ = stages.validate_response(
+            '<<<BLOCKS' + json.dumps(bad) + 'BLOCKS>>>', DUNDER_SOURCE, '.',
+            self.sources, {}, document_out=out, scene_profile=self.profile,
+            profile_rules=self.rules)
+        self.assertEqual(errors, [])
+        self.assertTrue(any('diagram[1] dropped' in warning for warning in warnings))

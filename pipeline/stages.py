@@ -444,7 +444,7 @@ def validate_response(text, md_text, lesson_dir, source_texts, cfg, *, document_
         scene_warnings = []
         if "scenes" in document:
             clean_scenes, scene_warnings = visuals.degrade_scenes(
-                document["scenes"], blocks, md_text,
+                document["scenes"], blocks, md_text, source_texts=source_texts,
                 validate=lambda scene, index: scenes.validate(scene, source_texts, effective_cfg["scene"], occurrence=index,
                                                               profile=scene_profile, profile_rules=profile_rules))
             document = dict(document, scenes=clean_scenes)
