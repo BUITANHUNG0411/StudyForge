@@ -280,6 +280,11 @@ class SummaryValidator(unittest.TestCase):
         self.assertNotIn("TL", joined)
         self.assertNotIn("DR", joined)
         self.assertNotIn("FAQ", joined)
+        # Only the TL;DR phrase is exempt; an invented register-like acronym is rejected.
+        self.assertIn("DR", "\n".join(schema.summary_token_errors([
+            {"id": "t", "type": "theory", "provenance": "ai-generated",
+             "text": "Write the DR register."},
+        ], sources, profile_rules=rules)))
         # A command present in the source is accepted.
         self.assertEqual(schema.summary_token_errors([
             {"id": "t", "type": "theory", "provenance": "ai-generated",

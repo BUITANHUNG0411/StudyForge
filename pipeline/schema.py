@@ -826,10 +826,10 @@ def _summary_appears(value, sources):
     return any(re.search(left + re.escape(value) + right, source) for source in sources)
 
 
-# Common prose acronyms are not technical tokens unless they appear inside code spans.
+# Common prose acronyms are not technical tokens unless they appear inside code spans;
+# the phrase TL;DR is ignored explicitly rather than whitelisting DR as a register-like token.
 _PROSE_ACRONYMS = {
-    "OK", "OKAY", "FAQ", "FAQS", "TL", "DR", "ASAP", "DIY", "FYI", "IMO", "IMHO",
-    "LOL", "AFAIK", "BTW", "VS", "ETC", "EG", "IE", "PDF",
+    "OK", "OKAY", "FAQ", "FAQS", "ASAP", "DIY", "FYI", "IMO", "IMHO", "LOL", "AFAIK", "BTW",
 }
 
 
@@ -844,6 +844,7 @@ def summary_technical_tokens(text, command_words=()):
             if any(ch.isascii() and ch.isalnum() for ch in token):
                 tokens.add(token)
     prose = re.sub(r"`[^`\n]+`", " ", text)
+    prose = re.sub(r"(?i)\bTL;DR\b", " ", prose)
     prose = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", prose)
     prose = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", prose)
     prose = re.sub(r"\*\*([^*]+)\*\*", r"\1", prose)
