@@ -2,6 +2,24 @@
 
 ## Backend follow-ups
 
+- **Token-family hunt leftovers (2026-12-21):** the fixed Summary/scene token
+  checks now accept a lesson's own text (property tests over every sample
+  lesson), including Vietnamese diacritics, leading dots (`.isr_vector`),
+  grouped numbers (`436,000`, `1,5`) and trimmed trailing punctuation
+  (`80000ec:`). Three low-severity observations stay open:
+  (low) scene captions and labels treat ANY slash compound as technical, so a
+  coined natural phrase such as "phát/thu" is rejected unless it appears
+  verbatim in the source — deliberate strictness for scene fields, but
+  summary prose is more permissive (ASCII-only slash compounds); aligning
+  them is a content-policy call;
+  (low) `lesson_expects_scene` hardcodes the embedded-profile shortcut
+  (`profile_name == "embedded" and words >= 40`) in `pipeline/schema.py` —
+  a future profile with an equivalent "always emit a scene" overlay cannot
+  get that behavior without touching pipeline code; move the rule to
+  profile data when a second profile needs it;
+  (low) `_source_technical_tokens` (language advisory statistics only, no
+  rejection) still slices comma-grouped numbers the old way; harmless
+  because the advisory only warns and quotes are excluded.
 - **Live provider acceptance:** requires an explicitly authorized live OpenCode
   run to confirm that deterministic `--title` and `small_model` pinning yield
   exactly one billable request and identify any auxiliary provider requests.
