@@ -84,7 +84,15 @@ both failed at the **provider**, not the app: at 21:05 the request stalled
 login/model the 21:14 re-run failed again with `OpenCode generation failed (exit 1)`
 after 761 s (1 request, tokens unreported; `c-to-elf-error.png`). Per the approval
 rules no further live requests were spent; a clean live c-to-elf Summary re-run
-remains pending and is recorded as such in `docs/CHECKPOINT.md`.
+remained pending at that point.
+
+**Follow-up (2026-12-22):** under a new approved budget of ≤2 live requests,
+the installed 0.4.0 app at `a6fab7c` drove the lesson once more (2/2 requests,
+1 validation retry, 339.2 s). It again ended `done_with_errors`: both attempts
+produced 32-block, 2,271-word (18.5%) summaries with 2 source images, but all
+3 scenes were dropped each time (a `plain_text` false positive on `__...__`
+linker symbols plus a command-like step caption), so the part became a
+placeholder. Evidence: `docs/screenshots/live-0.4.0-c-to-elf/README.md`.
 
 ## samples/vi-gpio/lesson.md
 

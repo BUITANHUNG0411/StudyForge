@@ -229,7 +229,9 @@ cd ui && npx tauri build                          # rpm + AppImage in src-tauri/
   `docs/screenshots/installed/` holds six screenshots captured from the built
   AppImage (no-CLI first run, picked lesson, completed run, reader and scene
   steps); `docs/screenshots/live-0.4.0/` holds the approved live Summary
-  verification evidence (including BAI_04 reader in both themes).
+  verification evidence (including BAI_04 reader in both themes);
+  `docs/screenshots/live-0.4.0-c-to-elf/` holds the 2026-12-22 c-to-elf
+  acceptance run under the new 2-request budget (completed with errors).
 
 ### Packaging and installers
 
