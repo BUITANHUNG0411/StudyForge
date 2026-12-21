@@ -318,7 +318,11 @@ caption, one AI marker and sr-only step captions available immediately. The
 initial DOM drops from 188 block subtrees to 12 mounted blocks + 176 pinned
 placeholders; first lesson view is 51 ms faster (about −42%) and peak RSS is
 19.5 MiB lower. UI budgets live in `tokens.ui.budgets` (`sceneFrameMs: 25.5`,
-`firstLessonViewMs: 250`, `readerPeakRssMiB: 800`). Runtime ephemeral processes
+`firstLessonViewMs: 250`, `readerPeakRssMiB: 800`, and the 0.4.0 PSS budgets
+`appIdlePssMiB: 360`, `appRunPssMiB: 440`, `readerPeakPssMiB: 460`,
+`opencodePartPssMiB: 600` — measured with the fake CLI at 313.1 idle / 374.3
+peak-run / 388.3 reader MiB and the real CLI peaking at 304–324 MiB; see
+`docs/screenshots/live-0.4.0/README.md`). Runtime ephemeral processes
 (fake CLI, native dialog, cold app launch) still add their own overhead outside
 these reader numbers.
 
@@ -333,7 +337,7 @@ these reader numbers.
 The Python test modules cover backend isolation and usage, pipeline events,
 input loading and safety, integration, saved-response revalidation,
 recorded-response replay, validation, agent instructions, notices, the local
-API, Summary mode (golden reference, validator, one-request pipeline/retry/placeholder/revalidation and API mode switching/retry) and packaged default output/source gate; the full suite contains 240 tests
+API, Summary mode (golden reference, validator, one-request pipeline/retry/placeholder/revalidation and API mode switching/retry), packaged default output/source gate and the source-fidelity property tests over every sample lesson; the full suite contains 250 tests
 and is hermetic: tests that run the pipeline point OpenCode's models cache at
 `tests/fixtures/opencode_models.json` (or patch the adapter) and the doctor
 test controls executable detection, so no installed CLI or developer cache is
